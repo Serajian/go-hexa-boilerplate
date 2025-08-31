@@ -1,19 +1,21 @@
+# ------------------------
 # System / IDE
+# ------------------------
 .DS_Store
 .idea/
 .vscode/
 *.swp
 *~
 
+# ------------------------
 # Local data & volumes
-deployment/docker/postgres-data/*
-deployment/docker/scylla-data/*
-deployment/docker/redis-data/*
-deployment/docker/redisinsight-data/*
-deployment/docker/mysql-data/*
+# ------------------------
+deployment/docker/volumes/
 data/
 
+# ------------------------
 # Go build outputs
+# ------------------------
 *.exe
 *.dll
 *.so
@@ -26,22 +28,32 @@ data/
 /build/
 /dist/
 
+# ------------------------
 # Vendor & cache
+# ------------------------
 /vendor/
 /.cache/
 
+# ------------------------
 # Logs & serialized files
+# ------------------------
 *.log
 *.gob
 
+# ------------------------
 # Coverage
+# ------------------------
 coverage.out
 
+# ------------------------
 # Env files
+# ------------------------
 .env
 .env.*
 
-# real configs
+# ------------------------
+# Real configs (keep example in repo)
+# ------------------------
 config.yaml
 config.prod.yaml
 config.dev.yaml
