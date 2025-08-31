@@ -14,7 +14,7 @@ services:
     ports:
       - '5432:5432'
     volumes:
-      - ./postgres-data:/var/lib/postgresql/data
+      - ./volumes/postgres:/var/lib/postgresql/data
       - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
     logging:
       options:
@@ -32,6 +32,7 @@ services:
       - '5435:8080'
     volumes:
       - ./adminer.css:/var/www/html/adminer.css
+
   ### --- POSTGRES EXPORTER ---
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter
@@ -53,7 +54,7 @@ services:
     ports:
       - "6380:6379"
     volumes:
-      - ./redis-data:/data
+      - ./volumes/redis:/data
 
   ### --- REDIS INSIGHT ---
   redis-insight:
@@ -65,7 +66,7 @@ services:
     ports:
       - "5541:5540"
     volumes:
-      - ./redisinsight-data:/db
+      - ./volumes/redisinsight:/db
 
   ### --- REDIS EXPORTER ---
   redis-exporter:
@@ -78,8 +79,9 @@ services:
       REDIS_ADDR: redis-service:6379
     depends_on:
       - redis-service
+
   ###-------------------------------###
-  #  ### --- ZOOKEEPER ---
+  ### --- ZOOKEEPER ---
   zookeeper:
     image: confluentinc/cp-zookeeper:latest
     container_name: boiler-zookeeper
@@ -90,7 +92,7 @@ services:
     ports:
       - "2181:2181"
 
-  #  ### --- KAFKA ---
+  ### --- KAFKA ---
   kafka-service:
     image: confluentinc/cp-kafka:latest
     container_name: boiler-kafka
@@ -105,6 +107,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
     ports:
       - "29092:29092"
+
   ### --- KAFKA EXPORTER ---
   kafka-exporter:
     image: danielqsj/kafka-exporter
@@ -116,6 +119,7 @@ services:
       - "9308:9308"
     command:
       - "--kafka.server=kafka-service:29092"
+
   ###-------------------------------###
   ### --- PROMETHEUS ---
   prometheus:
@@ -126,6 +130,7 @@ services:
       - "9091:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./volumes/prometheus:/prometheus
 
   ### --- GRAFANA ---
   grafana:
@@ -137,7 +142,8 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - grafana-storage:/var/lib/grafana
+      - ./volumes/grafana:/var/lib/grafana
+
 ###-------------------------------###
 #  ### --- MAIN APP: KHARAZMI ---
 #  kharazmi:
@@ -155,6 +161,4 @@ services:
 #    env_file:
 #      - ../../.env.prod
 ###-------------------------------###
-volumes:
-  prometheus-storage:
-  grafana-storage:
+
