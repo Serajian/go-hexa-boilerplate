@@ -189,6 +189,38 @@ services:
       - "3000:3000"
     volumes:
       - ./volumes/grafana:/var/lib/grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: "admin"
+      GF_SECURITY_ADMIN_PASSWORD: "mypass"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+### --- LOKI ---
+  loki:
+    image: grafana/loki:2.9.4
+    container_name: boiler-loki
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+### --- PROMTAIL ---
+  promtail:
+    image: grafana/promtail:2.9.4
+    container_name: boiler-promtail
+    restart: unless-stopped
+    volumes:
+      - /var/log:/var/log
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./promtail/promtail-config.yml:/etc/promtail/config.yml
+    command: -config.file=/etc/promtail/config.yml
     logging:
       driver: "json-file"
       options:
@@ -196,9 +228,9 @@ services:
         max-file: "3"
 
 ###-------------------------------###
-#  ### --- MAIN APP: KHARAZMI ---
-#  kharazmi:
-#    container_name: kharazmi
+  ### --- MAIN APP: BOILER ---
+#  boiler:
+#    container_name: boiler
 #    build:
 #      context: ../../
 #      dockerfile: deployment/docker/Dockerfile
@@ -209,7 +241,17 @@ services:
 #      - postgres-service
 #      - redis-service
 #      - kafka-service
-#    env_file:
-#      - ../../.env.prod
+#    # 📌 Mount config.prod.yml from host into container
+#    volumes:
+#      - ../../config.prod.yml:/app/config.prod.yml:ro
+#    environment:
+#      # Tell the app where the config file is
+#      CONFIG_PATH: /app/config.prod.yml
+#    healthcheck:
+#      test: ["CMD", "wget", "-qO-", "http://localhost:2020/hc"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 3
+
 ###-------------------------------###
 
