@@ -99,7 +99,6 @@ PostgresRepo --> DB
 RedisRepo --> DB
 KafkaPublisher --> MQ
 Registry --> UseCase
-
 ```
 ### 🚦 Driving vs Driven Adapters
 ````mermaid
