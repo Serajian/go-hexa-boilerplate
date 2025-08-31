@@ -1,0 +1,23 @@
+app:
+  name: boiler
+  port: 2020
+  debug: false
+  is_master: true
+
+databases:
+  - name: postgres_boiler_db
+    type: postgres
+    user: admin
+    password: admin
+    host: 127.0.0.1
+    port: 5432
+    ssl: false
+  - name: redis_boiler_db
+    type: redis
+    host: 127.0.0.1
+    port: 6379
+
+mq:
+  name: kafka
+  port: 29092
+  address: localhost

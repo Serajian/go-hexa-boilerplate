@@ -9,32 +9,32 @@ import (
 var instance *Config
 
 type Config struct {
-	AppConfig AppConfig
-	DBConfig  []DBConfig
-	MQConfig  MQConfig
+	AppConfig AppConfig  `json:"app" yaml:"app"`
+	DBConfig  []DBConfig `json:"databases" yaml:"databases"`
+	MQConfig  MQConfig   `json:"mq" yaml:"mq"`
 }
 
 type AppConfig struct {
-	Name     string `json:"APP_NAME" validate:"required"`
-	Port     int    `json:"APP_PORT" validate:"required"`
-	Debug    bool   `json:"APP_DEBUG" default:"true"`
-	IsMaster bool   `json:"APP_IS_MASTER" validate:"required"`
+	Name     string `json:"name" validate:"required" yaml:"name"`
+	Port     int    `json:"port" validate:"required" yaml:"port"`
+	Debug    bool   `json:"debug" default:"true" yaml:"debug"`
+	IsMaster bool   `json:"is_master" validate:"required" yaml:"is_master"`
 }
 
 type DBConfig struct {
-	Name     string `json:"DB_NAME" validate:"required"`
-	Type     string `json:"DB_TYPE" validate:"required"`
-	User     string `json:"DB_USER" validate:"required"`
-	Password string `json:"DB_PASSWORD" validate:"required"`
-	Host     string `json:"DB_HOST" validate:"required"`
-	Port     int    `json:"DB_PORT" validate:"required"`
-	SSL      bool   `json:"DB_SSL"`
+	Name     string `json:"name" validate:"required" yaml:"name"`
+	Type     string `json:"type" validate:"required" yaml:"type"`
+	User     string `json:"user" validate:"required" yaml:"user"`
+	Password string `json:"password" validate:"required" yaml:"password"`
+	Host     string `json:"host" validate:"required" yaml:"host"`
+	Port     int    `json:"port" validate:"required" yaml:"port"`
+	SSL      bool   `json:"ssl"  yaml:"ssl"`
 }
 
 type MQConfig struct {
-	Name    string `json:"MQ_NAME" validate:"required"`
-	Port    int    `json:"MQ_PORT" validate:"required"`
-	Address string `json:"MQ_ADDRESS" validate:"required"`
+	Name    string `json:"name" validate:"required" yaml:"name"`
+	Port    int    `json:"port" validate:"required" yaml:"port"`
+	Address string `json:"address" validate:"required" yaml:"address"`
 }
 
 func Get() *Config {
@@ -44,50 +44,27 @@ func Get() *Config {
 func init() {
 	log := logger.New()
 	cm := configmgr.NewConfigManager()
-	if err := cm.LoadFromDotEnv(".env"); err != nil {
+
+	if err := cm.LoadFromFile(DefaultCFGPath); err != nil {
 		log.Fatal(&logger.Log{
 			Event:      "config",
 			Error:      err,
 			TraceID:    "config",
-			Additional: map[string]interface{}{"msg": "failed to load .env file"},
+			Additional: map[string]interface{}{"msg": "failed to load config file"},
 		})
 	}
 
-	var appConfig AppConfig
-	if err := cm.Unmarshal(&appConfig); err != nil {
+	var cfg Config
+	if err := cm.Unmarshal(&cfg); err != nil {
 		log.Fatal(&logger.Log{
 			Event:      "config",
 			Error:      err,
 			TraceID:    "config",
-			Additional: map[string]interface{}{"msg": "failed to get app config"},
+			Additional: map[string]interface{}{"msg": "failed to unmarshal config"},
 		})
 	}
 
-	var dbConfig DBConfig
-	if err := cm.Unmarshal(&dbConfig); err != nil {
-		log.Fatal(&logger.Log{
-			Event:      "config",
-			Error:      err,
-			TraceID:    "config",
-			Additional: map[string]interface{}{"msg": "failed to get db config"},
-		})
-	}
-
-	var mqConfig MQConfig
-	if err := cm.Unmarshal(&mqConfig); err != nil {
-		log.Fatal(&logger.Log{
-			Event:      "config",
-			Error:      err,
-			TraceID:    "config",
-			Additional: map[string]interface{}{"msg": "failed to get db config"},
-		})
-	}
-
-	instance = &Config{
-		AppConfig: appConfig,
-		DBConfig:  []DBConfig{dbConfig},
-		MQConfig:  mqConfig,
-	}
+	instance = &cfg
 
 	log.Info(&logger.Log{
 		Event:      "config",

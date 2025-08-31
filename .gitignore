@@ -40,3 +40,8 @@ coverage.out
 # Env files
 .env
 .env.*
+
+# real configs
+config.yaml
+config.prod.yaml
+config.dev.yaml

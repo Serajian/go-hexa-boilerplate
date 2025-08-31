@@ -54,14 +54,14 @@ func main() {
 
 	// Wait for background routines to finish
 	//appInstance.Wait()
-	//config.AppConfig{}
-	cf := config.Get()
-	//fmt.Printf("%+v", cf)
-	fmt.Println(cf.AppConfig.Port)
+
 	logger.GetLogger().Info(&logger.Log{
 		Event:      "main",
 		Error:      nil,
 		TraceID:    "",
 		Additional: nil,
 	})
+
+	c := config.Get()
+	fmt.Println(c.AppConfig.Name)
 }
