@@ -1,0 +1,137 @@
+name: boiler
+version: '3.8'
+
+services:
+  ### --- POSTGRES ---
+  postgres-service:
+    image: postgres:latest
+    container_name: boiler-postgres-service
+    restart: always
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: boiler_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+      - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ### --- ADMINER ---
+  adminer:
+    image: adminer:latest
+    container_name: boiler-adminer-service
+    restart: always
+    depends_on:
+      - boiler-postgres-service
+    ports:
+      - '5435:8080'
+    volumes:
+      - ./adminer.css:/var/www/html/adminer.css
+###-------------------------------###
+  ### --- REDIS ---
+  redis-service:
+    image: redis:latest
+    container_name: boiler-redis-service
+    restart: always
+    ports:
+      - "6380:6379"
+    volumes:
+      - ./redis-data:/data
+
+  ### --- REDIS INSIGHT ---
+  redis-insight:
+    image: redislabs/redisinsight:latest
+    container_name: boiler-redis_insight
+    restart: always
+    depends_on:
+      - boiler-redis-service
+    ports:
+      - "5541:5540"
+    volumes:
+      - ./redisinsight-data:/db
+
+  ### --- REDIS EXPORTER ---
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: boiler-redis_exporter
+    restart: always
+    ports:
+      - "9121:9121"
+    environment:
+      REDIS_ADDR: redis-service:6379
+    depends_on:
+      - boiler-redis-service
+  ###-------------------------------###
+  #  ### --- ZOOKEEPER ---
+  zookeeper:
+    image: confluentinc/cp-zookeeper:latest
+    container_name: boiler-zookeeper
+    restart: always
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  #  ### --- KAFKA ---
+  kafka-service:
+    image: confluentinc/cp-kafka:latest
+    container_name: boiler-kafka
+    restart: always
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:29092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "29092:29092"
+  ###-------------------------------###
+  ### --- PROMETHEUS ---
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: boiler-prometheus
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+
+  ### --- GRAFANA ---
+  grafana:
+    image: grafana/grafana:latest
+    container_name: boiler_grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-storage:/var/lib/grafana
+###-------------------------------###
+#  ### --- MAIN APP: KHARAZMI ---
+#  kharazmi:
+#    container_name: kharazmi
+#    build:
+#      context: ../../
+#      dockerfile: deployment/docker/Dockerfile
+#    restart: always
+#    ports:
+#      - "5044:6060"
+#    depends_on:
+#      - postgres-service
+#      - redis-service
+#      - kafka-service
+#    env_file:
+#      - ../../.env.prod
+###-------------------------------###
+volumes:
+  prometheus-storage:
+  grafana-storage:
