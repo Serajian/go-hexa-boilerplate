@@ -1,4 +1,4 @@
-//TODO:1: change name boiler to yours
+//TODO: burn after reading and doing
 
 1) go.mod
 2) config.yaml
