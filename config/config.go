@@ -1,7 +1,10 @@
 package config
 
 import (
+	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/generate"
 	"boilerplate/pkg/logger"
+	"context"
 
 	"github.com/Serajian/go-configmgr/configmgr"
 )
@@ -72,4 +75,19 @@ func init() {
 		TraceID:    "config",
 		Additional: map[string]interface{}{"msg": "successfully loaded config"},
 	})
+}
+
+func GetTraceID(ctx context.Context) string {
+	if val := ctx.Value(TraceIDKey); val != nil {
+		if traceID, ok := val.(string); ok {
+			return traceID
+		}
+	}
+	logger.GetLogger().Error(&logger.Log{
+		Event:      "get trace id",
+		Error:      generate.Error("trace id not found in context", apperror.ErrInvalidInput),
+		TraceID:    "config",
+		Additional: map[string]interface{}{"key": TraceIDKey},
+	})
+	return ""
 }
