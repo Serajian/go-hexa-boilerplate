@@ -1,0 +1,42 @@
+# System / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local data & volumes
+deployment/docker/postgres-data/*
+deployment/docker/scylla-data/*
+deployment/docker/redis-data/*
+deployment/docker/redisinsight-data/*
+deployment/docker/mysql-data/*
+data/
+
+# Go build outputs
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+*.test
+*.o
+*.a
+/bin/
+/build/
+/dist/
+
+# Vendor & cache
+/vendor/
+/.cache/
+
+# Logs & serialized files
+*.log
+*.gob
+
+# Coverage
+coverage.out
+
+# Env files
+.env
+.env.*
