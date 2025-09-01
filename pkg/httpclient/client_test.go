@@ -30,7 +30,15 @@ func TestGet_Success(t *testing.T) {
 	client := httpclient.NewClient(srv.URL)
 	ctx := context.Background()
 
-	status, users, err := httpclient.DecodeJSON[[]User](ctx, client, http.MethodGet, "/users", map[string]string{"active": "true"}, nil, nil)
+	status, users, err := httpclient.DecodeJSON[[]User](
+		ctx,
+		client,
+		http.MethodGet,
+		"/users",
+		map[string]string{"active": "true"},
+		nil,
+		nil,
+	)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, status)
@@ -52,7 +60,15 @@ func TestPost_Put_Patch_Success(t *testing.T) {
 	ctx := context.Background()
 
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch} {
-		status, user, err := httpclient.DecodeJSON[User](ctx, client, method, "/users", nil, User{Name: "Bob"}, nil)
+		status, user, err := httpclient.DecodeJSON[User](
+			ctx,
+			client,
+			method,
+			"/users",
+			nil,
+			User{Name: "Bob"},
+			nil,
+		)
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, status)
 		assert.Equal(t, 100, user.ID)
@@ -94,7 +110,15 @@ func TestRetry_SuccessAfterFailure(t *testing.T) {
 	client.WithRetry(1, time.Millisecond*10)
 	ctx := context.Background()
 
-	status, user, err := httpclient.DecodeJSON[User](ctx, client, http.MethodGet, "/retry", nil, nil, nil)
+	status, user, err := httpclient.DecodeJSON[User](
+		ctx,
+		client,
+		http.MethodGet,
+		"/retry",
+		nil,
+		nil,
+		nil,
+	)
 	assert.NoError(t, err)
 	assert.Equal(t, 200, status)
 	assert.Equal(t, "Retry", user.Name)
@@ -109,7 +133,15 @@ func TestDecodeJSON_ErrorStatus(t *testing.T) {
 	client := httpclient.NewClient(srv.URL)
 	ctx := context.Background()
 
-	_, _, err := httpclient.DecodeJSON[User](ctx, client, http.MethodGet, "/restricted", nil, nil, nil)
+	_, _, err := httpclient.DecodeJSON[User](
+		ctx,
+		client,
+		http.MethodGet,
+		"/restricted",
+		nil,
+		nil,
+		nil,
+	)
 	var httpErr *httpclient.HTTPError
 	assert.True(t, errors.As(err, &httpErr))
 	assert.Equal(t, 403, httpErr.Status)
