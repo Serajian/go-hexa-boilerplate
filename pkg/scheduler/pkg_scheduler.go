@@ -175,7 +175,12 @@ func (s *Scheduler) custom(name string, matchFn func(time.Time) bool, job func(c
 	})
 }
 
-func (s *Scheduler) everyWeekdayAt(name string, weekday time.Weekday, hour, minute int, job func(context.Context)) {
+func (s *Scheduler) everyWeekdayAt(
+	name string,
+	weekday time.Weekday,
+	hour, minute int,
+	job func(context.Context),
+) {
 	s.tasks = append(s.tasks, Task{
 		name: name,
 		run:  job,
