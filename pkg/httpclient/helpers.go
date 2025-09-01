@@ -14,7 +14,12 @@ import (
 // ---------- Helpers ----------
 
 // sendJSON marshals body into JSON and sends the request.
-func (c *Client) sendJSON(ctx context.Context, method, endpoint string, body interface{}, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) sendJSON(
+	ctx context.Context,
+	method, endpoint string,
+	body interface{},
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	if body == nil {
 		return c.request(ctx, method, endpoint, nil, query, headers)
 	}
@@ -31,7 +36,12 @@ func (c *Client) sendJSON(ctx context.Context, method, endpoint string, body int
 }
 
 // request executes an HTTP request with retries.
-func (c *Client) request(ctx context.Context, method, endpoint string, body []byte, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) request(
+	ctx context.Context,
+	method, endpoint string,
+	body []byte,
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	fullURL, err := c.buildURL(endpoint, query)
 	if err != nil {
 		return nil, 0, err
