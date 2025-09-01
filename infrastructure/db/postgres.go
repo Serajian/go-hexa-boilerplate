@@ -1,15 +1,16 @@
 package db
 
 import (
-	"boilerplate/config"
-	"boilerplate/pkg/generate"
-	"boilerplate/pkg/logger"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"boilerplate/config"
+	"boilerplate/pkg/generate"
+	"boilerplate/pkg/logger"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
