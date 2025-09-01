@@ -295,3 +295,27 @@ Run the following command once to enable project-specific git hooks:
 git config core.hooksPath .githooks
 chmod +x .githooks/pre-commit
 ```
+
+#### What happens on commit?
+
+Every time you run git commit, the following will execute automatically:
+
+- make lint-fix → Autofix lint issues
+
+- make lint → Verify no issues remain
+
+- make format → Format & clean up the code
+
+If any step fails, the commit will be blocked until fixed ✅
+
+#### 🛠️ Developer Workflow with Pre-Commit
+
+Just code as usual.
+
+When you git commit -m "your message", the checks will run.
+
+If all pass → commit succeeds.
+
+If not → fix issues and re-commit.
+
+---
