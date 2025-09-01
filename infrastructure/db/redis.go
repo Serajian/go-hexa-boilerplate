@@ -1,10 +1,11 @@
 package db
 
 import (
-	"boilerplate/config"
-	"boilerplate/pkg/logger"
 	"context"
 	"fmt"
+
+	"boilerplate/config"
+	"boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
 )

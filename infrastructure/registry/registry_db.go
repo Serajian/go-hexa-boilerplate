@@ -1,13 +1,14 @@
 package registry
 
 import (
+	"context"
+	"database/sql"
+	"fmt"
+
 	"boilerplate/config"
 	"boilerplate/infrastructure/db"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/logger"
-	"context"
-	"database/sql"
-	"fmt"
 
 	"github.com/go-redis/redis/v8"
 )
