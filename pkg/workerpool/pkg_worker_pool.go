@@ -1,9 +1,6 @@
 package workerpool
 
 import (
-	"boilerplate/config"
-	"boilerplate/internal/ports"
-	"boilerplate/pkg/logger"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +8,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"boilerplate/config"
+	"boilerplate/internal/ports"
+	"boilerplate/pkg/logger"
 )
 
 type WorkerPool struct {
