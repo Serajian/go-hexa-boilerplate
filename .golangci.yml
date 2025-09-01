@@ -1,0 +1,31 @@
+version: "2"
+run:
+  timeout: 2m
+
+linters:
+  enable:
+    - govet
+    # - revive
+    - forbidigo
+    - errcheck
+    # - gocyclo
+    - staticcheck
+    - ineffassign
+
+linters-settings:
+  revive:
+    ignore-generated-header: true
+  forbidigo:
+    forbid:
+      - name: "fmt.Print"
+        message: "Avoid using fmt.Print. Use the logger instead."
+      - name: "fmt.Println"
+        message: "Avoid using fmt.Println. Use the logger instead."
+      - name: "fmt.Printf"
+        message: "Avoid using fmt.Printf. Use the logger instead."
+
+issues:
+  exclude-rules:
+    - path: ^pkg/logger/logger\.go$
+      linters:
+        - forbidigo
