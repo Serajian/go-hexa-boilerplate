@@ -93,7 +93,11 @@ func (app *App) Stop(ctx context.Context) {
 	}
 }
 
-func (app *App) GracefulShutdown(ctx context.Context, quitSignal <-chan os.Signal, done chan<- bool) {
+func (app *App) GracefulShutdown(
+	ctx context.Context,
+	quitSignal <-chan os.Signal,
+	done chan<- bool,
+) {
 	traceID := config.GetTraceID(ctx)
 
 	// wait for os signals
