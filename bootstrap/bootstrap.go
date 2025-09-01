@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"boilerplate/config"
+	"boilerplate/infrastructure/registry"
 	"boilerplate/pkg/logger"
 	"boilerplate/pkg/scheduler"
 	"context"
@@ -13,7 +14,7 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	//db          *db.Registry
+	db          *registry.DBRegistry
 	HTTPHandler *http.Handler
 	scheduler   *scheduler.Scheduler
 }
@@ -25,6 +26,18 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	app := &App{}
 
+	dbRegistry, err := registry.NewDBRegistry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	log.Info(&logger.Log{
+		Event:      "db registry",
+		Error:      nil,
+		TraceID:    traceID,
+		Additional: nil,
+	})
+
+	app.db = dbRegistry
 	// initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 

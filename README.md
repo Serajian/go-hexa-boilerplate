@@ -181,7 +181,50 @@ sequenceDiagram
 
 ````
 
-Driving Adapters = ورودی‌ها (HTTP, CLI, gRPC, Kafka Consumer) → Core رو صدا می‌زنن.
-they call CORE. like: http,cli,grpc,...
-Driven Adapters = خروجی‌ها (DB, MQ, Cache) → توسط Core صدا زده می‌شن.
-they called by CORE. like: DB,mq,...
+- Driving Adapters = ورودی‌ها (HTTP, CLI, gRPC, Kafka Consumer) → Core رو صدا می‌زنن.
+- they call CORE. like: http,cli,grpc,...
+- Driven Adapters = خروجی‌ها (DB, MQ, Cache) → توسط Core صدا زده می‌شن.
+- they called by CORE. like: DB,mq,...
+
+---
+
+## Migration Driver
+
+````mermaid
+sequenceDiagram
+    participant App as Go App
+    participant Migrate as Migrate Tool
+    participant DB as Database
+    participant Files as Migration Files
+
+    App->>Migrate: m.Up()
+    Migrate->>DB: Check schema_migrations (current version)
+    alt DB empty
+        Migrate->>Files: Read 0001_*.up.sql
+        Files-->>Migrate: SQL
+        Migrate->>DB: Apply migration
+        DB-->>Migrate: OK
+        Migrate->>Files: Read 0002_*.up.sql
+        Files-->>Migrate: SQL
+        Migrate->>DB: Apply migration
+        DB-->>Migrate: OK
+        Migrate->>DB: Update schema_migrations → version=2
+    end
+    App->>Migrate: m.Steps(-1)
+    Migrate->>DB: Current version=2
+    Migrate->>Files: Read 0002_*.down.sql
+    Files-->>Migrate: SQL
+    Migrate->>DB: Apply rollback
+    DB-->>Migrate: OK
+    Migrate->>DB: Update schema_migrations → version=1
+
+    App->>Migrate: m.Down()
+    loop Until version=0
+        Migrate->>Files: Read latest NNNN_*.down.sql
+        Files-->>Migrate: SQL
+        Migrate->>DB: Drop / rollback changes
+        DB-->>Migrate: OK
+        Migrate->>DB: Decrease version
+    end
+
+````
