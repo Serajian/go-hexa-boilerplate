@@ -1,14 +1,15 @@
 package main
 
 import (
-	"boilerplate/bootstrap"
-	"boilerplate/config"
-	"boilerplate/pkg/generate"
-	"boilerplate/pkg/logger"
 	"context"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"boilerplate/bootstrap"
+	"boilerplate/config"
+	"boilerplate/pkg/generate"
+	"boilerplate/pkg/logger"
 )
 
 // TODO:1:change name to yours
@@ -59,5 +60,4 @@ func main() {
 
 	// Wait for background routines to finish
 	appInstance.Wait()
-
 }
