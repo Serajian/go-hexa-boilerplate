@@ -1,16 +1,17 @@
 package bootstrap
 
 import (
-	"boilerplate/config"
-	"boilerplate/infrastructure/registry"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/scheduler"
-	"boilerplate/pkg/workerpool"
 	"context"
 	"fmt"
 	"os"
 	"runtime/debug"
 	"sync"
+
+	"boilerplate/config"
+	"boilerplate/infrastructure/registry"
+	"boilerplate/pkg/logger"
+	"boilerplate/pkg/scheduler"
+	"boilerplate/pkg/workerpool"
 )
 
 // App encapsulates the application's core services.
