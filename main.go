@@ -3,7 +3,6 @@ package main
 import (
 	"boilerplate/bootstrap"
 	"boilerplate/config"
-	_ "boilerplate/config"
 	"boilerplate/pkg/generate"
 	"boilerplate/pkg/logger"
 	"context"
