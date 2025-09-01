@@ -1,17 +1,17 @@
 package scheduler
 
 import (
-	"boilerplate/config"
-	"boilerplate/pkg/logger"
 	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"boilerplate/config"
+	"boilerplate/pkg/logger"
 )
 
-//TODO: fix this
-
+// TODO: fix this
 type Task struct {
 	name        string
 	run         func(context.Context)
@@ -25,7 +25,7 @@ type Scheduler struct {
 	tickEvery time.Duration
 	stop      chan struct{}
 	stopOnce  sync.Once
-	//container *presentation.Containers
+	// container *presentation.Containers
 	tasks   []Task
 	traceID string
 	loc     *time.Location
@@ -40,7 +40,7 @@ func NewScheduler(ctx context.Context,
 
 	s := &Scheduler{
 		stop: make(chan struct{}),
-		//container: container,
+		// container: container,
 		tasks:     []Task{},
 		traceID:   traceID,
 		tickEvery: time.Second,
@@ -148,19 +148,19 @@ func (s *Scheduler) registerTasks() {
 
 	// Daily Task
 	s.everyDayAt("daily-store-record", 7, 0, func(jobCtx context.Context) {
-		//TODO: ...
+		// TODO: ...
 	})
 
 	// Weekly Task
 	s.everyWeekdayAt("weekly-task", time.Friday, 8, 10, func(jobCtx context.Context) {
-		//TODO: ...
+		// TODO: ...
 	})
 
 	// Custom Task (every 3 minutes)
 	s.custom("",
 		func(t time.Time) bool { return t.Minute()%3 == 0 && t.Second() == 2 },
 		func(jobCtx context.Context) {
-			//TODO: ...
+			// TODO: ...
 		})
 }
 
