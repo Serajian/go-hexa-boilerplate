@@ -1,6 +1,7 @@
 #!/bin/sh
 #first time enter this command
 #git config core.hooksPath .githooks
+#chmod +x .githooks/pre-commit
 
 echo "🔍 Running golangci-lint autofix before commit..."
 make lint-fix || exit 1
