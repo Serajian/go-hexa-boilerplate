@@ -228,3 +228,70 @@ sequenceDiagram
     end
 
 ````
+---
+# 🚀 Development Guide
+
+This project uses **Makefile** to simplify development tasks.  
+Make sure you have Go installed and `$GOPATH/bin` (or `$HOME/go/bin`) added to your `PATH`.
+
+---
+
+## ⚙️ 1. Setup Development Environment
+
+First, install all required dev tools (formatter, linters, etc.):
+
+```bash
+make setup-dev
+```
+## 🛠️ 2. Common Commands
+🔹 Code Quality
+
+- make format → Format and clean up the code (goimports, gofmt, gofumpt, golines, ineffassign, misspell)
+
+- make lint-fix → Run golangci-lint with auto-fix
+
+- make lint → Run golangci-lint to check for issues
+
+- make test → Run all unit tests
+
+🔹 Build & Run
+
+- make build → Build the Go binary (./bin/app)
+
+- make run → Run the application locally
+
+- make clean → Remove build artifacts
+
+🔹 Database Migrations
+
+- make migrate-up → Apply all database migrations
+
+- make migrate-down → Rollback the last migration
+
+🔹 Docker
+
+- make docker-build → Build Docker image
+
+- make docker-up → Start services with Docker Compose
+
+- make docker-down → Stop services with Docker Compose
+
+#### ✅ With these commands, your development workflow will stay consistent, clean, and automated.
+
+---
+
+# 📄 Add Pre-Commit Hook Section
+
+## 🔒 Git Hooks
+
+This project uses a **pre-commit hook** to enforce code quality before commits.  
+It runs `golangci-lint`, `format`, and other checks automatically.
+
+### Setup
+
+Run the following command once to enable project-specific git hooks:
+
+```bash
+git config core.hooksPath .githooks
+chmod +x .githooks/pre-commit
+```
