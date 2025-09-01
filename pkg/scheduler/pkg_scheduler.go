@@ -147,19 +147,19 @@ func (s *Scheduler) registerTasks() {
 	})
 
 	// Daily Task
-	s.everyDayAt("daily-store-record", 7, 0, func(jobCtx context.Context) {
+	s.everyDayAt("daily-store-record", 7, 0, func(_ context.Context) {
 		// TODO: ...
 	})
 
 	// Weekly Task
-	s.everyWeekdayAt("weekly-task", time.Friday, 8, 10, func(jobCtx context.Context) {
+	s.everyWeekdayAt("weekly-task", time.Friday, 8, 10, func(_ context.Context) {
 		// TODO: ...
 	})
 
 	// Custom Task (every 3 minutes)
 	s.custom("",
 		func(t time.Time) bool { return t.Minute()%3 == 0 && t.Second() == 2 },
-		func(jobCtx context.Context) {
+		func(_ context.Context) {
 			// TODO: ...
 		})
 }

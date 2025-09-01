@@ -14,6 +14,7 @@ import (
 	"boilerplate/pkg/logger"
 )
 
+// WorkerPool manages a pool of workers to execute jobs concurrently.
 type WorkerPool struct {
 	jobQueue   chan ports.Job
 	workerNum  int
@@ -32,6 +33,7 @@ type WorkerPool struct {
 	startOnce sync.Once
 }
 
+// NewWorkerPool creates a new WorkerPool with the given configuration.
 func NewWorkerPool(cfg config.WorkerPoolConfig) *WorkerPool {
 	return &WorkerPool{
 		jobQueue:   make(chan ports.Job, cfg.QueueSize),
@@ -42,7 +44,8 @@ func NewWorkerPool(cfg config.WorkerPoolConfig) *WorkerPool {
 	}
 }
 
-func (wp *WorkerPool) worker(id int, ctx context.Context) {
+// worker is an internal function that continuously executes jobs from the queue.
+func (wp *WorkerPool) worker(ctx context.Context, id int) {
 	traceID := config.GetTraceID(ctx)
 
 	defer wp.wg.Done()
@@ -102,6 +105,7 @@ func (wp *WorkerPool) worker(id int, ctx context.Context) {
 	}
 }
 
+// Start launches the worker pool and starts the specified number of workers.
 func (wp *WorkerPool) Start(ctx context.Context) {
 	traceID := config.GetTraceID(ctx)
 	logger.GetLogger().Info(&logger.Log{
@@ -113,10 +117,12 @@ func (wp *WorkerPool) Start(ctx context.Context) {
 
 	for i := 0; i < wp.workerNum; i++ {
 		wp.wg.Add(1)
-		go wp.worker(i, ctx)
+		go wp.worker(ctx, i)
 	}
 }
 
+// Submit adds a job to the worker pool for execution.
+// If the job queue is full, it retries according to retryMax and retryDelay.
 func (wp *WorkerPool) Submit(job ports.Job) {
 	if job == nil {
 		return
@@ -138,6 +144,7 @@ func (wp *WorkerPool) Submit(job ports.Job) {
 	}
 }
 
+// Stop gracefully shuts down the worker pool and waits for all workers to finish.
 func (wp *WorkerPool) Stop(ctx context.Context) {
 	traceID := config.GetTraceID(ctx)
 
@@ -158,4 +165,5 @@ func (wp *WorkerPool) Stop(ctx context.Context) {
 	})
 }
 
+// Ping implements the WorkerPool interface check at compile-time.
 var _ ports.WorkerPool = (*WorkerPool)(nil)
