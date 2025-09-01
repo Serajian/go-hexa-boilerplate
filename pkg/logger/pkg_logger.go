@@ -105,7 +105,7 @@ func GetLogger() *Logger {
 func (l *Logger) Fatal(log *Log) {
 	event := l.zLog.Fatal()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.FatalLevel)
+	msg := log.Event.upper().addIcon(zerolog.FatalLevel)
 	event.Msg(msg)
 }
 
@@ -113,7 +113,7 @@ func (l *Logger) Fatal(log *Log) {
 func (l *Logger) Panic(log *Log) {
 	event := l.zLog.Panic()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.PanicLevel)
+	msg := log.Event.upper().addIcon(zerolog.PanicLevel)
 	event.Msg(msg)
 }
 
@@ -121,7 +121,7 @@ func (l *Logger) Panic(log *Log) {
 func (l *Logger) Error(log *Log) {
 	event := l.zLog.Error()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.ErrorLevel)
+	msg := log.Event.upper().addIcon(zerolog.ErrorLevel)
 	event.Msg(msg)
 }
 
@@ -129,7 +129,7 @@ func (l *Logger) Error(log *Log) {
 func (l *Logger) Warn(log *Log) {
 	event := l.zLog.Warn()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.WarnLevel)
+	msg := log.Event.upper().addIcon(zerolog.WarnLevel)
 	event.Msg(msg)
 }
 
@@ -137,7 +137,7 @@ func (l *Logger) Warn(log *Log) {
 func (l *Logger) Info(log *Log) {
 	event := l.zLog.Info()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.InfoLevel)
+	msg := log.Event.upper().addIcon(zerolog.InfoLevel)
 	event.Msg(msg)
 }
 
@@ -145,7 +145,7 @@ func (l *Logger) Info(log *Log) {
 func (l *Logger) Debug(log *Log) {
 	event := l.zLog.Debug()
 	l.addFixedFields(event, log)
-	msg := log.Event.Upper().AddIcon(zerolog.DebugLevel)
+	msg := log.Event.upper().addIcon(zerolog.DebugLevel)
 	event.Msg(msg)
 }
 
@@ -163,7 +163,7 @@ func (l *Logger) addFixedFields(event *zerolog.Event, log *Log) {
 
 type Event string
 
-func (m *Event) Upper() *Event {
+func (m *Event) upper() *Event {
 	words := strings.Split(string(*m), " ")
 	for i, s := range words {
 		words[i] = strings.ToUpper(s)
@@ -173,7 +173,7 @@ func (m *Event) Upper() *Event {
 	return m
 }
 
-func (m *Event) AddIcon(level zerolog.Level) string {
+func (m *Event) addIcon(level zerolog.Level) string {
 	switch level {
 	case zerolog.FatalLevel:
 		return "💀" + string(*m)
