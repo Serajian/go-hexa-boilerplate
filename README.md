@@ -180,3 +180,8 @@ sequenceDiagram
     HTTP-->>User: (14) 201 Created
 
 ````
+
+Driving Adapters = ورودی‌ها (HTTP, CLI, gRPC, Kafka Consumer) → Core رو صدا می‌زنن.
+they call CORE. like: http,cli,grpc,...
+Driven Adapters = خروجی‌ها (DB, MQ, Cache) → توسط Core صدا زده می‌شن.
+they called by CORE. like: DB,mq,...

@@ -11,3 +11,4 @@
 
 for log: localhost:3000-> Configuration → Data Sources->New Data Source → Loki-> url:http://loki:3100
 ->explore->logs
+
