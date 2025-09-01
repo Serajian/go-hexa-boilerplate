@@ -1,0 +1,14 @@
+#!/bin/sh
+#first time enter this command
+#git config core.hooksPath .githooks
+
+echo "🔍 Running golangci-lint autofix before commit..."
+make lint-fix || exit 1
+
+echo "🔍 Running golangci-lint before commit..."
+make lint || exit 1
+
+echo "🔍 Running formatter before commit..."
+make format || exit 1
+
+echo "✅ All checks passed. Proceeding with commit."
