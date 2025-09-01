@@ -21,3 +21,10 @@ mq:
   name: kafka
   port: 29092
   address: localhost
+
+worker_pool:
+  name: worker_pool
+  worker_num: 7
+  queue_size: 10_000
+  retry_delay: 1
+  retry_max: 100

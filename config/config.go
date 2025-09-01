@@ -12,9 +12,10 @@ import (
 var instance *Config
 
 type Config struct {
-	AppConfig AppConfig  `json:"app" yaml:"app"`
-	DBConfig  []DBConfig `json:"databases" yaml:"databases"`
-	MQConfig  MQConfig   `json:"mq" yaml:"mq"`
+	AppConfig        AppConfig        `json:"app" yaml:"app"`
+	DBConfig         []DBConfig       `json:"databases" yaml:"databases"`
+	MQConfig         MQConfig         `json:"mq" yaml:"mq"`
+	WorkerPoolConfig WorkerPoolConfig `json:"worker_pool" yaml:"worker_pool"`
 }
 
 type AppConfig struct {
@@ -38,6 +39,13 @@ type MQConfig struct {
 	Name    string `json:"name" validate:"required" yaml:"name"`
 	Port    int    `json:"port" validate:"required" yaml:"port"`
 	Address string `json:"address" validate:"required" yaml:"address"`
+}
+
+type WorkerPoolConfig struct {
+	WorkerNum  int `json:"worker_num" validate:"required" yaml:"worker_num"`
+	QueueSize  int `json:"queue_size" validate:"required" yaml:"queue_size"`
+	RetryDelay int `json:"retry_delay" validate:"required" yaml:"retry_delay"`
+	RetryMax   int `json:"retry_max" validate:"required" yaml:"retry_max"`
 }
 
 func Get() *Config {

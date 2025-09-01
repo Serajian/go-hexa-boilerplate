@@ -5,18 +5,20 @@ import (
 	"boilerplate/infrastructure/registry"
 	"boilerplate/pkg/logger"
 	"boilerplate/pkg/scheduler"
+	"boilerplate/pkg/workerpool"
 	"context"
-	"net/http"
+	"fmt"
 	"os"
+	"runtime/debug"
 	"sync"
 )
 
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	db          *registry.DBRegistry
-	HTTPHandler *http.Handler
-	scheduler   *scheduler.Scheduler
+	db         *registry.DBRegistry
+	scheduler  *scheduler.Scheduler
+	workerPool *workerpool.WorkerPool
 }
 
 func Initialize(ctx context.Context) (*App, error) {
@@ -31,28 +33,106 @@ func Initialize(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 	log.Info(&logger.Log{
-		Event:      "db registry",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
+		Event:   "db registry",
+		TraceID: traceID,
 	})
 
 	app.db = dbRegistry
 	// initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 
+	// initialize worker pool
+	app.workerPool = workerpool.NewWorkerPool(config.Get().WorkerPoolConfig)
+
 	log.Info(&logger.Log{
-		Event:      "initialize app",
+		Event:   "initialize app",
+		TraceID: traceID,
+	})
+
+	return app, err
+}
+
+func (app *App) Start(ctx context.Context) {
+	traceID := config.GetTraceID(ctx)
+	logger.GetLogger().Info(&logger.Log{
+		Event:   "start app",
+		TraceID: traceID,
+	})
+
+	app.Add(2)
+	go app.safeRun("scheduler", traceID, func() { app.scheduler.Start(ctx) })
+	go app.safeRun("worker pool", traceID, func() { app.scheduler.Start(ctx) })
+}
+
+func (app *App) Stop(ctx context.Context) {
+	traceID := config.GetTraceID(ctx)
+	logger.GetLogger().Warn(&logger.Log{
+		Event:      "stop app",
 		Error:      nil,
 		TraceID:    traceID,
 		Additional: nil,
 	})
-	return app, err
+
+	if app.db != nil {
+		if err := app.db.CloseAll(ctx); err != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:      "stop app",
+				Error:      err,
+				TraceID:    traceID,
+				Additional: map[string]interface{}{"msg": "failed to close db"},
+			})
+		}
+	}
+
+	if app.scheduler != nil {
+		app.scheduler.Stop()
+	}
+	if app.workerPool != nil {
+		app.workerPool.Stop(ctx)
+	}
 }
 
-func (app *App) Start(ctx context.Context) {}
-
-func (app *App) Stop(ctx context.Context) {}
-
 func (app *App) GracefulShutdown(ctx context.Context, quitSignal <-chan os.Signal, done chan<- bool) {
+	traceID := config.GetTraceID(ctx)
+
+	// wait for os signals
+	<-quitSignal
+
+	logger.GetLogger().Warn(&logger.Log{
+		Event:      "start graceful shutdown",
+		Error:      nil,
+		TraceID:    traceID,
+		Additional: nil,
+	})
+
+	app.Stop(ctx)
+
+	logger.GetLogger().Info(&logger.Log{
+		Event:      "end graceful shutdown",
+		Error:      nil,
+		TraceID:    traceID,
+		Additional: map[string]interface{}{"msg": "gracefully shutdown complete"},
+	})
+
+	close(done)
+}
+
+// safeRun wraps a function to recover from panic and log it
+func (app *App) safeRun(component, traceID string, fn func()) {
+	msg := fmt.Sprintf("%s panic recovered", component)
+	defer app.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:   "start app",
+				Error:   fmt.Errorf("%v", r),
+				TraceID: traceID,
+				Additional: map[string]interface{}{
+					"stack": string(debug.Stack()),
+					"msg":   msg,
+				},
+			})
+		}
+	}()
+	fn()
 }
