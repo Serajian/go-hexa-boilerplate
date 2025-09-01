@@ -1,7 +1,6 @@
 package httpclient_test
 
 import (
-	"boilerplate/pkg/httpclient"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"boilerplate/pkg/httpclient"
 
 	"github.com/stretchr/testify/assert"
 )
