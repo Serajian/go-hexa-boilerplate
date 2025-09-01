@@ -41,22 +41,45 @@ func (c *Client) WithRetry(count int, backoff time.Duration) {
 
 // ---------- Public Methods ---------
 
-func (c *Client) Get(ctx context.Context, endpoint string, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) Get(
+	ctx context.Context,
+	endpoint string,
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	return c.request(ctx, http.MethodGet, endpoint, nil, query, headers)
 }
 
-func (c *Client) Post(ctx context.Context, endpoint string, body interface{}, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) Post(
+	ctx context.Context,
+	endpoint string,
+	body interface{},
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	return c.sendJSON(ctx, http.MethodPost, endpoint, body, query, headers)
 }
 
-func (c *Client) Put(ctx context.Context, endpoint string, body interface{}, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) Put(
+	ctx context.Context,
+	endpoint string,
+	body interface{},
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	return c.sendJSON(ctx, http.MethodPut, endpoint, body, query, headers)
 }
 
-func (c *Client) Patch(ctx context.Context, endpoint string, body interface{}, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) Patch(
+	ctx context.Context,
+	endpoint string,
+	body interface{},
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	return c.sendJSON(ctx, http.MethodPatch, endpoint, body, query, headers)
 }
 
-func (c *Client) Delete(ctx context.Context, endpoint string, query, headers map[string]string) ([]byte, int, error) {
+func (c *Client) Delete(
+	ctx context.Context,
+	endpoint string,
+	query, headers map[string]string,
+) ([]byte, int, error) {
 	return c.request(ctx, http.MethodDelete, endpoint, nil, query, headers)
 }
