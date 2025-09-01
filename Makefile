@@ -1,22 +1,89 @@
-.PHONY: lint lint-fix format check-comments check-comments-v2
+APP_NAME := boilerplate
+BUILD_DIR := build
+MAIN := ./main.go
+DOCKER_COMPOSE := deployment/docker/docker-compose.yml
+MIGRATIONS_DIR := infrastructure/db/migrations
 
 COLOR_RESET=\033[0m
 COLOR_GREEN=\033[32m
 COLOR_YELLOW=\033[33m
 COLOR_RED=\033[31m
 
+GOLANGCI_LINT := golangci-lint
+
+.PHONY: all build run test lint lint-fix format docker-build docker-up docker-down migrate-up migrate-down clean
+
+## Default target
+all: build
+
+## Build Go binary
+build:
+	@echo "$(COLOR_YELLOW)🔨 Building app...$(COLOR_RESET)"
+	@go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
+	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
+
+## Run app locally
+run: build
+	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
+	@./$(BUILD_DIR)/$(APP_NAME)
+
+## Run tests with race detector and coverage
+test:
+	@echo "$(COLOR_YELLOW)🧪 Running tests...$(COLOR_RESET)"
+	@go test ./... -race -coverprofile=coverage.out -covermode=atomic
+	@echo "$(COLOR_GREEN)✅ Tests passed.$(COLOR_RESET)"
+
+## Run linter
+lint:
+	@echo "$(COLOR_YELLOW)🧹 Running golangci-lint...$(COLOR_RESET)"
+	@$(GOLANGCI_LINT) run --timeout 2m ./...
+	@echo "$(COLOR_GREEN)✅ Lint passed.$(COLOR_RESET)"
+
+## Run linter with autofix
 lint-fix:
 	@echo "$(COLOR_YELLOW)🔧 Running golangci-lint with --fix...$(COLOR_RESET)"
-	@golangci-lint run --fix --timeout 2m || true
+	@$(GOLANGCI_LINT) run --fix --timeout 2m ./... || true
+	@echo "$(COLOR_GREEN)✅ Lint autofix done.$(COLOR_RESET)"
 
-lint:
-	@echo "$(COLOR_YELLOW)🧪 Verifying after autofix...$(COLOR_RESET)"
-	@golangci-lint run --timeout 2m || (echo "$(COLOR_RED)❌ golangci-lint found issues after autofix.$(COLOR_RESET)" && exit 1)
-
+## Format code
 format:
-	@echo "$(COLOR_YELLOW)🎨 Formatting code with goimports and gofmt...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🎨 Formatting code with goimports, gofmt, gofumpt...$(COLOR_RESET)"
 	@goimports -w .
 	@gofmt -s -w .
 	@gofumpt -extra -w .
 	@echo "$(COLOR_GREEN)✅ Code formatted successfully.$(COLOR_RESET)"
 
+## Build Docker image
+docker-build:
+	@echo "$(COLOR_YELLOW)🐳 Building Docker image...$(COLOR_RESET)"
+	@docker build -t $(APP_NAME):latest -f deployment/docker/Dockerfile .
+	@echo "$(COLOR_GREEN)✅ Docker image built.$(COLOR_RESET)"
+
+## Start docker-compose
+docker-up:
+	@echo "$(COLOR_YELLOW)📦 Starting docker-compose...$(COLOR_RESET)"
+	@docker-compose -f $(DOCKER_COMPOSE) up -d
+	@echo "$(COLOR_GREEN)✅ Docker services up.$(COLOR_RESET)"
+
+## Stop docker-compose
+docker-down:
+	@echo "$(COLOR_YELLOW)🛑 Stopping docker-compose...$(COLOR_RESET)"
+	@docker-compose -f $(DOCKER_COMPOSE) down
+	@echo "$(COLOR_GREEN)✅ Docker services down.$(COLOR_RESET)"
+
+## Run database migrations
+migrate-up:
+	@echo "$(COLOR_YELLOW)📂 Running migrations up...$(COLOR_RESET)"
+	@migrate -path $(MIGRATIONS_DIR) -database "postgres://admin:admin@localhost:5432/boiler_db?sslmode=disable" up
+	@echo "$(COLOR_GREEN)✅ Migrations applied.$(COLOR_RESET)"
+
+migrate-down:
+	@echo "$(COLOR_YELLOW)📂 Running migrations down...$(COLOR_RESET)"
+	@migrate -path $(MIGRATIONS_DIR) -database "postgres://admin:admin@localhost:5432/boiler_db?sslmode=disable" down
+	@echo "$(COLOR_GREEN)✅ Migrations rolled back.$(COLOR_RESET)"
+
+## Clean build artifacts
+clean:
+	@echo "$(COLOR_YELLOW)🧹 Cleaning build artifacts...$(COLOR_RESET)"
+	@rm -rf $(BUILD_DIR) coverage.out
+	@echo "$(COLOR_GREEN)✅ Clean complete.$(COLOR_RESET)"
