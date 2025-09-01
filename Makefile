@@ -27,6 +27,16 @@ run: build
 	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
 	@./$(BUILD_DIR)/$(APP_NAME)
 
+## Install all required dev tools
+setup-dev:
+	@echo "$(COLOR_YELLOW)📦 Installing development tools...$(COLOR_RESET)"
+	@go install github.com/segmentio/golines@latest
+	@go install mvdan.cc/gofumpt@latest
+	@go install github.com/gordonklaus/ineffassign@latest
+	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+	@go install github.com/client9/misspell/cmd/misspell@latest
+	@echo "$(COLOR_GREEN)✅ Dev tools installed successfully.$(COLOR_RESET)"
+
 ## Run tests with race detector and coverage
 test:
 	@echo "$(COLOR_YELLOW)🧪 Running tests...$(COLOR_RESET)"
@@ -47,11 +57,16 @@ lint-fix:
 
 ## Format code
 format:
-	@echo "$(COLOR_YELLOW)🎨 Formatting code with goimports, gofmt, gofumpt...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🎨 Formatting code...$(COLOR_RESET)"
 	@goimports -w .
 	@gofmt -s -w .
 	@gofumpt -extra -w .
-	@echo "$(COLOR_GREEN)✅ Code formatted successfully.$(COLOR_RESET)"
+	@golines --max-len=100 -w .
+	@go vet ./...
+	@ineffassign ./...
+	@misspell -w .
+	@echo "$(COLOR_GREEN)✅ Code formatted & checked successfully.$(COLOR_RESET)"
+
 
 ## Build Docker image
 docker-build:
