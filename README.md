@@ -333,7 +333,7 @@ If not → fix issues and re-commit.
 | `ineffassign`  | Detects assignments never used                                    | ```go\nerr := doWork()\nerr = nil // overwrites before check\n```              | ```go\nif err := doWork(); err != nil { return err }\n```                      |
 | `prealloc`     | Suggests slice preallocation when len is known                    | ```go\ns := []int{}\nfor i:=0;i<100;i++{s=append(s,i)}\n```                   | ```go\ns := make([]int,0,100)\nfor i:=0;i<100;i++{s=append(s,i)}\n```        |
 | `dupl`         | Finds duplicate code blocks                                       | ```go\nif u==\"admin\"{...}\nif u==\"root\"{...}\n```                          | Extract into helper: ```go\ncheckUser(u)\n```                                  |
-| `misspell`     | Spelling mistakes in comments/strings                             | ```go\n// Recieve data\n```                                                    | ```go\n// Receive data\n```                                                    |
+| `misspell`     | Spelling mistakes in comments/strings                             | ```go\n// Receive data\n```                                                    | ```go\n// Receive data\n```                                                    |
 | `goconst`      | Detects repeated literals (strings/numbers) and suggests constants| ```go\nif role==\"admin\"{...}\nif user==\"admin\"{...}\n```                   | ```go\nconst RoleAdmin=\"admin\"\nif role==RoleAdmin{...}\n```                 |
 
 ### Run linters
