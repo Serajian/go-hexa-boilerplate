@@ -82,7 +82,7 @@ services:
     ports:
       - "5541:5540"
     volumes:
-      - ./volumes/redisinsight:/db
+      - ./volumes/redisinsight:/database
     logging:
       driver: "json-file"
       options:
