@@ -17,6 +17,7 @@ var instance *Config
 type Config struct {
 	AppConfig        AppConfig        `json:"app"         yaml:"app"`
 	DBConfig         []DBConfig       `json:"databases"   yaml:"databases"`
+	HTTPServer       HTTPServer       `json:"http_server" yaml:"http_server"`
 	MQConfig         MQConfig         `json:"mq"          yaml:"mq"`
 	WorkerPoolConfig WorkerPoolConfig `json:"worker_pool" yaml:"worker_pool"`
 }
@@ -38,6 +39,19 @@ type DBConfig struct {
 	Host     string `json:"host"     validate:"required" yaml:"host"`
 	Port     int    `json:"port"     validate:"required" yaml:"port"`
 	SSL      bool   `json:"ssl"                          yaml:"ssl"`
+}
+
+// HTTPServer holds configuration settings for httpserver server.
+type HTTPServer struct {
+	Timeout Timeout `json:"timeout_second" yaml:"timeout_second"`
+}
+
+// Timeout holds configuration settings for a timeouts on httpserver server.
+type Timeout struct {
+	Write    int `json:"write"    yaml:"write"`
+	Read     int `json:"read"     yaml:"read"`
+	Idle     int `json:"idle"     yaml:"idle"`
+	Shutdown int `json:"shutdown" yaml:"shutdown"`
 }
 
 // MQConfig holds configuration settings for the message queue.
