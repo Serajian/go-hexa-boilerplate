@@ -106,7 +106,7 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("http error: status=%d body=%s", e.Status, e.Body)
+	return fmt.Sprintf("httpserver error: status=%d body=%s", e.Status, e.Body)
 }
 
 // DecodeJSON executes a request and decodes JSON into type T.
