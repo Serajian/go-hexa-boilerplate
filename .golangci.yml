@@ -4,11 +4,10 @@ run:
 
 linters:
   enable:
-    - govet
-    - staticcheck     # شامل stylecheck هم هست → چک کردن کامنت برای exported ها
-    - unused          # پیدا کردن توابع و متغیرهای بدون استفاده
-    - errcheck        # خطاهایی که چک نشدن
-    - gocyclo         # پیچیدگی کد
-    - forbidigo       # جلوگیری از fmt.Print
-    - staticcheck
-    - ineffassign
+    - govet          # Reports suspicious constructs (shadowed vars, unreachable code, misuses of fmt, etc.)
+    - staticcheck    # Advanced bug detector (includes stylecheck: enforces comments for exported funcs/types, unused code, deprecated APIs)
+    - unused         # Finds unused functions, variables, constants, and struct fields
+    - errcheck       # Ensures all returned errors are checked
+    - gocyclo        # Reports functions with high cyclomatic complexity
+    - forbidigo      # Forbids specific identifiers/functions (e.g., fmt.Print → enforce custom logger)
+    - ineffassign    # Detects ineffectual assignments (assigned values that are never used)
