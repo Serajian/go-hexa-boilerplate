@@ -41,6 +41,8 @@ func (c *Client) WithRetry(count int, backoff time.Duration) {
 
 // ---------- Public Methods ---------
 
+// Get performs an HTTP GET request to the specified endpoint.
+// It returns the response body, status code, and any error encountered.
 func (c *Client) Get(
 	ctx context.Context,
 	endpoint string,
@@ -49,6 +51,8 @@ func (c *Client) Get(
 	return c.request(ctx, http.MethodGet, endpoint, nil, query, headers)
 }
 
+// Post performs an HTTP POST request with a JSON body to the specified endpoint.
+// It returns the response body, status code, and any error encountered.
 func (c *Client) Post(
 	ctx context.Context,
 	endpoint string,
@@ -58,6 +62,8 @@ func (c *Client) Post(
 	return c.sendJSON(ctx, http.MethodPost, endpoint, body, query, headers)
 }
 
+// Put performs an HTTP PUT request with a JSON body to the specified endpoint.
+// It returns the response body, status code, and any error encountered.
 func (c *Client) Put(
 	ctx context.Context,
 	endpoint string,
@@ -67,6 +73,8 @@ func (c *Client) Put(
 	return c.sendJSON(ctx, http.MethodPut, endpoint, body, query, headers)
 }
 
+// Patch performs an HTTP PATCH request with a JSON body to the specified endpoint.
+// It returns the response body, status code, and any error encountered.
 func (c *Client) Patch(
 	ctx context.Context,
 	endpoint string,
@@ -76,6 +84,8 @@ func (c *Client) Patch(
 	return c.sendJSON(ctx, http.MethodPatch, endpoint, body, query, headers)
 }
 
+// Delete performs an HTTP DELETE request to the specified endpoint.
+// It returns the response body, status code, and any error encountered.
 func (c *Client) Delete(
 	ctx context.Context,
 	endpoint string,

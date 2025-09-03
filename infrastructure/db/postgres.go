@@ -19,6 +19,7 @@ import (
 	_ "github.com/lib/pq"                                // justifying it
 )
 
+// PostgresConfig holds configuration settings for a PostgreSQL connection.
 type PostgresConfig struct {
 	Host     string
 	Port     int
@@ -28,6 +29,8 @@ type PostgresConfig struct {
 	SSL      bool
 }
 
+// PostgresAdapter is an adapter for interacting with a PostgreSQL database.
+// It implements the ports.Database interface for PostgreSQL-specific operations.
 type PostgresAdapter struct {
 	Config *PostgresConfig
 	DB     *sql.DB
@@ -53,9 +56,9 @@ func (p *PostgresAdapter) Connect(ctx context.Context) error {
 		return generate.Error("failed to open postgres connection", err)
 	}
 
-	//if err = db.Ping(); err != nil {
-	//	return generate.Error("failed to ping postgres connection", err)
-	//}
+	if err = db.Ping(); err != nil {
+		return generate.Error("failed to ping postgres connection", err)
+	}
 
 	p.DB = db
 

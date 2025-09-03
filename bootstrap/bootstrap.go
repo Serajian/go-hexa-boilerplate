@@ -22,6 +22,7 @@ type App struct {
 	workerPool *workerpool.WorkerPool
 }
 
+// Initialize sets up the application's core services.
 func Initialize(ctx context.Context) (*App, error) {
 	var err error
 	traceID := config.GetTraceID(ctx)
@@ -53,6 +54,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	return app, err
 }
 
+// Start begins the application's core services.
 func (app *App) Start(ctx context.Context) {
 	traceID := config.GetTraceID(ctx)
 	logger.GetLogger().Info(&logger.Log{
@@ -65,6 +67,7 @@ func (app *App) Start(ctx context.Context) {
 	go app.safeRun("worker pool", traceID, func() { app.scheduler.Start(ctx) })
 }
 
+// Stop gracefully shuts down the application's core services.
 func (app *App) Stop(ctx context.Context) {
 	traceID := config.GetTraceID(ctx)
 	logger.GetLogger().Warn(&logger.Log{
@@ -93,6 +96,8 @@ func (app *App) Stop(ctx context.Context) {
 	}
 }
 
+// GracefulShutdown handles the graceful shutdown of the application.
+// It waits for an OS signal, stops the application services, and signals completion.
 func (app *App) GracefulShutdown(
 	ctx context.Context,
 	quitSignal <-chan os.Signal,

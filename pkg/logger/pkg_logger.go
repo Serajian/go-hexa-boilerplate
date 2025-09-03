@@ -161,6 +161,8 @@ func (l *Logger) addFixedFields(event *zerolog.Event, log *Log) {
 	}
 }
 
+// Event represents a logical log event name.
+// It can be transformed into uppercase and decorated with icons.
 type Event string
 
 func (m *Event) upper() *Event {

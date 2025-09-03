@@ -10,8 +10,10 @@ import (
 	"github.com/Serajian/go-configmgr/configmgr"
 )
 
+// instance holds the singleton instance of the Config struct.
 var instance *Config
 
+// Config holds the overall configuration for the application.
 type Config struct {
 	AppConfig        AppConfig        `json:"app"         yaml:"app"`
 	DBConfig         []DBConfig       `json:"databases"   yaml:"databases"`
@@ -19,6 +21,7 @@ type Config struct {
 	WorkerPoolConfig WorkerPoolConfig `json:"worker_pool" yaml:"worker_pool"`
 }
 
+// AppConfig holds configuration settings for the application.
 type AppConfig struct {
 	Name     string `json:"name"      validate:"required" yaml:"name"`
 	Port     int    `json:"port"      validate:"required" yaml:"port"`
@@ -26,6 +29,7 @@ type AppConfig struct {
 	IsMaster bool   `json:"is_master" validate:"required" yaml:"is_master"`
 }
 
+// DBConfig holds configuration settings for a single database.
 type DBConfig struct {
 	Name     string `json:"name"     validate:"required" yaml:"name"`
 	Type     string `json:"type"     validate:"required" yaml:"type"`
@@ -36,12 +40,14 @@ type DBConfig struct {
 	SSL      bool   `json:"ssl"                          yaml:"ssl"`
 }
 
+// MQConfig holds configuration settings for the message queue.
 type MQConfig struct {
 	Name    string `json:"name"    validate:"required" yaml:"name"`
 	Port    int    `json:"port"    validate:"required" yaml:"port"`
 	Address string `json:"address" validate:"required" yaml:"address"`
 }
 
+// WorkerPoolConfig holds configuration settings for the worker pool.
 type WorkerPoolConfig struct {
 	WorkerNum  int `json:"worker_num"  validate:"required" yaml:"worker_num"`
 	QueueSize  int `json:"queue_size"  validate:"required" yaml:"queue_size"`
@@ -49,10 +55,13 @@ type WorkerPoolConfig struct {
 	RetryMax   int `json:"retry_max"   validate:"required" yaml:"retry_max"`
 }
 
+// Get returns the singleton instance of the Config struct.
 func Get() *Config {
 	return instance
 }
 
+// init initializes the configuration by loading it from a file.
+// It sets up the Config instance and logs the outcome.
 func init() {
 	log := logger.New()
 	cm := configmgr.NewConfigManager()
@@ -86,6 +95,8 @@ func init() {
 	})
 }
 
+// GetTraceID retrieves the trace ID from the context.
+// It returns the trace ID if found, otherwise logs an error and returns an empty string.
 func GetTraceID(ctx context.Context) string {
 	if val := ctx.Value(TraceIDKey); val != nil {
 		if traceID, ok := val.(string); ok {

@@ -14,11 +14,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// User is a simple struct used for test JSON encoding/decoding.
 type User struct {
 	ID   int    `json:"id"`
 	Name string `json:"name"`
 }
 
+// TestGet_Success verifies that a GET request with query params
+// is properly sent and the JSON response is decoded successfully.
 func TestGet_Success(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/users", r.URL.Path)
@@ -94,7 +97,7 @@ func TestDelete_Success(t *testing.T) {
 
 func TestRetry_SuccessAfterFailure(t *testing.T) {
 	callCount := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		callCount++
 		if callCount == 1 {
 			// first call fail
@@ -125,7 +128,7 @@ func TestRetry_SuccessAfterFailure(t *testing.T) {
 }
 
 func TestDecodeJSON_ErrorStatus(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 	}))
 	defer srv.Close()
@@ -149,7 +152,7 @@ func TestDecodeJSON_ErrorStatus(t *testing.T) {
 }
 
 func TestDecodeJSON_UnmarshalError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`invalid-json`))
 	}))
 	defer srv.Close()
@@ -186,7 +189,7 @@ func TestSendJSON_BodyNil(t *testing.T) {
 
 func TestRequest_NetworkError(t *testing.T) {
 	// server closed immediately
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
 	srv.Close()
 
 	client := httpclient.NewClient(srv.URL)

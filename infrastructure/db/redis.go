@@ -10,12 +10,15 @@ import (
 	"github.com/go-redis/redis/v8"
 )
 
+// RedisConfig holds configuration settings for a Redis connection.
 type RedisConfig struct {
 	Host     string
 	Port     int
 	Password string
 }
 
+// RedisAdapter is an adapter for interacting with a Redis database.
+// It implements the ports.Database interface for Redis-specific operations.
 type RedisAdapter struct {
 	Client *redis.Client
 	Config *RedisConfig

@@ -13,6 +13,8 @@ import (
 	"github.com/go-redis/redis/v8"
 )
 
+// DBRegistry manages a collection of database adapters and their connections.
+// It maintains a map of database instances and a trace ID for logging purposes.
 type DBRegistry struct {
 	databases map[string]ports.Database
 	traceID   string
