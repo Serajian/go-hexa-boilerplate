@@ -7,6 +7,8 @@ import (
 	"runtime/debug"
 	"sync"
 
+	"boilerplate/internal/adapters/driving/http"
+
 	"boilerplate/config"
 	"boilerplate/infrastructure/registry"
 	"boilerplate/pkg/logger"
@@ -18,6 +20,7 @@ import (
 type App struct {
 	sync.WaitGroup
 	db         *registry.DBRegistry
+	httpServer *registry.HTTPServerRegistry
 	scheduler  *scheduler.Scheduler
 	workerPool *workerpool.WorkerPool
 }
@@ -30,16 +33,27 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	app := &App{}
 
+	// initialize databases
 	dbRegistry, err := registry.NewDBRegistry(ctx)
 	if err != nil {
 		return nil, err
 	}
 	log.Info(&logger.Log{
-		Event:   "db registry",
+		Event:   "database registry",
 		TraceID: traceID,
 	})
-
 	app.db = dbRegistry
+
+	// initialize httpserver server
+	handlerHTTP := http.NewGinAdapter()
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
+
+	log.Info(&logger.Log{
+		Event:   "http server registry",
+		TraceID: traceID,
+	})
+	app.httpServer = httpRegistry
+
 	// initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 
@@ -62,7 +76,17 @@ func (app *App) Start(ctx context.Context) {
 		TraceID: traceID,
 	})
 
-	app.Add(2)
+	app.Add(3)
+	go app.safeRun("httpserver server", traceID, func() {
+		if err := app.httpServer.Start(ctx); err != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:      "start app",
+				Error:      err,
+				TraceID:    traceID,
+				Additional: map[string]interface{}{"msg": "failed to start httpserver server"},
+			})
+		}
+	})
 	go app.safeRun("scheduler", traceID, func() { app.scheduler.Start(ctx) })
 	go app.safeRun("worker pool", traceID, func() { app.scheduler.Start(ctx) })
 }
@@ -83,7 +107,18 @@ func (app *App) Stop(ctx context.Context) {
 				Event:      "stop app",
 				Error:      err,
 				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to close db"},
+				Additional: map[string]interface{}{"msg": "failed to close database"},
+			})
+		}
+	}
+
+	if app.httpServer != nil {
+		if err := app.httpServer.Stop(ctx); err != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:      "stop app",
+				Error:      err,
+				TraceID:    traceID,
+				Additional: map[string]interface{}{"msg": "failed to stop httpserver server"},
 			})
 		}
 	}

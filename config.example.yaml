@@ -28,3 +28,10 @@ worker_pool:
   queue_size: 10_000
   retry_delay: 1
   retry_max: 100
+
+http_server:
+  timeout_second:
+    write: 15
+    read: 15
+    idle: 10
+    shutdown: 5
