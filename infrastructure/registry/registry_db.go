@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"boilerplate/config"
-	"boilerplate/infrastructure/db"
+	"boilerplate/infrastructure/database"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/logger"
 
@@ -31,11 +31,11 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 
 	// Register all databases from config
 	for _, dbCFG := range config.Get().DBConfig {
-		var database ports.Database
+		var db ports.Database
 		switch dbCFG.Type {
 		case "postgres":
-			database = &db.PostgresAdapter{
-				Config: &db.PostgresConfig{
+			db = &database.PostgresAdapter{
+				Config: &database.PostgresConfig{
 					Host:     dbCFG.Host,
 					Port:     dbCFG.Port,
 					User:     dbCFG.User,
@@ -45,8 +45,8 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 				},
 			}
 		case "redis":
-			database = &db.RedisAdapter{
-				Config: &db.RedisConfig{
+			db = &database.RedisAdapter{
+				Config: &database.RedisConfig{
 					Host:     dbCFG.Host,
 					Port:     dbCFG.Port,
 					Password: dbCFG.Password,
@@ -56,23 +56,23 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 			return nil, fmt.Errorf("unsupported database type: %s", dbCFG.Type)
 		}
 		// Connect to the dbPO
-		if err := database.Connect(ctx); err != nil {
+		if err := db.Connect(ctx); err != nil {
 			return nil, fmt.Errorf("failed to connect database: %s : %w", dbCFG.Type, err)
 		}
-		if err := database.RunMigrations(ctx); err != nil {
+		if err := db.RunMigrations(ctx); err != nil {
 			return nil, fmt.Errorf("failed to run database migrations: %w", err)
 		}
-		if err := database.Ping(ctx); err != nil {
+		if err := db.Ping(ctx); err != nil {
 			return nil, fmt.Errorf("failed to ping database: %s : %w", dbCFG.Type, err)
 		}
-		dbRegistry.databases[dbCFG.Type] = database
+		dbRegistry.databases[dbCFG.Type] = db
 	}
 	return dbRegistry, nil
 }
 
 // GetPostgres retrieves the Postgres client from the registry.
 func (r *DBRegistry) GetPostgres() *sql.DB {
-	database, err := r.getDB("postgres")
+	db, err := r.getDB("postgres")
 	if err != nil {
 		logger.GetLogger().Fatal(&logger.Log{
 			Event:      "connect to postgre",
@@ -81,12 +81,13 @@ func (r *DBRegistry) GetPostgres() *sql.DB {
 			Additional: nil,
 		})
 	}
-	return database.(*db.PostgresAdapter).DB
+
+	return db.(*database.PostgresAdapter).DB
 }
 
 // GetRedisClient retrieves the Redis client from the registry.
 func (r *DBRegistry) GetRedisClient() *redis.Client {
-	database, err := r.getDB("redis")
+	db, err := r.getDB("redis")
 	if err != nil {
 		logger.GetLogger().Fatal(&logger.Log{
 			Event:      "connect to redis",
@@ -95,13 +96,13 @@ func (r *DBRegistry) GetRedisClient() *redis.Client {
 			Additional: nil,
 		})
 	}
-	return database.(*db.RedisAdapter).Client
+	return db.(*database.RedisAdapter).Client
 }
 
 // CloseAll closes all registered databases.
 func (r *DBRegistry) CloseAll(ctx context.Context) error {
-	for _, database := range r.databases {
-		if err := database.Close(ctx); err != nil {
+	for _, db := range r.databases {
+		if err := db.Close(ctx); err != nil {
 			return fmt.Errorf("error closing dbPO: %w", err)
 		}
 	}
@@ -110,9 +111,9 @@ func (r *DBRegistry) CloseAll(ctx context.Context) error {
 
 // getDB retrieves a registered dbPO by type.
 func (r *DBRegistry) getDB(dbType string) (ports.Database, error) {
-	database, exists := r.databases[dbType]
+	db, exists := r.databases[dbType]
 	if !exists {
 		return nil, fmt.Errorf("dbPO of type %s not registered", dbType)
 	}
-	return database, nil
+	return db, nil
 }

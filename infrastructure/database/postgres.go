@@ -1,4 +1,4 @@
-package db
+package database
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"boilerplate/internal/ports"
 
 	"boilerplate/config"
 	"boilerplate/pkg/generate"
@@ -87,7 +89,7 @@ func (p *PostgresAdapter) RunMigrations(ctx context.Context) error {
 	if err != nil {
 		return generate.Error("failed to get current directory", err)
 	}
-	migrationsPath := filepath.Join(currDir, "infrastructure/db/migrations")
+	migrationsPath := filepath.Join(currDir, "infrastructure/database/migrations")
 
 	// Check if migrations directory exists
 	if _, err = os.Stat(migrationsPath); os.IsNotExist(err) {
@@ -151,3 +153,5 @@ func (p *PostgresAdapter) Close(ctx context.Context) error {
 func (p *PostgresAdapter) Ping(ctx context.Context) error {
 	return p.DB.PingContext(ctx)
 }
+
+var _ ports.Database = (*PostgresAdapter)(nil)

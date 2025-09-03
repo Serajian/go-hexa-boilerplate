@@ -229,6 +229,46 @@ sequenceDiagram
 
 ````
 ---
+# 🌐 Flow: Bootstrap → Registry → HTTP Server → Gin Router
+
+````mermaid
+flowchart TD
+
+    subgraph Bootstrap [bootstrap.Initialize]
+        B1["Create GinAdapter (router)"]
+        B2["NewHTTPServerRegistry(handler=gin.Engine)"]
+    end
+
+    subgraph Registry [infrastructure/registry/http.go]
+        R1["NewHTTPServerRegistry(handler)"]
+        R2["Create & store httpserver.ServerHTTP"]
+        R3["Hold reference to handler (gin.Engine)"]
+    end
+
+    subgraph HTTPServer [infrastructure/httpserver/http_server.go]
+        S1["ServerHTTP.Start(ctx, handler)"]
+        S2["http.Server{Handler: gin.Engine}"]
+        S3["ListenAndServe()"]
+        S4["Stop(ctx): Graceful Shutdown"]
+    end
+
+    subgraph Router [internal/adapters/driving/http/router.go]
+        G1["GinAdapter.New()"]
+        G2["Setup Gin engine + swagger + routes"]
+    end
+
+    subgraph API [internal/adapters/driving/http/api]
+        A1["BoilerAPIHandler.RegisterRoutes()"]
+        A2["WebAPIHandler.RegisterRoutes()"]
+    end
+
+    B1 --> G1 --> G2 --> A1 & A2
+    B2 --> R1 --> R2 & R3
+    R1 --> S1
+    S1 --> S2 --> S3
+    S4 --> R1
+````
+---
 # 🚀 Development Guide
 
 This project uses **Makefile** to simplify development tasks.  
