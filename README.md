@@ -7,7 +7,6 @@
 - 🧪 Ensure high testability (mocking Ports).
 - 🏗️ Provide a clean, maintainable structure for long-term projects.
 
-@ Mohsen Serajian.
 ---
 
 ## 📂 Directory Structure
