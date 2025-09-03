@@ -11,3 +11,20 @@ linters:
     - gocyclo        # Reports functions with high cyclomatic complexity
     - forbidigo      # Forbids specific identifiers/functions (e.g., fmt.Print → enforce custom logger)
     - ineffassign    # Detects ineffectual assignments (assigned values that are never used)
+    - prealloc          # پیشنهاد preallocate برای slice
+    - dupl              # تشخیص کد تکراری
+    - misspell          # غلط‌های املایی
+    - goconst           # تشخیص constantهای تکراری
+
+linters-settings:
+  gocyclo:
+    min-complexity: 15   # حد آستانه برای پیچیدگی (قابل تنظیم)
+  misspell:
+    locale: US           # یا UK → بستگی به spelling انگلیسی دلخواهت
+  goconst:
+    min-len: 3           # حداقل طول string برای تشخیص
+    min-occurrences: 2   # چند بار تکرار بشه تا پیشنهاد constant بده
+  prealloc:
+    simple: true         # فقط روی حلقه‌های ساده فعال باشه
+    range-loops: true    # روی for-range هم بررسی کنه
+    for-loops: true      # روی for i<... هم بررسی کنه

@@ -319,3 +319,19 @@ If all pass → commit succeeds.
 If not → fix issues and re-commit.
 
 ---
+
+## 🧹 Code Quality – Linters Enabled
+
+| Linter          | Purpose                                                                 | Emoji |
+|-----------------|-------------------------------------------------------------------------|-------|
+| **govet**       | Reports suspicious constructs (shadowed vars, unreachable code, fmt misuse, etc.) | 🕵️ |
+| **staticcheck** | Advanced static analysis: catches bugs, performance issues, style problems (includes **stylecheck** → enforces comments for exported funcs/types). | 🔍 |
+| **unused**      | Finds unused functions, variables, constants, and struct fields.        | 🗑️ |
+| **errcheck**    | Ensures all returned errors are properly checked.                       | 🛑 |
+| **gocyclo**     | Detects functions with high cyclomatic complexity (too many branches/ifs). | 🔀 |
+| **forbidigo**   | Forbids specific identifiers/functions (e.g., `fmt.Print`) → enforce using logger. | 🚫 |
+| **ineffassign** | Detects ineffectual assignments (values assigned but never used).       | ⚠️ |
+
+### Run linters
+```bash
+make lint
