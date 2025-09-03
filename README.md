@@ -320,17 +320,21 @@ If not → fix issues and re-commit.
 
 ---
 
-## 🧹 Code Quality – Linters Enabled
+### 📋 Enabled Linters with Examples
 
-| Linter          | Purpose                                                                 | Emoji |
-|-----------------|-------------------------------------------------------------------------|-------|
-| **govet**       | Reports suspicious constructs (shadowed vars, unreachable code, fmt misuse, etc.) | 🕵️ |
-| **staticcheck** | Advanced static analysis: catches bugs, performance issues, style problems (includes **stylecheck** → enforces comments for exported funcs/types). | 🔍 |
-| **unused**      | Finds unused functions, variables, constants, and struct fields.        | 🗑️ |
-| **errcheck**    | Ensures all returned errors are properly checked.                       | 🛑 |
-| **gocyclo**     | Detects functions with high cyclomatic complexity (too many branches/ifs). | 🔀 |
-| **forbidigo**   | Forbids specific identifiers/functions (e.g., `fmt.Print`) → enforce using logger. | 🚫 |
-| **ineffassign** | Detects ineffectual assignments (values assigned but never used).       | ⚠️ |
+| **Linter**     | **What it checks**                                                | **Before (❌)**                                                                 | **After (✅)**                                                                 |
+|-----------------|-------------------------------------------------------------------|--------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `govet`        | Suspicious constructs (shadowed vars, unreachable code, fmt misuse, etc.) | ```go\nx := 1\nx := 2 // redeclared\n```                                       | ```go\nx := 1\nx = 2 // reassigned\n```                                        |
+| `staticcheck`  | Bug detection, stylecheck (exported funcs/types must have comments), deprecated APIs | ```go\n// missing comment\nfunc DoWork() {}\n```                              | ```go\n// DoWork handles background jobs.\nfunc DoWork() {}\n```              |
+| `unused`       | Finds unused funcs, vars, consts, struct fields                   | ```go\nvar temp = 5 // never used\n```                                         | ```go\n// removed unused var\n```                                              |
+| `errcheck`     | Ensures errors are not ignored                                    | ```go\nio.Copy(dst, src) // error ignored\n```                                | ```go\nif _, err := io.Copy(dst, src); err != nil { log.Fatal(err) }\n```     |
+| `gocyclo`      | Flags functions with high cyclomatic complexity                   | ```go\nfunc calc(x int){if x>0{if x>10{if x>20{...}}}}\n```                   | Break into smaller functions for readability & testability.                   |
+| `forbidigo`    | Blocks forbidden funcs (e.g., `fmt.Print`)                        | ```go\nfmt.Println(\"debug\")\n```                                             | ```go\nlogger.Info(\"debug\")\n```                                             |
+| `ineffassign`  | Detects assignments never used                                    | ```go\nerr := doWork()\nerr = nil // overwrites before check\n```              | ```go\nif err := doWork(); err != nil { return err }\n```                      |
+| `prealloc`     | Suggests slice preallocation when len is known                    | ```go\ns := []int{}\nfor i:=0;i<100;i++{s=append(s,i)}\n```                   | ```go\ns := make([]int,0,100)\nfor i:=0;i<100;i++{s=append(s,i)}\n```        |
+| `dupl`         | Finds duplicate code blocks                                       | ```go\nif u==\"admin\"{...}\nif u==\"root\"{...}\n```                          | Extract into helper: ```go\ncheckUser(u)\n```                                  |
+| `misspell`     | Spelling mistakes in comments/strings                             | ```go\n// Recieve data\n```                                                    | ```go\n// Receive data\n```                                                    |
+| `goconst`      | Detects repeated literals (strings/numbers) and suggests constants| ```go\nif role==\"admin\"{...}\nif user==\"admin\"{...}\n```                   | ```go\nconst RoleAdmin=\"admin\"\nif role==RoleAdmin{...}\n```                 |
 
 ### Run linters
 ```bash

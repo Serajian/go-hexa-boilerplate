@@ -4,27 +4,27 @@ run:
 
 linters:
   enable:
-    - govet          # Reports suspicious constructs (shadowed vars, unreachable code, misuses of fmt, etc.)
-    - staticcheck    # Advanced bug detector (includes stylecheck: enforces comments for exported funcs/types, unused code, deprecated APIs)
+    - govet          # Reports suspicious constructs (shadowed variables, unreachable code, incorrect fmt usage, etc.)
+    - staticcheck    # Advanced static analysis (includes stylecheck for comments, detects unused code, deprecated APIs, bugs)
     - unused         # Finds unused functions, variables, constants, and struct fields
-    - errcheck       # Ensures all returned errors are checked
-    - gocyclo        # Reports functions with high cyclomatic complexity
+    - errcheck       # Ensures all returned errors are properly checked
+    - gocyclo        # Flags functions with high cyclomatic complexity (too many branches)
     - forbidigo      # Forbids specific identifiers/functions (e.g., fmt.Print → enforce custom logger)
-    - ineffassign    # Detects ineffectual assignments (assigned values that are never used)
-    - prealloc          # پیشنهاد preallocate برای slice
-    - dupl              # تشخیص کد تکراری
-    - misspell          # غلط‌های املایی
-    - goconst           # تشخیص constantهای تکراری
+    - ineffassign    # Detects ineffectual assignments (values assigned but never used)
+    - prealloc       # Suggests preallocation for slices when length is known
+    - dupl           # Detects duplicate code blocks
+    - misspell       # Detects commonly misspelled words in comments/strings
+    - goconst        # Identifies repeated strings/numbers and suggests constants
 
 linters-settings:
   gocyclo:
-    min-complexity: 15   # حد آستانه برای پیچیدگی (قابل تنظیم)
+    min-complexity: 15   # Threshold for cyclomatic complexity before reporting
   misspell:
-    locale: US           # یا UK → بستگی به spelling انگلیسی دلخواهت
+    locale: US           # Dictionary locale (can be US or UK)
   goconst:
-    min-len: 3           # حداقل طول string برای تشخیص
-    min-occurrences: 2   # چند بار تکرار بشه تا پیشنهاد constant بده
+    min-len: 3           # Minimum string length to consider for constants
+    min-occurrences: 2   # How many repetitions before suggesting a constant
   prealloc:
-    simple: true         # فقط روی حلقه‌های ساده فعال باشه
-    range-loops: true    # روی for-range هم بررسی کنه
-    for-loops: true      # روی for i<... هم بررسی کنه
+    simple: true         # Enable on simple loops
+    range-loops: true    # Enable on for-range loops
+    for-loops: true      # Enable on traditional for-loops
