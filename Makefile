@@ -108,22 +108,3 @@ autodoc:
 	@echo "$(COLOR_YELLOW)📝 Checking for missing comments...$(COLOR_RESET)"
 	@grep -R --include="*.go" -nE "^(type|func) [A-Z]" ./internal ./pkg \
 	| grep -vE "^[[:space:]]*//" || true
-
-## Auto-generate placeholder comments
-autodoc-fix:
-	@echo "$(COLOR_YELLOW)🛠️ Auto-generating placeholder comments...$(COLOR_RESET)"
-	@grep -R --include="*.go" -nE "^(type|func) [A-Z]" ./internal ./pkg \
-	| grep -vE "^[[:space:]]*//" \
-	| while IFS=: read -r file line rest; do \
-		symbol=$$(echo "$$rest" | awk '{print $$2}'); \
-		# macOS (BSD sed) needs different syntax for inserting
-		if sed --version >/dev/null 2>&1; then \
-			# GNU sed (Linux)
-			sed -i "$${line}i // $$symbol TODO: add proper comment" "$$file"; \
-		else \
-			# BSD sed (macOS)
-			sed -i '' "$${line}i\\
-			// $$symbol TODO: add proper comment" "$$file"; \
-		fi; \
-	done || true
-	@echo "$(COLOR_GREEN)✅ Placeholder comments added.$(COLOR_RESET)"
