@@ -284,37 +284,31 @@ First, install all required dev tools (formatter, linters, etc.):
 make setup-dev
 ```
 ## 🛠️ 2. Common Commands
-🔹 Code Quality
+# 📖 Makefile Usage
 
-- make format → Format and clean up the code (goimports, gofmt, gofumpt, golines, ineffassign, misspell)
-
-- make lint-fix → Run golangci-lint with auto-fix
-
-- make lint → Run golangci-lint to check for issues
-
-- make test → Run all unit tests
-
-🔹 Build & Run
-
-- make build → Build the Go binary (./bin/app)
-
-- make run → Run the application locally
-
-- make clean → Remove build artifacts
-
-🔹 Database Migrations
-
-- make migrate-up → Apply all database migrations
-
-- make migrate-down → Rollback the last migration
-
-🔹 Docker
-
-- make docker-build → Build Docker image
-
-- make docker-up → Start services with Docker Compose
-
-- make docker-down → Stop services with Docker Compose
+| Category               | Command              | Description |
+|-------------------------|----------------------|-------------|
+| ⚙️ **Development Setup** | `make setup-dev`     | Install development tools (golines, gofumpt, ineffassign, golangci-lint, misspell) |
+| 📦 **Dependencies**     | `make deps`          | Download and tidy Go module dependencies (`go mod tidy && go mod download`) |
+| 🧹 **Code Quality**     | `make format`        | Format and clean up code (goimports, gofmt, gofumpt, golines, vet, ineffassign, misspell) |
+|                         | `make lint`          | Run golangci-lint to check for issues |
+|                         | `make lint-fix`      | Run golangci-lint with auto-fix |
+|                         | `make autodoc`       | Detect exported funcs/types missing comments |
+|                         | `make check-vet`     | Run `go vet` for static analysis |
+| 🧪 **Testing**          | `make test`          | Run all unit tests with race detector and coverage |
+|                         | `make bench`         | Run benchmarks (`go test -bench=.`) |
+| 🔨 **Build & Run**      | `make build`         | Build Go binary into `./build/boilerplate` |
+|                         | `make run`           | Run the application locally |
+|                         | `make clean`         | Remove build artifacts and coverage file |
+| 🗄️ **Database**          | `make migrate-up`    | Apply all database migrations |
+|                         | `make migrate-down`  | Roll back the last migration |
+| 🐳 **Docker**           | `make docker-build`  | Build Docker image |
+|                         | `make docker-up`     | Start services with Docker Compose |
+|                         | `make docker-down`   | Stop services with Docker Compose |
+|                         | `make del-volumes`   | Stop Docker Compose and remove `volumes` and `init` folders |
+|                         | `make reset-docker`  | Reset Docker environment: down → remove volumes/init → up |
+| 🧾 **Project Checks**   | `make check`         | Run full checks (deps, setup-dev, format, vet, tests) |
+|                         | `make check-lite`    | Run lightweight checks (lint-fix, lint, vet, format) – for pre-commit |
 
 #### ✅ With these commands, your development workflow will stay consistent, clean, and automated.
 
