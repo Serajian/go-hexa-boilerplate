@@ -379,3 +379,62 @@ If not → fix issues and re-commit.
 ### Run linters
 ```bash
 make lint
+```
+---
+
+# 📌 Gin — Binding + Validation Tags
+
+| Tag Type | Purpose | Example |
+|----------|----------|---------|
+| `json:"name"` | Read data from JSON body | `Name string json:"name"` |
+| `form:"name"` | Read data from POST form (x-www-form-urlencoded) | `Name string form:"name"` |
+| `query:"page"` | Read data from query string | `Page int query:"page"` → `/users?page=2` |
+| `uri:"id"` | Read data from URI parameter | `ID int uri:"id"` → `/users/:id` |
+| `header:"Authorization"` | Read data from HTTP header | `Token string header:"Authorization"` |
+| `binding:"required"` | Field must be present (not nil/zero) | `Name string json:"name" binding:"required"` |
+| `binding:"omitempty"` | Skip validation if field is empty/zero | `Nickname string json:"nickname" binding:"omitempty"` |
+| `binding:"gte=0,lte=10"` | Numeric validation → between 0 and 10 | `Score int json:"score" binding:"gte=0,lte=10"` |
+| `binding:"len=11"` | Exact string length | `Phone string json:"phone" binding:"len=11"` |
+| `binding:"min=3,max=20"` | String length between 3 and 20 | `Username string json:"username" binding:"min=3,max=20"` |
+| `binding:"email"` | Valid email format | `Email string json:"email" binding:"required,email"` |
+| `binding:"url"` | Must be a valid URL | `Website string json:"website" binding:"omitempty,url"` |
+| `binding:"uuid4"` | Valid UUID v4 | `UUID string json:"uuid" binding:"required,uuid4"` |
+| `binding:"oneof=ACTIVE INACTIVE"` | Must be one of listed values | `Status string json:"status" binding:"oneof=ACTIVE INACTIVE"` |
+| `binding:"datetime=2006-01-02"` | Must match datetime format | `DOB string json:"dob" binding:"datetime=2006-01-02"` |
+| `binding:"ip"` / `ipv4` / `ipv6` | Must be valid IP address | `IP string json:"ip" binding:"ip"` |
+| `binding:"dive"` | Apply validation to slice/map elements | `Tags []string json:"tags" binding:"dive,required"` |
+
+---
+## 📋 gops Command Summary
+| Command              | Description                                          | Practical Use                             |
+|----------------------|------------------------------------------------------|-------------------------------------------|
+| `gops`               | List all running Go processes (PID, name, Go version) | See which Go services are running          |
+| `gops <pid>`         | Show general info about the process (binary, Go version, start time, args) | Quick check of a service’s details |
+| `gops stack <pid>`   | Get live goroutine stack trace                        | Debugging deadlocks or stuck goroutines    |
+| `gops memstats <pid>`| Show memory & GC stats (heap, allocs, frees, pause time) | Monitor memory and garbage collector   |
+| `gops gc <pid>`      | Trigger garbage collection manually                   | Test GC behavior or free memory            |
+| `gops ports <pid>`   | Show TCP/UDP ports the process has opened             | Find which port a service is listening on  |
+| `gops stats <pid>`   | Display runtime stats (goroutines, threads, uptime, CPU usage) | Live monitoring of a program        |
+| `gops signal <pid> <signal>` | Send special signal (`quit`, `stack`, `gc`)   | Get debug info without killing the process |
+| `gops help`          | Show full list of commands                           | Quick reference                            |
+
+
+# 📝 Memory Leak Checklist with `gops memstats <PID>`
+
+| فیلد              | سالم (✅)                                           | مشکوک/Leak (⚠️)                                  | چرا مهمه؟                                 |
+|-------------------|-----------------------------------------------------|--------------------------------------------------|-------------------------------------------|
+| **alloc / heap-alloc** | مقدار ثابت یا نوسان منطقی (مثلاً ۱۰–۱۰۰MB)         | رشد مداوم بدون کاهش                               | میزان حافظه در حال استفاده روی heap       |
+| **total-alloc**   | نزدیک به `alloc` و رشد کند                          | خیلی بیشتر از `alloc` و دائماً در حال افزایش     | نشان می‌دهد حافظه‌ها بعداً آزاد می‌شوند   |
+| **heap-objects**  | نوسان بالا/پایین (مثلاً ۵k → ۱۰k → ۶k)             | رشد پیوسته (۵k → ۱۰۰k → ۱M ...)                  | شمار آبجکت‌های زنده روی heap              |
+| **num-gc**        | به‌مرور زیاد می‌شود با فاصله منطقی                  | خیلی زیاد (GC بیش‌فعال) یا خیلی کم (GC غیرفعال)  | سلامت چرخه جمع‌آوری زباله (GC)           |
+| **gc-pause-total**| پایین (µs یا چند ms)                               | بالا (ms تا s)                                   | وقفه زیاد یعنی فشار GC روی برنامه        |
+| **next-gc**       | فاصله منطقی با `heap-alloc` (مثلاً alloc=10MB, next=20MB) | همیشه نزدیک به alloc یا بی‌تغییر                 | زمان‌بندی مناسب اجرای GC                  |
+| **sys**           | معمولاً چند برابر alloc ولی نسبتاً ثابت             | رشد مداوم                                        | حافظه‌ای که از OS گرفته شده               |
+
+## تفسیر سریع
+- ✅ اگر `alloc` ثابت بماند یا نوسان داشته باشد → سالم
+- ⚠️ اگر `alloc` و `heap-objects` فقط بالا بروند و پایین نیایند → احتمال **memory leak**
+- ✅ اگر `total-alloc ≈ alloc` → آزادسازی حافظه درست کار می‌کند
+- ⚠️ اگر `total-alloc >> alloc` → حافظه‌ها برگشت داده نمی‌شوند
+- ✅ `gc-pause-total` کم → GC سالم و سبک
+- ⚠️ `gc-pause-total` زیاد → GC می‌تواند latency ایجاد کند

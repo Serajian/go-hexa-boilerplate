@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"boilerplate/internal/usecase"
+
 	"boilerplate/config"
 	"boilerplate/internal/adapters/driving/http/api"
 
@@ -13,14 +15,17 @@ import (
 )
 
 type GinAdapter struct {
+	uc    *usecase.Container
 	Engin *gin.Engine
 }
 
-func NewGinAdapter() *GinAdapter {
-	engin := ginEngin()
-	return &GinAdapter{
-		Engin: engin,
+func NewGinAdapter(uc *usecase.Container) *GinAdapter {
+	adapter := &GinAdapter{
+		uc:    uc,
+		Engin: ginEngin(),
 	}
+	adapter.handleRoutes()
+	return adapter
 }
 
 func ginEngin() *gin.Engine {
@@ -37,16 +42,19 @@ func ginEngin() *gin.Engine {
 		"public/templates",
 		"*.html"),
 	)
+
+	return router
+}
+
+func (g *GinAdapter) handleRoutes() {
 	// TODO:1: change name to yours
 
-	layer := router.Group("/boiler")
+	layer := g.Engin.Group("/boiler")
 	// swagger
 	layer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	api.NewBoilerAPIHandler().RegisterRoutes(layer)
 	api.NewWebAPIHandler().RegisterRoutes(layer)
-
-	return router
+	api.NewHCHandler(g.uc.HC).RegisterRoutes(layer)
 }
 
 func selectMode(debug bool) string {

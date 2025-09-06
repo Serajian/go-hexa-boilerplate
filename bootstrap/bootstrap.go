@@ -7,6 +7,10 @@ import (
 	"runtime/debug"
 	"sync"
 
+	"boilerplate/internal/adapters/driven"
+	"boilerplate/internal/adapters/driven/db"
+	"boilerplate/internal/usecase"
+
 	"boilerplate/internal/adapters/driving/http"
 
 	"boilerplate/config"
@@ -19,6 +23,8 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
+	driven     *driven.Driven
+	uc         *usecase.Container
 	db         *registry.DBRegistry
 	httpServer *registry.HTTPServerRegistry
 	scheduler  *scheduler.Scheduler
@@ -44,8 +50,14 @@ func Initialize(ctx context.Context) (*App, error) {
 	})
 	app.db = dbRegistry
 
+	adapters := app.initAdapters()
+	app.driven = adapters
+
+	useCases := app.initUseCases()
+	app.uc = useCases
+
 	// initialize httpserver server
-	handlerHTTP := http.NewGinAdapter()
+	handlerHTTP := http.NewGinAdapter(app.uc)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
 
 	log.Info(&logger.Log{
@@ -66,6 +78,23 @@ func Initialize(ctx context.Context) (*App, error) {
 	})
 
 	return app, err
+}
+
+func (app *App) initAdapters() *driven.Driven {
+	postgresHC := db.NewPostgresHealth(app.db)
+	redisHC := db.NewRedisHealth(app.db)
+
+	return &driven.Driven{
+		PostgresHC: postgresHC,
+		RedisHC:    redisHC,
+	}
+}
+
+func (app *App) initUseCases() *usecase.Container {
+	ucHC := usecase.NewCheckHealth(app.driven.PostgresHC, app.driven.RedisHC)
+	return &usecase.Container{
+		HC: ucHC,
+	}
 }
 
 // Start begins the application's core services.
