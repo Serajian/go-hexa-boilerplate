@@ -2,6 +2,9 @@ APP_NAME := boilerplate
 BUILD_DIR := build
 MAIN := ./main.go
 DOCKER_COMPOSE := deployment/docker/docker-compose.yml
+DOCKER_DIR := deployment/docker
+VOLUMES_DIR := $(DOCKER_DIR)/volumes
+INIT_DIR := $(DOCKER_DIR)/init
 MIGRATIONS_DIR := infrastructure/db/migrations
 
 COLOR_RESET=\033[0m
@@ -86,6 +89,16 @@ docker-down:
 	@docker-compose -f $(DOCKER_COMPOSE) down
 	@echo "$(COLOR_GREEN)✅ Docker services down.$(COLOR_RESET)"
 
+## Delete volumes & init folders
+del-volumes: docker-down
+	@echo "$(COLOR_YELLOW)🗑️ Removing volumes and init folders...$(COLOR_RESET)"
+	@rm -rf $(VOLUMES_DIR) $(INIT_DIR)
+	@echo "$(COLOR_GREEN)✅ Volumes and init folders removed.$(COLOR_RESET)"
+
+## Reset docker environment (down → delete volumes/init → up)
+reset-docker: del-volumes docker-up
+	@echo "$(COLOR_GREEN)♻️ Docker environment reset complete.$(COLOR_RESET)"
+
 ## Run database migrations
 migrate-up:
 	@echo "$(COLOR_YELLOW)📂 Running migrations up...$(COLOR_RESET)"
@@ -108,3 +121,24 @@ autodoc:
 	@echo "$(COLOR_YELLOW)📝 Checking for missing comments...$(COLOR_RESET)"
 	@grep -R --include="*.go" -nE "^(type|func) [A-Z]" ./internal ./pkg \
 	| grep -vE "^[[:space:]]*//" || true
+
+## Run static analysis with go vet
+check-vet:
+	@echo "$(COLOR_YELLOW)🔍 Running static analysis...$(COLOR_RESET)"
+	@go vet ./...
+	@echo "$(COLOR_GREEN)✅ All checks passed.$(COLOR_RESET)"
+
+## Download and tidy Go module dependencies
+deps:
+	@echo "📦 Downloading and cleaning dependencies..."
+	@go mod tidy
+	@go mod download
+	@echo "✅ Dependencies are up to date."
+
+## Run full project checks (deps → setup-dev → format → vet → tests)
+check: deps setup-dev format check-vet test
+	@echo "$(COLOR_GREEN)✅ All checks completed successfully.$(COLOR_RESET)"
+
+## Run lightweight checks for pre-commit (lint + vet + format)
+check-lite: lint-fix lint check-vet format
+	@echo "$(COLOR_GREEN)✅ Lightweight checks completed.$(COLOR_RESET)"
