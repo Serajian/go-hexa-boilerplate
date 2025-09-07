@@ -116,6 +116,12 @@ clean:
 	@rm -rf $(BUILD_DIR) coverage.out
 	@echo "$(COLOR_GREEN)✅ Clean complete.$(COLOR_RESET)"
 
+## Delete all local branches except master and dev
+clean-branches:
+	@echo "$(COLOR_YELLOW)🗑️ Cleaning local branches (except master & dev)...$(COLOR_RESET)"
+	@git branch | grep -vE "master|dev" | xargs git branch -D
+	@echo "$(COLOR_GREEN)✅ Local branches cleaned.$(COLOR_RESET)"
+
 ## Detect missing comments for exported funcs/types
 autodoc:
 	@echo "$(COLOR_YELLOW)📝 Checking for missing comments...$(COLOR_RESET)"
