@@ -20,6 +20,7 @@ type Task struct {
 	matchFn     func(time.Time) bool  // function to check if it's time to run
 	noOverlap   bool                  // prevent overlapping runs
 	runningFlag int32                 // atomic flag to prevent overlap
+	lastRun     time.Time
 }
 
 // Scheduler manages the execution of scheduled tasks at specific times or intervals.
@@ -106,6 +107,10 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 	for i := range s.tasks {
 		t := &s.tasks[i]
 		if t.matchFn(now) {
+			if !t.lastRun.IsZero() && t.lastRun.Truncate(time.Second).Equal(now.Truncate(time.Second)) {
+				continue
+			}
+			t.lastRun = now.Truncate(time.Second)
 			if t.noOverlap && !atomic.CompareAndSwapInt32(&t.runningFlag, 0, 1) {
 				continue
 			}
@@ -197,7 +202,7 @@ func (s *Scheduler) everyWeekdayAt(
 			return t.Weekday() == weekday &&
 				t.Hour() == hour &&
 				t.Minute() == minute &&
-				t.Second() < int(s.tickEvery/time.Second)+1
+				t.Second() == 0
 		},
 		noOverlap: true,
 	})
@@ -211,7 +216,7 @@ func (s *Scheduler) everyDayAt(name string, hour, minute int, job func(context.C
 		matchFn: func(t time.Time) bool {
 			return t.Hour() == hour &&
 				t.Minute() == minute &&
-				t.Second() < int(s.tickEvery/time.Second)+1
+				t.Second() == 0
 		},
 		noOverlap: true,
 	})
