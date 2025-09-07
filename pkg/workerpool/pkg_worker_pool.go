@@ -78,8 +78,12 @@ func (wp *WorkerPool) worker(ctx context.Context, id int) {
 					defer func() {
 						if r := recover(); r != nil {
 							logger.GetLogger().Error(&logger.Log{
-								Event:      "workerpool_panic",
-								Error:      fmt.Errorf("job panicked: %v\n%s", r, string(debug.Stack())),
+								Event: "workerpool_panic",
+								Error: fmt.Errorf(
+									"job panicked: %v\n%s",
+									r,
+									string(debug.Stack()),
+								),
 								TraceID:    traceID,
 								Additional: map[string]any{"worker_id": id},
 							})
