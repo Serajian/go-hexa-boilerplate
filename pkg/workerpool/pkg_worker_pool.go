@@ -72,35 +72,47 @@ func (wp *WorkerPool) worker(ctx context.Context, id int) {
 			if !ok {
 				return
 			}
-			if job != nil {
-				if err := job.Execute(ctx); err == nil {
-					done := atomic.AddInt64(&wp.doneJobs, 1)
-					total := atomic.LoadInt64(&wp.totalJobs)
-					if done == total {
-						elapsed := time.Since(wp.startTime)
-						logMap := map[string]interface{}{
-							"total jobs":  total,
-							"done jobs":   done,
-							"missed jobs": total - done,
-							"duration":    elapsed,
-						}
 
-						logger.GetLogger().Info(&logger.Log{
+			if job != nil {
+				func(j ports.Job) {
+					defer func() {
+						if r := recover(); r != nil {
+							logger.GetLogger().Error(&logger.Log{
+								Event:      "workerpool_panic",
+								Error:      fmt.Errorf("job panicked: %v\n%s", r, string(debug.Stack())),
+								TraceID:    traceID,
+								Additional: map[string]any{"worker_id": id},
+							})
+						}
+					}()
+
+					if err := j.Execute(ctx); err == nil {
+						done := atomic.AddInt64(&wp.doneJobs, 1)
+						total := atomic.LoadInt64(&wp.totalJobs)
+						if done == total {
+							elapsed := time.Since(wp.startTime)
+							logger.GetLogger().Info(&logger.Log{
+								Event:   "worker pool",
+								TraceID: traceID,
+								Additional: map[string]any{
+									"total_jobs":  total,
+									"done_jobs":   done,
+									"missed_jobs": total - done,
+									"duration":    elapsed.String(),
+								},
+							})
+						}
+					} else {
+						logger.GetLogger().Error(&logger.Log{
 							Event:      "worker pool",
-							Error:      nil,
+							Error:      err,
 							TraceID:    traceID,
-							Additional: logMap,
+							Additional: map[string]any{"worker_id": id},
 						})
 					}
-				} else {
-					logger.GetLogger().Error(&logger.Log{
-						Event:      "worker pool",
-						Error:      errors.New("job error"),
-						TraceID:    traceID,
-						Additional: map[string]interface{}{"worker_id": id},
-					})
-				}
+				}(job)
 			}
+
 		}
 	}
 }
