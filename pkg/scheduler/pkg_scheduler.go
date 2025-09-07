@@ -107,7 +107,8 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 	for i := range s.tasks {
 		t := &s.tasks[i]
 		if t.matchFn(now) {
-			if !t.lastRun.IsZero() && t.lastRun.Truncate(time.Second).Equal(now.Truncate(time.Second)) {
+			if !t.lastRun.IsZero() &&
+				t.lastRun.Truncate(time.Second).Equal(now.Truncate(time.Second)) {
 				continue
 			}
 			t.lastRun = now.Truncate(time.Second)
