@@ -27,10 +27,11 @@ type WorkerPool struct {
 	// retryMax: number of retry before drop job
 	retryMax int
 
-	totalJobs int64
-	doneJobs  int64
-	startTime time.Time
-	startOnce sync.Once
+	totalJobs  int64
+	doneJobs   int64
+	missedJobs int64
+	startTime  time.Time
+	startOnce  sync.Once
 }
 
 // NewWorkerPool creates a new WorkerPool with the given configuration.
@@ -94,19 +95,10 @@ func (wp *WorkerPool) worker(ctx context.Context, id int) {
 						done := atomic.AddInt64(&wp.doneJobs, 1)
 						total := atomic.LoadInt64(&wp.totalJobs)
 						if done == total {
-							elapsed := time.Since(wp.startTime)
-							logger.GetLogger().Info(&logger.Log{
-								Event:   "worker pool",
-								TraceID: traceID,
-								Additional: map[string]any{
-									"total_jobs":  total,
-									"done_jobs":   done,
-									"missed_jobs": total - done,
-									"duration":    elapsed.String(),
-								},
-							})
+							wp.finishCycle(traceID)
 						}
 					} else {
+						atomic.AddInt64(&wp.missedJobs, 1)
 						logger.GetLogger().Error(&logger.Log{
 							Event:      "worker pool",
 							Error:      err,
@@ -179,6 +171,36 @@ func (wp *WorkerPool) Stop(ctx context.Context) {
 		close(wp.jobQueue)
 		wp.wg.Wait()
 	})
+}
+
+// helper
+
+func (wp *WorkerPool) resetStats() {
+	atomic.StoreInt64(&wp.totalJobs, 0)
+	atomic.StoreInt64(&wp.doneJobs, 0)
+	atomic.StoreInt64(&wp.missedJobs, 0)
+	wp.startTime = time.Time{}
+	wp.startOnce = sync.Once{}
+}
+
+func (wp *WorkerPool) finishCycle(traceID string) {
+	elapsed := time.Since(wp.startTime).String()
+	total := atomic.LoadInt64(&wp.totalJobs)
+	done := atomic.LoadInt64(&wp.doneJobs)
+	missed := atomic.LoadInt64(&wp.missedJobs)
+
+	logger.GetLogger().Info(&logger.Log{
+		Event:   "worker pool",
+		TraceID: traceID,
+		Additional: map[string]any{
+			"total_jobs":  total,
+			"done_jobs":   done,
+			"missed_jobs": missed,
+			"duration":    elapsed,
+		},
+	})
+
+	wp.resetStats()
 }
 
 // Ping implements the WorkerPool interface check at compile-time.
