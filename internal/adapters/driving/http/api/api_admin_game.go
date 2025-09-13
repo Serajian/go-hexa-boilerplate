@@ -1,9 +1,10 @@
 package api
 
 import (
-	"boilerplate/internal/core/params"
 	"fmt"
 	"strconv"
+
+	"boilerplate/internal/core/params"
 
 	"boilerplate/internal/adapters/driving/http/dto"
 	"boilerplate/internal/adapters/driving/http/middleware"
