@@ -54,7 +54,9 @@ coverage.out
 # ------------------------
 # Real configs (keep example in repo)
 # ------------------------
-config.yaml
+config/*.{yaml,yml}
+config/*.yaml
+config/*.example.yaml
 config.yml
 config.prod.yaml
 config.prod.yml
