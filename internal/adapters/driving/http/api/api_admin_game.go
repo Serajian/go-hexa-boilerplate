@@ -1,6 +1,8 @@
 package api
 
 import (
+	"strconv"
+
 	"boilerplate/internal/adapters/driving/http/dto"
 	"boilerplate/internal/adapters/driving/http/middleware"
 	"boilerplate/internal/core/entities"
@@ -8,7 +10,6 @@ import (
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/httpresponse"
 	"boilerplate/pkg/stepdebug"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
