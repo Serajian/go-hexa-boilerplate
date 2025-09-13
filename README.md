@@ -434,3 +434,5 @@ make lint
 - ⚠️ اگر `total-alloc >> alloc` → حافظه‌ها برگشت داده نمی‌شوند
 - ✅ `gc-pause-total` کم → GC سالم و سبک
 - ⚠️ `gc-pause-total` زیاد → GC می‌تواند latency ایجاد کند
+---
+
