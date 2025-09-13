@@ -25,7 +25,7 @@ func NewGameAdminHandler(g *usecase.GameAdmin) *GameAdminHandler {
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
-	adminGroup := r.Group("admin/game", middleware.TraceIDGenerator())
+	adminGroup := r.Use(middleware.TraceIDGenerator())
 	{
 		adminGroup.POST("/create", gah.create)
 		adminGroup.GET("/", gah.get)

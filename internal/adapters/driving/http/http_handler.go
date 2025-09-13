@@ -55,6 +55,7 @@ func (g *GinAdapter) handleRoutes() {
 
 	api.NewWebAPIHandler().RegisterRoutes(layer)
 	api.NewHCHandler(g.uc.HC).RegisterRoutes(layer)
+	api.NewGameAdminHandler(g.uc.Game).RegisterRoutes(layer.Group("admin/game"))
 }
 
 func selectMode(debug bool) string {
