@@ -1,6 +1,8 @@
 package api
 
 import (
+	"boilerplate/internal/core/params"
+	"fmt"
 	"strconv"
 
 	"boilerplate/internal/adapters/driving/http/dto"
@@ -28,7 +30,9 @@ func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 	adminGroup := r.Use(middleware.TraceIDGenerator())
 	{
 		adminGroup.POST("/create", gah.create)
+		adminGroup.GET("/all", gah.getAll)
 		adminGroup.GET("/", gah.get)
+		adminGroup.PATCH("/", gah.update)
 	}
 }
 
@@ -127,4 +131,70 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 		})
 	}
 	tracker.Step("usecase executed successfully")
+}
+
+func (gah *GameAdminHandler) getAll(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	tracker := stepdebug.NewTracker(ctx, "handler get all game", 2)
+	defer tracker.Done()
+
+	resp, err := gah.ucGame.ExecuteGetGames(ctx)
+	if err != nil {
+		tracker.FailStep("executed usecase failed", err)
+		httpresponse.GinJSONError(&httpresponse.GinError{
+			CTX:     c,
+			Error:   err,
+			Message: "could not get games",
+		})
+		return
+	}
+	tracker.Step("executed usecase successfully")
+
+	httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
+		CTX:  c,
+		Data: resp,
+	})
+}
+
+func (gah *GameAdminHandler) update(c *gin.Context) {
+	ctx := c.Request.Context()
+	tracker := stepdebug.NewTracker(ctx, "handler update game", 2)
+	defer tracker.Done()
+
+	var reqData dto.UpdateGameRequest
+	if err := c.ShouldBindJSON(&reqData); err != nil {
+		tracker.FailStep("parsed request JSON", err)
+		httpresponse.GinJSONError(&httpresponse.GinError{
+			CTX:     c,
+			Error:   fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			Message: "error parsing request",
+		})
+		return
+	}
+	tracker.Step("parsed request JSON")
+
+	resp, err := gah.ucGame.ExecuteUpdateGamesByID(params.UpdateGameByID{
+		CTX:             ctx,
+		ID:              reqData.ID,
+		Name:            reqData.Name,
+		DefaultLeagueID: reqData.DefaultLeagueID,
+		StartDate:       reqData.StartDate,
+		EndDate:         reqData.EndDate,
+		Status:          reqData.Status,
+	})
+	if err != nil {
+		tracker.FailStep("failed usecase", err)
+		httpresponse.GinJSONError(&httpresponse.GinError{
+			CTX:     c,
+			Error:   err,
+			Message: "could not update game",
+		})
+		return
+	}
+	tracker.Step("executed usecase successfully")
+	httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
+		CTX:  c,
+		Data: resp,
+	})
 }
