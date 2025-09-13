@@ -83,17 +83,21 @@ func Initialize(ctx context.Context) (*App, error) {
 func (app *App) initAdapters() *driven.Driven {
 	postgresHC := db.NewPostgresHealth(app.db)
 	redisHC := db.NewRedisHealth(app.db)
+	postgresGame := db.NewPostgresGame(app.db)
 
 	return &driven.Driven{
-		PostgresHC: postgresHC,
-		RedisHC:    redisHC,
+		PostgresHC:   postgresHC,
+		RedisHC:      redisHC,
+		PostgresGame: postgresGame,
 	}
 }
 
 func (app *App) initUseCases() *usecase.Container {
 	ucHC := usecase.NewCheckHealth(app.driven.PostgresHC, app.driven.RedisHC)
+	ucGame := usecase.NewGameAdmin(app.driven.PostgresGame)
 	return &usecase.Container{
-		HC: ucHC,
+		HC:   ucHC,
+		Game: ucGame,
 	}
 }
 
