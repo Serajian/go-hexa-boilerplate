@@ -59,7 +59,7 @@ func (c *KafkaConsumerAdapter) Consume(
 	ctx context.Context,
 	handler sarama.ConsumerGroupHandler,
 ) error {
-	if c.Consumer != nil {
+	if c.Consumer == nil {
 		return fmt.Errorf("%w: consumer group not connected", apperror.ErrUnavailable)
 	}
 	return c.Consumer.Consume(ctx, c.Config.Topics, handler)
