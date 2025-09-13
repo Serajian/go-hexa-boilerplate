@@ -1,6 +1,8 @@
 package apperror
 
-import "errors"
+import (
+	"errors"
+)
 
 // ExitCode maps app errors to CLI exit codes
 func ExitCode(err error) int {
