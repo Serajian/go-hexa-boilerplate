@@ -85,7 +85,11 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 }
 
 // Produce sends a single message to the specified Kafka topic.
-func (p *KafkaProducerAdapter) Produce(ctx context.Context, topic string, msg json.RawMessage) error {
+func (p *KafkaProducerAdapter) Produce(
+	ctx context.Context,
+	topic string,
+	msg json.RawMessage,
+) error {
 	message := &sarama.ProducerMessage{
 		Topic: topic,
 		Value: buildValueEncoder(msg), // Encode message as bytes
