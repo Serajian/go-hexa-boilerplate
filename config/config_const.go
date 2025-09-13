@@ -4,7 +4,7 @@ package config
 
 const (
 	// DefaultCFGPath default path for config file
-	DefaultCFGPath string = "config.example.yaml"
+	DefaultCFGPath string = "./config/config.example.yaml"
 )
 
 // *******CONST in Main*******

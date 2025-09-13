@@ -18,9 +18,19 @@ databases:
     port: 6380
 
 mq:
-  name: kafka
-  port: 29092
-  address: localhost
+  - name: kafka-producer
+    type: producer
+    port: 29092
+    address: localhost
+  - name: kafka-consumer
+    type: consumer
+    address: localhost
+    port: 29092
+    group_id: boiler_group
+    topics:
+      - events
+      - users
+      - service
 
 worker_pool:
   name: worker_pool

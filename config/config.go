@@ -18,7 +18,7 @@ type Config struct {
 	AppConfig        AppConfig        `json:"app"         yaml:"app"`
 	DBConfig         []DBConfig       `json:"databases"   yaml:"databases"`
 	HTTPServer       HTTPServer       `json:"http_server" yaml:"http_server"`
-	MQConfig         MQConfig         `json:"mq"          yaml:"mq"`
+	MQConfig         []MQConfig       `json:"mq"          yaml:"mq"`
 	WorkerPoolConfig WorkerPoolConfig `json:"worker_pool" yaml:"worker_pool"`
 }
 
@@ -56,9 +56,12 @@ type Timeout struct {
 
 // MQConfig holds configuration settings for the message queue.
 type MQConfig struct {
-	Name    string `json:"name"    validate:"required" yaml:"name"`
-	Port    int    `json:"port"    validate:"required" yaml:"port"`
-	Address string `json:"address" validate:"required" yaml:"address"`
+	Name    string   `json:"name"     validate:"required" yaml:"name"`
+	Type    string   `json:"type"     validate:"required" yaml:"type"`
+	Port    int      `json:"port"     validate:"required" yaml:"port"`
+	Address string   `json:"address"  validate:"required" yaml:"address"`
+	GroupID string   `json:"group_id"                     yaml:"group_id"`
+	Topics  []string `json:"topic"                        yaml:"topics"`
 }
 
 // WorkerPoolConfig holds configuration settings for the worker pool.
