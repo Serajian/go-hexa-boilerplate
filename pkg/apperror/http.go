@@ -28,7 +28,10 @@ func HTTPStatus(err error) int {
 		return http.StatusServiceUnavailable // 503
 	case errors.Is(err, ErrTimeout):
 		return http.StatusGatewayTimeout // 504
-	default:
+	case errors.Is(err, ErrInternal):
 		return http.StatusInternalServerError // 500
+	default:
+		e := DBError(err)
+		return HTTPStatus(e)
 	}
 }

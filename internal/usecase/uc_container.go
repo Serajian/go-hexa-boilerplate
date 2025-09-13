@@ -1,5 +1,6 @@
 package usecase
 
 type Container struct {
-	HC *HealthCheckUseCase
+	HC   *HealthCheckUseCase
+	Game *GameAdmin
 }
