@@ -3,6 +3,7 @@ package message_queue
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"boilerplate/config"
 	"boilerplate/internal/ports"
@@ -12,27 +13,43 @@ import (
 	"github.com/IBM/sarama"
 )
 
+// KafkaConsumerConfig holds the configuration for a Kafka consumer instance.
 type KafkaConsumerConfig struct {
-	Name    string
-	Address string
-	Port    int
-	GroupID string
-	Topics  []string
+	Name    string   // Logical name of the consumer
+	Address string   // Broker address (hostname or IP)
+	Port    int      // Broker port
+	GroupID string   // Kafka consumer group ID
+	Topics  []string // List of topics to subscribe to
 }
 
+// KafkaConsumerAdapter implements the ports.MessageQueueConsumer interface
+// using Sarama's ConsumerGroup.
 type KafkaConsumerAdapter struct {
-	Config   *KafkaConsumerConfig
-	Consumer sarama.ConsumerGroup
+	Config   *KafkaConsumerConfig // Consumer configuration
+	Consumer sarama.ConsumerGroup // Underlying Sarama consumer group
 }
 
+// Connect initializes and connects to the Kafka consumer group with the given config.
 func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 	brokers := []string{fmt.Sprintf("%s:%d", c.Config.Address, c.Config.Port)}
 
 	cfg := sarama.NewConfig()
-	cfg.Version = sarama.V1_0_0_0
-	cfg.Consumer.Return.Errors = true
-	cfg.Consumer.Offsets.Initial = sarama.OffsetNewest
 
+	// 1. Kafka protocol version (must match the broker version)
+	cfg.Version = sarama.V3_9_0_0
+
+	// 2. Consumer behavior options
+	cfg.Consumer.Return.Errors = true                            // Forward errors to the Errors() channel
+	cfg.Consumer.Offsets.Initial = sarama.OffsetOldest           // Start from oldest if no committed offset is found
+	cfg.Consumer.Group.Rebalance.Retry.Max = 10                  // Retry rebalancing attempts up to 10 times
+	cfg.Consumer.Group.Rebalance.Retry.Backoff = 2 * time.Second // Backoff duration between retries
+
+	// 3. Offset commit settings
+	cfg.Consumer.Offsets.AutoCommit.Enable = true              // Enable automatic offset commits
+	cfg.Consumer.Offsets.AutoCommit.Interval = 1 * time.Second // Commit interval
+	cfg.Consumer.Offsets.Retry.Max = 3                         // Retry commit if it fails
+
+	// Create a new consumer group instance
 	consumer, err := sarama.NewConsumerGroup(brokers, c.Config.GroupID, cfg)
 	if err != nil {
 		return fmt.Errorf("%w: failed to consume message: %w", apperror.ErrUnavailable, err)
@@ -40,6 +57,7 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 
 	c.Consumer = consumer
 
+	// Log successful connection
 	logger.GetLogger().Info(&logger.Log{
 		Event:   "connect kafka consumer",
 		TraceID: config.GetTraceID(ctx),
@@ -48,6 +66,7 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 	return nil
 }
 
+// Close shuts down the consumer group connection gracefully.
 func (c *KafkaConsumerAdapter) Close() error {
 	if c.Consumer != nil {
 		return c.Consumer.Close()
@@ -55,6 +74,8 @@ func (c *KafkaConsumerAdapter) Close() error {
 	return nil
 }
 
+// Consume starts consuming messages for the configured topics
+// using the provided ConsumerGroupHandler.
 func (c *KafkaConsumerAdapter) Consume(
 	ctx context.Context,
 	handler sarama.ConsumerGroupHandler,
@@ -65,4 +86,5 @@ func (c *KafkaConsumerAdapter) Consume(
 	return c.Consumer.Consume(ctx, c.Config.Topics, handler)
 }
 
+// Ensure KafkaConsumerAdapter implements the MessageQueueConsumer interface.
 var _ ports.MessageQueueConsumer = (*KafkaConsumerAdapter)(nil)
