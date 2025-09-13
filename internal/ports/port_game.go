@@ -7,6 +7,8 @@ import (
 
 type GameRepository interface {
 	CreateGame(p params.CreateGame) error
-	GetGameByName(p params.GetGamesByName) (*entities.GameEntity, error)
-	GetGameByID(p params.GetGamesByID) (*entities.GameEntity, error)
+	GetGameByName(p params.GetGameByName) (*entities.GameEntity, error)
+	GetGameByID(p params.GetGameByID) (*entities.GameEntity, error)
+	GetGames(p params.GetGames) ([]entities.GameEntity, error)
+	UpdateGameByID(p params.UpdateGameByID) (*entities.GameEntity, error)
 }

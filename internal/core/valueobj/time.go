@@ -48,3 +48,10 @@ func (t *Time) Unix() int64 {
 func (t *Time) TT() time.Time {
 	return time.Time(*t)
 }
+
+func NullableTime(t *Time) interface{} {
+	if t == nil {
+		return nil
+	}
+	return t
+}
