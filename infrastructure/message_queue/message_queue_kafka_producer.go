@@ -85,11 +85,24 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 }
 
 // Produce sends a single message to the specified Kafka topic.
-func (p *KafkaProducerAdapter) Produce(topic string, msg json.RawMessage) error {
+func (p *KafkaProducerAdapter) Produce(ctx context.Context, topic string, msg json.RawMessage) error {
 	message := &sarama.ProducerMessage{
-		Topic:     topic,
-		Value:     sarama.ByteEncoder(msg), // Encode message as bytes
-		Timestamp: time.Time{},             // Default timestamp
+		Topic: topic,
+		Value: buildValueEncoder(msg), // Encode message as bytes
+		Headers: []sarama.RecordHeader{
+			{
+				Key:   []byte("trace-id"),
+				Value: []byte(config.GetTraceID(ctx)),
+			},
+			{
+				Key:   []byte("content-type"),
+				Value: []byte("application/json"),
+			},
+		},
+		Metadata: map[string]string{
+			"source": config.Get().AppConfig.Name,
+		},
+		Partition: -1,
 	}
 
 	// Send the message synchronously and capture partition/offset
@@ -116,3 +129,18 @@ func (p *KafkaProducerAdapter) Close() error {
 
 // Ensure KafkaProducerAdapter implements the MessageQueueProducer interface.
 var _ ports.MessageQueueProducer = (*KafkaProducerAdapter)(nil)
+
+// buildValueEncoder chooses the best Kafka encoder based on the type of input.
+// - If input is []byte → use ByteEncoder (efficient for JSON/raw data).
+// - If input is string → use StringEncoder (efficient for plain text).
+// - Otherwise → fallback: convert to string and use StringEncoder.
+func buildValueEncoder(value interface{}) sarama.Encoder {
+	switch v := value.(type) {
+	case []byte:
+		return sarama.ByteEncoder(v)
+	case string:
+		return sarama.StringEncoder(v)
+	default:
+		return sarama.StringEncoder(fmt.Sprintf("%v", v))
+	}
+}
