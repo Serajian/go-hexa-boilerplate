@@ -49,7 +49,7 @@ services:
     ports:
       - "9187:9187"
     environment:
-      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/boiler_db?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/boiler_postgres?sslmode=disable"
     logging:
       driver: "json-file"
       options:
