@@ -27,6 +27,7 @@ type App struct {
 	uc         *usecase.Container
 	db         *registry.DBRegistry
 	httpServer *registry.HTTPServerRegistry
+	mq         *registry.MQRegistry
 	scheduler  *scheduler.Scheduler
 	workerPool *workerpool.WorkerPool
 }
@@ -65,6 +66,17 @@ func Initialize(ctx context.Context) (*App, error) {
 		TraceID: traceID,
 	})
 	app.httpServer = httpRegistry
+
+	// initialize message queue
+	mqRegistry, err := registry.NewMQRegistry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	log.Info(&logger.Log{
+		Event:   "mq registry",
+		TraceID: traceID,
+	})
+	app.mq = mqRegistry
 
 	// initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
@@ -152,6 +164,17 @@ func (app *App) Stop(ctx context.Context) {
 				Error:      err,
 				TraceID:    traceID,
 				Additional: map[string]interface{}{"msg": "failed to stop httpserver server"},
+			})
+		}
+	}
+
+	if app.mq != nil {
+		if err := app.mq.Close(); err != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:      "stop app",
+				Error:      err,
+				TraceID:    traceID,
+				Additional: map[string]interface{}{"msg": "failed to close mq"},
 			})
 		}
 	}
