@@ -198,3 +198,80 @@ func TestRequest_NetworkError(t *testing.T) {
 	_, _, err := client.Get(ctx, "/down", nil, nil)
 	assert.Error(t, err)
 }
+
+func TestBuildURL_QueryEncoding_SpecialChars(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "hello world!", r.URL.Query().Get("q"))
+		assert.Equal(t, "a&b=c", r.URL.Query().Get("raw"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := httpclient.NewClient(srv.URL)
+	ctx := context.Background()
+
+	_, status, err := client.Get(ctx, "/search", map[string]string{
+		"q":   "hello world!",
+		"raw": "a&b=c",
+	}, nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+}
+
+func TestBuildURL_MultipleQueryParams(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		assert.Equal(t, "1", q.Get("page"))
+		assert.Equal(t, "20", q.Get("limit"))
+		assert.Equal(t, "desc", q.Get("sort"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := httpclient.NewClient(srv.URL)
+	ctx := context.Background()
+
+	_, status, err := client.Get(ctx, "/list", map[string]string{
+		"page":  "1",
+		"limit": "20",
+		"sort":  "desc",
+	}, nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+}
+
+func TestBuildURL_EmptyQuery(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.URL.RawQuery)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := httpclient.NewClient(srv.URL)
+	ctx := context.Background()
+
+	_, status, err := client.Get(ctx, "/noquery", nil, nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+}
+
+func TestBuildURL_QueryEncoding_Unicode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "سلام", r.URL.Query().Get("msg"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := httpclient.NewClient(srv.URL)
+	ctx := context.Background()
+
+	_, status, err := client.Get(ctx, "/unicode", map[string]string{
+		"msg": "سلام",
+	}, nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status)
+}
