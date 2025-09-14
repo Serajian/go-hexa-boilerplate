@@ -1,8 +1,9 @@
 package mq
 
 import (
-	"boilerplate/pkg/logger"
 	"fmt"
+
+	"boilerplate/pkg/logger"
 
 	"github.com/IBM/sarama"
 )

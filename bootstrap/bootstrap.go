@@ -1,12 +1,13 @@
 package bootstrap
 
 import (
-	"boilerplate/internal/adapters/driving/mq"
 	"context"
 	"fmt"
 	"os"
 	"runtime/debug"
 	"sync"
+
+	"boilerplate/internal/adapters/driving/mq"
 
 	"boilerplate/internal/adapters/driven"
 	"boilerplate/internal/adapters/driven/db"
