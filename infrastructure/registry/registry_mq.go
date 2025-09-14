@@ -7,6 +7,8 @@ import (
 	"boilerplate/config"
 	"boilerplate/infrastructure/message_queue"
 	"boilerplate/internal/ports"
+
+	"github.com/IBM/sarama"
 )
 
 type MQRegistry struct {
@@ -15,7 +17,7 @@ type MQRegistry struct {
 	traceID   string
 }
 
-func NewMQRegistry(ctx context.Context) (*MQRegistry, error) {
+func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*MQRegistry, error) {
 	mqRegistry := &MQRegistry{
 		producers: make(map[string]ports.MessageQueueProducer),
 		consumers: make(map[string]ports.MessageQueueConsumer),
@@ -45,6 +47,7 @@ func NewMQRegistry(ctx context.Context) (*MQRegistry, error) {
 					GroupID: mqCFG.GroupID,
 					Topics:  mqCFG.Topics,
 				},
+				Handler: handler,
 			}
 			if err := consumer.Connect(ctx); err != nil {
 				return nil, err

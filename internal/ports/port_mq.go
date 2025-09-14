@@ -3,8 +3,6 @@ package ports
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/IBM/sarama"
 )
 
 // MessageQueueProducer defines the interface for produce message queue operations.
@@ -18,5 +16,5 @@ type MessageQueueProducer interface {
 type MessageQueueConsumer interface {
 	Connect(ctx context.Context) error
 	Close() error
-	Consume(ctx context.Context, handler sarama.ConsumerGroupHandler) error
+	Consume(ctx context.Context) error
 }

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"boilerplate/internal/adapters/driving/mq"
 	"context"
 	"fmt"
 	"os"
@@ -68,7 +69,8 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.httpServer = httpRegistry
 
 	// initialize message queue
-	mqRegistry, err := registry.NewMQRegistry(ctx)
+	handler := &mq.ConsumerHandler{}
+	mqRegistry, err := registry.NewMQRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +123,7 @@ func (app *App) Start(ctx context.Context) {
 		TraceID: traceID,
 	})
 
-	app.Add(3)
+	app.Add(4)
 	go app.safeRun("httpserver server", traceID, func() {
 		if err := app.httpServer.Start(ctx); err != nil {
 			logger.GetLogger().Error(&logger.Log{
@@ -133,7 +135,17 @@ func (app *App) Start(ctx context.Context) {
 		}
 	})
 	go app.safeRun("scheduler", traceID, func() { app.scheduler.Start(ctx) })
-	go app.safeRun("worker pool", traceID, func() { app.scheduler.Start(ctx) })
+	go app.safeRun("worker pool", traceID, func() { app.workerPool.Start(ctx) })
+	go app.safeRun("kafka consumer", traceID, func() {
+		if err := app.mq.GetKafkaConsumer().Consume(ctx); err != nil {
+			logger.GetLogger().Error(&logger.Log{
+				Event:      "start kafka consumer",
+				Error:      err,
+				TraceID:    traceID,
+				Additional: map[string]interface{}{"msg": "failed to start kafka consumer"},
+			})
+		}
+	})
 }
 
 // Stop gracefully shuts down the application's core services.

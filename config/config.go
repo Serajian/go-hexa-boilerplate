@@ -61,7 +61,7 @@ type MQConfig struct {
 	Port    int      `json:"port"     validate:"required" yaml:"port"`
 	Address string   `json:"address"  validate:"required" yaml:"address"`
 	GroupID string   `json:"group_id"                     yaml:"group_id"`
-	Topics  []string `json:"topic"                        yaml:"topics"`
+	Topics  []string `json:"topics"                        yaml:"topics"`
 }
 
 // WorkerPoolConfig holds configuration settings for the worker pool.

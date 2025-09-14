@@ -27,6 +27,7 @@ type KafkaConsumerConfig struct {
 type KafkaConsumerAdapter struct {
 	Config   *KafkaConsumerConfig // Consumer configuration
 	Consumer sarama.ConsumerGroup // Underlying Sarama consumer group
+	Handler  sarama.ConsumerGroupHandler
 }
 
 // Connect initializes and connects to the Kafka consumer group with the given config.
@@ -78,12 +79,11 @@ func (c *KafkaConsumerAdapter) Close() error {
 // using the provided ConsumerGroupHandler.
 func (c *KafkaConsumerAdapter) Consume(
 	ctx context.Context,
-	handler sarama.ConsumerGroupHandler,
 ) error {
 	if c.Consumer == nil {
 		return fmt.Errorf("%w: consumer group not connected", apperror.ErrUnavailable)
 	}
-	return c.Consumer.Consume(ctx, c.Config.Topics, handler)
+	return c.Consumer.Consume(ctx, c.Config.Topics, c.Handler)
 }
 
 // Ensure KafkaConsumerAdapter implements the MessageQueueConsumer interface.
