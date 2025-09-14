@@ -70,7 +70,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.httpServer = httpRegistry
 
 	// initialize message queue
-	handler := &mq.ConsumerHandler{}
+	handler := mq.NewConsumerHandler()
 	mqRegistry, err := registry.NewMQRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
