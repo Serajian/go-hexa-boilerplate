@@ -67,14 +67,6 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 	return nil
 }
 
-// Close shuts down the consumer group connection gracefully.
-func (c *KafkaConsumerAdapter) Close() error {
-	if c.Consumer != nil {
-		return c.Consumer.Close()
-	}
-	return nil
-}
-
 // Consume starts consuming messages for the configured topics
 // using the provided ConsumerGroupHandler.
 func (c *KafkaConsumerAdapter) Consume(
@@ -84,6 +76,14 @@ func (c *KafkaConsumerAdapter) Consume(
 		return fmt.Errorf("%w: consumer group not connected", apperror.ErrUnavailable)
 	}
 	return c.Consumer.Consume(ctx, c.Config.Topics, c.Handler)
+}
+
+// Close shuts down the consumer group connection gracefully.
+func (c *KafkaConsumerAdapter) Close() error {
+	if c.Consumer != nil {
+		return c.Consumer.Close()
+	}
+	return nil
 }
 
 // Ensure KafkaConsumerAdapter implements the MessageQueueConsumer interface.
