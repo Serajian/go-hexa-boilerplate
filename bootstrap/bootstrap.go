@@ -7,7 +7,8 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"boilerplate/internal/adapters/driving/mq"
+	"boilerplate/internal/adapters/driven/mq_driven"
+	"boilerplate/internal/adapters/driving/mq_driving"
 
 	"boilerplate/internal/adapters/driven"
 	"boilerplate/internal/adapters/driven/db"
@@ -42,53 +43,70 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	app := &App{}
 
-	// initialize databases
+	// 1) initialize databases
 	dbRegistry, err := registry.NewDBRegistry(ctx)
 	if err != nil {
 		return nil, err
 	}
 	log.Info(&logger.Log{
-		Event:   "database registry",
+		Event:   "initialize database",
 		TraceID: traceID,
 	})
 	app.db = dbRegistry
 
-	adapters := app.initAdapters()
-	app.driven = adapters
-
-	useCases := app.initUseCases()
-	app.uc = useCases
-
-	// initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.uc)
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
-
-	log.Info(&logger.Log{
-		Event:   "http server registry",
-		TraceID: traceID,
-	})
-	app.httpServer = httpRegistry
-
-	// initialize message queue
-	handler := mq.NewConsumerHandler()
+	// 2) initialize message queue
+	handler := mq_driving.NewConsumerHandler()
 	mqRegistry, err := registry.NewMQRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
 	}
 	log.Info(&logger.Log{
-		Event:   "mq registry",
+		Event:   "initialize mq",
 		TraceID: traceID,
 	})
 	app.mq = mqRegistry
 
-	// initialize scheduler
-	app.scheduler = scheduler.NewScheduler(ctx)
+	// 3) initialize adapters
+	adapters := app.initAdapters()
+	app.driven = adapters
+	log.Info(&logger.Log{
+		Event:   "initialize adapters",
+		TraceID: traceID,
+	})
 
-	// initialize worker pool
+	// 4) initialize use cases
+	useCases := app.initUseCases()
+	app.uc = useCases
+	log.Info(&logger.Log{
+		Event:   "initialize use cases",
+		TraceID: traceID,
+	})
+
+	// 5) initialize httpserver server
+	handlerHTTP := http.NewGinAdapter(app.uc)
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
+	app.httpServer = httpRegistry
+	log.Info(&logger.Log{
+		Event:   "initialize http server",
+		TraceID: traceID,
+	})
+
+	// 6) initialize scheduler
+	app.scheduler = scheduler.NewScheduler(ctx)
+	log.Info(&logger.Log{
+		Event:   "initialize scheduler",
+		TraceID: traceID,
+	})
+
+	// 7) initialize worker pool
 	app.workerPool = workerpool.NewWorkerPool(config.Get().WorkerPoolConfig)
+	log.Info(&logger.Log{
+		Event:   "initialize worker pool",
+		TraceID: traceID,
+	})
 
 	log.Info(&logger.Log{
-		Event:   "initialize app",
+		Event:   "finish initializing app",
 		TraceID: traceID,
 	})
 
@@ -96,19 +114,27 @@ func Initialize(ctx context.Context) (*App, error) {
 }
 
 func (app *App) initAdapters() *driven.Driven {
+	kafkaProducerHC := mq_driven.NewKafkaProducerHealth(app.mq.GetKafkaProducer())
 	postgresHC := db.NewPostgresHealth(app.db)
 	redisHC := db.NewRedisHealth(app.db)
+	kafka := mq_driven.NewKafkaProducer(app.mq)
 	postgresGame := db.NewPostgresGame(app.db)
 
 	return &driven.Driven{
-		PostgresHC:   postgresHC,
-		RedisHC:      redisHC,
-		PostgresGame: postgresGame,
+		KafkaProducerHC: kafkaProducerHC,
+		PostgresHC:      postgresHC,
+		RedisHC:         redisHC,
+		Kafka:           kafka,
+		PostgresGame:    postgresGame,
 	}
 }
 
 func (app *App) initUseCases() *usecase.Container {
-	ucHC := usecase.NewCheckHealth(app.driven.PostgresHC, app.driven.RedisHC)
+	ucHC := usecase.NewCheckHealth(
+		app.driven.PostgresHC,
+		app.driven.RedisHC,
+		app.driven.KafkaProducerHC,
+	)
 	ucGame := usecase.NewGameAdmin(app.driven.PostgresGame)
 	return &usecase.Container{
 		HC:   ucHC,
