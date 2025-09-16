@@ -2,7 +2,6 @@ package message_queue
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -88,7 +87,7 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 func (p *KafkaProducerAdapter) Produce(
 	ctx context.Context,
 	topic string,
-	msg json.RawMessage,
+	msg interface{},
 ) error {
 	message := &sarama.ProducerMessage{
 		Topic: topic,
