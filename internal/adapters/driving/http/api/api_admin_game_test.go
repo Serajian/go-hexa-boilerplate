@@ -20,6 +20,8 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
+// GO_ENV=test go test ./... -v
+
 type mockGameAdmin struct {
 	mock.Mock
 }
