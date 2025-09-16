@@ -41,9 +41,21 @@ setup-dev:
 	@echo "$(COLOR_GREEN)✅ Dev tools installed successfully.$(COLOR_RESET)"
 
 ## Run tests with race detector and coverage
-test:
+test-c:
 	@echo "$(COLOR_YELLOW)🧪 Running tests...$(COLOR_RESET)"
 	@go test ./... -race -coverprofile=coverage.out -covermode=atomic
+	@echo "$(COLOR_GREEN)✅ Tests passed.$(COLOR_RESET)"
+
+## Run tests with race detector
+test:
+	@echo "$(COLOR_YELLOW)🧪 Running tests...$(COLOR_RESET)"
+	@GO_ENV=test go test ./... -v -race
+	@echo "$(COLOR_GREEN)✅ Tests passed.$(COLOR_RESET)"
+
+## Run benchmark
+bench:
+	@echo "$(COLOR_YELLOW)🧪 Running tests...$(COLOR_RESET)"
+	@GO_ENV=test go test ./... -bench=. -benchmem
 	@echo "$(COLOR_GREEN)✅ Tests passed.$(COLOR_RESET)"
 
 ## Run linter
