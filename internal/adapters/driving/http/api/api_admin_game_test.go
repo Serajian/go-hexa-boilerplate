@@ -21,7 +21,7 @@ import (
 )
 
 // GO_ENV=test go test ./... -v
-
+// GO_ENV=test go test ./... -bench=. -benchmem
 type mockGameAdmin struct {
 	mock.Mock
 }
