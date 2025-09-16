@@ -1,10 +1,11 @@
 package registry
 
 import (
-	"boilerplate/pkg/apperror"
-	"boilerplate/pkg/logger"
 	"context"
 	"fmt"
+
+	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/logger"
 
 	"boilerplate/config"
 	"boilerplate/infrastructure/message_queue"
@@ -65,7 +66,6 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 
 func (r *MQRegistry) GetKafkaProducer() *message_queue.KafkaProducerAdapter {
 	kafka, err := r.getProducer("kafka-producer")
-
 	if err != nil {
 		logger.GetLogger().Fatal(&logger.Log{
 			Event:   "mq register producer",
