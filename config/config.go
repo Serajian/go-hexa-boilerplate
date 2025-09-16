@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"os"
 
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/generate"
@@ -82,7 +83,10 @@ func Get() *Config {
 func init() {
 	log := logger.New()
 	cm := configmgr.NewConfigManager()
-
+	if os.Getenv("GO_ENV") == "test" {
+		instance = &Config{}
+		return
+	}
 	if err := cm.LoadFromFile(DefaultCFGPath); err != nil {
 		log.Fatal(&logger.Log{
 			Event:      "config",
