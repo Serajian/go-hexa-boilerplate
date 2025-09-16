@@ -28,6 +28,7 @@ mq:
     port: 29092
     group_id: boiler_group
     topics:
+      - hc
       - events
       - users
       - service
