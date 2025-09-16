@@ -64,147 +64,34 @@ func (m *mockGameAdmin) ExecuteUpdateGamesByID(
 	return args.Get(0).(*dto.UpdateGameResponse), args.Error(1)
 }
 
-//func TestGameAdminHandler_Create_Success(t *testing.T) {
-//	gin.SetMode(gin.TestMode)
-//
-//	mockUC := new(mockGameAdmin)
-//	handler := api.NewGameAdminHandler(mockUC)
-//
-//	r := gin.Default()
-//	handler.RegisterRoutes(r.Group("/game"))
-//
-//	body := map[string]interface{}{
-//		"name":              "test",
-//		"default_league_id": 1,
-//		"start_date":        time.Now().Unix(),
-//		"end_date":          time.Now().Unix(),
-//		"status":            "active",
-//	}
-//	jsonBody, _ := json.Marshal(body)
-//
-//	expectedResp := &dto.CreateGameResponse{Message: "success"}
-//
-//	mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
-//		Return(expectedResp, nil)
-//
-//	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(jsonBody))
-//	req.Header.Set("Content-Type", "application/json")
-//	w := httptest.NewRecorder()
-//
-//	r.ServeHTTP(w, req)
-//
-//	assert.Equal(t, http.StatusOK, w.Code)
-//	assert.Contains(t, w.Body.String(), expectedResp.Message)
-//
-//	mockUC.AssertExpectations(t)
-//}
+func TestGameAdminHandler_AllCase(t *testing.T) {
+	body := map[string]interface{}{
+		"name":              "test",
+		"default_league_id": 1,
+		"start_date":        time.Now().Unix(),
+		"end_date":          time.Now().Unix(),
+		"status":            "active",
+	}
+	invalidJSON := []byte(`{"name": "test", "default_league_id": 1, "status": "active"}`)
 
-//func TestGameAdminHandler_Create_InvalidJSON(t *testing.T) {
-//	gin.SetMode(gin.TestMode)
-//
-//	mockUC := new(mockGameAdmin)
-//	handler := api.NewGameAdminHandler(mockUC)
-//
-//	r := gin.Default()
-//	handler.RegisterRoutes(r.Group("/game"))
-//
-//	invalidJSON := []byte(`{"name": "test", "default_league_id": 1, "status": "active"}`)
-//
-//	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(invalidJSON))
-//	req.Header.Set("Content-Type", "application/json")
-//	w := httptest.NewRecorder()
-//
-//	r.ServeHTTP(w, req)
-//
-//	assert.Equal(t, http.StatusBadRequest, w.Code)
-//
-//	mockUC.AssertNotCalled(t, "ExecuteCreateGame", mock.Anything, mock.Anything)
-//}
-
-//func TestGameAdminHandler_Create_UseCaseError(t *testing.T) {
-//	gin.SetMode(gin.TestMode)
-//
-//	mockUC := new(mockGameAdmin)
-//	handler := api.NewGameAdminHandler(mockUC)
-//
-//	r := gin.Default()
-//	handler.RegisterRoutes(r.Group("/game"))
-//
-//	body := map[string]interface{}{
-//		"name":              "test",
-//		"default_league_id": 1,
-//		"start_date":        time.Now().Unix(),
-//		"end_date":          time.Now().Unix(),
-//		"status":            "active",
-//	}
-//	jsonBody, _ := json.Marshal(body)
-//
-//	mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
-//		Return(nil, assert.AnError)
-//
-//	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(jsonBody))
-//	req.Header.Set("Content-Type", "application/json")
-//	w := httptest.NewRecorder()
-//
-//	r.ServeHTTP(w, req)
-//
-//	assert.Equal(t, http.StatusInternalServerError, w.Code)
-//
-//	mockUC.AssertExpectations(t)
-//}
-
-//func TestGameAdminHandler_Create_ConflictDuplicate(t *testing.T) {
-//	gin.SetMode(gin.TestMode)
-//	mockUC := new(mockGameAdmin)
-//	handler := api.NewGameAdminHandler(mockUC)
-//	r := gin.Default()
-//	handler.RegisterRoutes(r.Group("/game"))
-//
-//	body := map[string]interface{}{
-//		"name":              "test",
-//		"default_league_id": 1,
-//		"start_date":        time.Now().Unix(),
-//		"end_date":          time.Now().Unix(),
-//		"status":            "active",
-//	}
-//	jsonBody, _ := json.Marshal(body)
-//	mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).Return(nil, apperror.ErrDuplicateEntry)
-//
-//	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(jsonBody))
-//	req.Header.Set("Content-Type", "application/json")
-//	w := httptest.NewRecorder()
-//	r.ServeHTTP(w, req)
-//	assert.Equal(t, http.StatusConflict, w.Code)
-//	assert.Contains(t, w.Body.String(), apperror.ErrDuplicateEntry.Error())
-//	mockUC.AssertExpectations(t)
-//}
-
-//func TestGameAdminHandler_Create_Timeout(t *testing.T) {
-//	gin.SetMode(gin.TestMode)
-//	mockUC := new(mockGameAdmin)
-//	handler := api.NewGameAdminHandler(mockUC)
-//	r := gin.Default()
-//	handler.RegisterRoutes(r.Group("/game"))
-//	body := map[string]interface{}{
-//		"name":              "test",
-//		"default_league_id": 1,
-//		"start_date":        time.Now().Unix(),
-//		"end_date":          time.Now().Unix(),
-//		"status":            "active",
-//	}
-//	jsonBody, _ := json.Marshal(body)
-//
-//	mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).Return(nil, context.DeadlineExceeded)
-//
-//	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(jsonBody))
-//	req.Header.Set("Content-Type", "application/json")
-//	w := httptest.NewRecorder()
-//	r.ServeHTTP(w, req)
-//	fmt.Println("#######", w.Code)
-//	assert.Equal(t, http.StatusGatewayTimeout, w.Code)
-//
-//	mockUC.AssertExpectations(t)
-//}
+	runCreateGameTest(t, body, http.StatusOK, nil, "success") // success
+	runCreateGameTest(
+		t,
+		invalidJSON,
+		http.StatusBadRequest,
+		nil,
+		"",
+	) // invalid JSON
+	runCreateGameTest(
+		t,
+		body,
+		http.StatusInternalServerError,
+		assert.AnError,
+		"",
+	) // usecase error
+	runCreateGameTest(t, body, http.StatusConflict, apperror.ErrDuplicateEntry, "")     // conflict
+	runCreateGameTest(t, body, http.StatusGatewayTimeout, context.DeadlineExceeded, "") // timeout
+}
 
 func runCreateGameTest(
 	t *testing.T,
@@ -234,33 +121,4 @@ func runCreateGameTest(
 	if expectedResp != "" {
 		assert.Contains(t, w.Body.String(), expectedResp)
 	}
-}
-
-func TestGameAdminHandler_AllCase(t *testing.T) {
-	body := map[string]interface{}{
-		"name":              "test",
-		"default_league_id": 1,
-		"start_date":        time.Now().Unix(),
-		"end_date":          time.Now().Unix(),
-		"status":            "active",
-	}
-	invalidJSON := []byte(`{"name": "test", "default_league_id": 1, "status": "active"}`)
-
-	runCreateGameTest(t, body, http.StatusOK, nil, "success") // success
-	runCreateGameTest(
-		t,
-		invalidJSON,
-		http.StatusBadRequest,
-		nil,
-		"",
-	) // invalid JSON
-	runCreateGameTest(
-		t,
-		body,
-		http.StatusInternalServerError,
-		assert.AnError,
-		"",
-	) // usecase error
-	runCreateGameTest(t, body, http.StatusConflict, apperror.ErrDuplicateEntry, "")     // conflict
-	runCreateGameTest(t, body, http.StatusGatewayTimeout, context.DeadlineExceeded, "") // timeout
 }
