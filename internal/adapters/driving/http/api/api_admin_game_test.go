@@ -197,7 +197,6 @@ func BenchmarkGameAdminHandler_Create(b *testing.B) {
 				r.ServeHTTP(w, req)
 			}
 			b.ReportAllocs()
-
 		})
 	}
 }
