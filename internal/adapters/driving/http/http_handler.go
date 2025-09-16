@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"boilerplate/internal/adapters/driving/http/middleware"
+
 	"boilerplate/internal/usecase"
 
 	"boilerplate/config"
@@ -50,6 +52,7 @@ func (g *GinAdapter) handleRoutes() {
 	// TODO:1: change name to yours
 
 	layer := g.Engin.Group("/boiler")
+	layer.Use(middleware.TraceIDGenerator())
 	// swagger
 	layer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
