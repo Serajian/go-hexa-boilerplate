@@ -6,11 +6,11 @@ import (
 )
 
 type CreateGameRequest struct {
-	Name            string              `json:"name"`
-	DefaultLeagueID int                 `json:"default_league_id"`
-	StartDate       valueobj.Time       `json:"start_date"`
-	EndDate         valueobj.Time       `json:"end_date"`
-	Status          valueobj.GameStatus `json:"status"`
+	Name            string              `json:"name"              binding:"required"`
+	DefaultLeagueID int                 `json:"default_league_id" binding:"required"`
+	StartDate       valueobj.Time       `json:"start_date"        binding:"required"`
+	EndDate         valueobj.Time       `json:"end_date"          binding:"required"`
+	Status          valueobj.GameStatus `json:"status"            binding:"required"`
 }
 
 type CreateGameResponse struct {
