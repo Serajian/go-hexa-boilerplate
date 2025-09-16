@@ -160,3 +160,9 @@ check: deps setup-dev format check-vet test
 ## Run lightweight checks for pre-commit (lint + vet + format)
 check-lite: lint-fix lint check-vet format
 	@echo "$(COLOR_GREEN)✅ Lightweight checks completed.$(COLOR_RESET)"
+
+## Init swagger to doc
+swag:
+	@echo "📦 Init swagger..."
+	@ swag init --generalInfo main.go --output ./docs
+	@echo "✅ Done."
