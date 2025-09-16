@@ -107,20 +107,36 @@ func runCreateGameTest(
 	handler := api.NewGameAdminHandler(mockUC)
 	handler.RegisterRoutes(r.Group("/game"))
 
-	jsonBody, _ := json.Marshal(body)
-	if expectedResp == "" {
-		mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).Return(nil, mockErr).Once()
-	} else {
-		mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).Return(&dto.CreateGameResponse{Message: expectedResp}, nil).Once()
+	// prepare request body
+	var reqBody []byte
+	switch b := body.(type) {
+	case []byte:
+		reqBody = b
+	default:
+		reqBody, _ = json.Marshal(b)
 	}
 
-	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(jsonBody))
+	// mock the usecase only if needed
+	if expectedResp != "" {
+		mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
+			Return(&dto.CreateGameResponse{Message: expectedResp}, mockErr).Once()
+	} else if mockErr != nil {
+		mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
+			Return(nil, mockErr).Once()
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(reqBody))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, expectedStatus, w.Code)
+
 	if expectedResp != "" {
 		assert.Contains(t, w.Body.String(), expectedResp)
+	} else {
+		assert.Contains(t, w.Body.String(), `"error"`)
 	}
+
+	mockUC.AssertExpectations(t)
 }
