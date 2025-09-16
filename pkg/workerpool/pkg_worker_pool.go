@@ -117,7 +117,7 @@ func (wp *WorkerPool) worker(ctx context.Context, id int) {
 func (wp *WorkerPool) Start(ctx context.Context) {
 	traceID := config.GetTraceID(ctx)
 	logger.GetLogger().Info(&logger.Log{
-		Event:      "worker pool start",
+		Event:      "start worker pool",
 		Error:      nil,
 		TraceID:    traceID,
 		Additional: map[string]interface{}{"msg": "starting...", "worker_num": wp.workerNum},
