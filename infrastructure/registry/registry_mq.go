@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/logger"
 	"context"
 	"fmt"
 
@@ -62,11 +64,28 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 }
 
 func (r *MQRegistry) GetKafkaProducer() *message_queue.KafkaProducerAdapter {
-	return r.producers["kafka-producer"].(*message_queue.KafkaProducerAdapter)
+	kafka, err := r.getProducer("kafka-producer")
+
+	if err != nil {
+		logger.GetLogger().Fatal(&logger.Log{
+			Event:   "mq register producer",
+			Error:   err,
+			TraceID: r.traceID,
+		})
+	}
+	return kafka.(*message_queue.KafkaProducerAdapter)
 }
 
 func (r *MQRegistry) GetKafkaConsumer() *message_queue.KafkaConsumerAdapter {
-	return r.consumers["kafka-consumer"].(*message_queue.KafkaConsumerAdapter)
+	kafka, err := r.getConsumer("kafka-consumer")
+	if err != nil {
+		logger.GetLogger().Fatal(&logger.Log{
+			Event:   "mq register consumer",
+			Error:   err,
+			TraceID: r.traceID,
+		})
+	}
+	return kafka.(*message_queue.KafkaConsumerAdapter)
 }
 
 func (r *MQRegistry) Close() error {
@@ -81,4 +100,20 @@ func (r *MQRegistry) Close() error {
 		}
 	}
 	return nil
+}
+
+func (r *MQRegistry) getProducer(name string) (ports.MessageQueueProducer, error) {
+	producer, exists := r.producers[name]
+	if !exists {
+		return nil, fmt.Errorf("%w: no producer found for name %s", apperror.ErrInvalidInput, name)
+	}
+	return producer, nil
+}
+
+func (r *MQRegistry) getConsumer(name string) (ports.MessageQueueConsumer, error) {
+	consumer, exists := r.consumers[name]
+	if !exists {
+		return nil, fmt.Errorf("%w: no consumer found for name %s", apperror.ErrInvalidInput, name)
+	}
+	return consumer, nil
 }
