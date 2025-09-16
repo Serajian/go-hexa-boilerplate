@@ -102,6 +102,7 @@ func runCreateGameTest(
 	mockErr error,
 	expectedResp string,
 ) {
+	gin.SetMode(gin.TestMode)
 	r := gin.Default()
 	mockUC := new(mockGameAdmin)
 	handler := api.NewGameAdminHandler(mockUC)
@@ -139,4 +140,67 @@ func runCreateGameTest(
 	}
 
 	mockUC.AssertExpectations(t)
+}
+
+func BenchmarkGameAdminHandler_Create(b *testing.B) {
+	gin.SetMode(gin.TestMode)
+
+	body := map[string]interface{}{
+		"name":              "test",
+		"default_league_id": 1,
+		"start_date":        time.Now().Unix(),
+		"end_date":          time.Now().Unix(),
+		"status":            "active",
+	}
+	invalidJSON := []byte(`{"name": "test", "default_league_id": 1, "status": "active"}`)
+
+	cases := []struct {
+		name         string
+		body         interface{}
+		mockResp     string
+		mockErr      error
+		expectedCode int
+	}{
+		{"Success", body, "success", nil, http.StatusOK},
+		{"InvalidJSON", invalidJSON, "", nil, http.StatusBadRequest},
+		{"UseCaseError", body, "", assert.AnError, http.StatusInternalServerError},
+		{"Conflict", body, "", apperror.ErrDuplicateEntry, http.StatusConflict},
+		{"Timeout", body, "", context.DeadlineExceeded, http.StatusGatewayTimeout},
+	}
+
+	for _, tt := range cases {
+		b.Run(tt.name, func(b *testing.B) {
+			b.ReportAllocs()
+
+			r := gin.Default()
+			mockUC := new(mockGameAdmin)
+			handler := api.NewGameAdminHandler(mockUC)
+			handler.RegisterRoutes(r.Group("/game"))
+
+			var reqBody []byte
+			switch rBody := tt.body.(type) {
+			case []byte:
+				reqBody = rBody
+			default:
+				reqBody, _ = json.Marshal(tt.body)
+			}
+
+			if tt.mockResp != "" {
+				mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
+					Return(&dto.CreateGameResponse{Message: tt.mockResp}, tt.mockErr).Times(b.N)
+			} else if tt.mockErr != nil {
+				mockUC.On("ExecuteCreateGame", mock.Anything, mock.Anything).
+					Return(nil, tt.mockErr).Times(b.N)
+			}
+
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				req, _ := http.NewRequest(http.MethodPost, "/game/create", bytes.NewBuffer(reqBody))
+				req.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+			}
+			b.Logf("Case %s finished", tt.name) // فقط برای اطلاع
+		})
+	}
 }
