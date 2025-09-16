@@ -167,16 +167,12 @@ func BenchmarkGameAdminHandler_Create(b *testing.B) {
 		{"Conflict", body, "", apperror.ErrDuplicateEntry, http.StatusConflict},
 		{"Timeout", body, "", context.DeadlineExceeded, http.StatusGatewayTimeout},
 	}
-
+	r := gin.Default()
+	mockUC := new(mockGameAdmin)
+	handler := api.NewGameAdminHandler(mockUC)
+	handler.RegisterRoutes(r.Group("/game"))
 	for _, tt := range cases {
 		b.Run(tt.name, func(b *testing.B) {
-			b.ReportAllocs()
-
-			r := gin.Default()
-			mockUC := new(mockGameAdmin)
-			handler := api.NewGameAdminHandler(mockUC)
-			handler.RegisterRoutes(r.Group("/game"))
-
 			var reqBody []byte
 			switch rBody := tt.body.(type) {
 			case []byte:
@@ -200,6 +196,8 @@ func BenchmarkGameAdminHandler_Create(b *testing.B) {
 				w := httptest.NewRecorder()
 				r.ServeHTTP(w, req)
 			}
+			b.ReportAllocs()
+
 		})
 	}
 }
