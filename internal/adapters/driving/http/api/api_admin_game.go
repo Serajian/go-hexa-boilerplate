@@ -9,7 +9,6 @@ import (
 	"boilerplate/internal/core/params"
 
 	"boilerplate/internal/adapters/driving/http/dto"
-	"boilerplate/internal/adapters/driving/http/middleware"
 	"boilerplate/internal/core/entities"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/httpresponse"
@@ -29,7 +28,7 @@ func NewGameAdminHandler(g ports.GameAdminUC) *GameAdminHandler {
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
-	adminGroup := r.Use(middleware.TraceIDGenerator())
+	adminGroup := r
 	{
 		adminGroup.POST("/create", gah.create)
 		adminGroup.GET("/all", gah.getAll)
