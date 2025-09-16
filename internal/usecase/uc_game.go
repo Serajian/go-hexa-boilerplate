@@ -87,3 +87,5 @@ func (g *GameAdmin) ExecuteUpdateGamesByID(
 		Game:    game,
 	}, nil
 }
+
+var _ ports.GameAdminUC = (*GameAdmin)(nil)
