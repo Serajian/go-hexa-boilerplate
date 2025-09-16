@@ -1,6 +1,7 @@
 package api
 
 import (
+	"boilerplate/internal/ports"
 	"fmt"
 	"strconv"
 
@@ -9,7 +10,6 @@ import (
 	"boilerplate/internal/adapters/driving/http/dto"
 	"boilerplate/internal/adapters/driving/http/middleware"
 	"boilerplate/internal/core/entities"
-	"boilerplate/internal/usecase"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/httpresponse"
 	"boilerplate/pkg/stepdebug"
@@ -18,10 +18,10 @@ import (
 )
 
 type GameAdminHandler struct {
-	ucGame *usecase.GameAdmin
+	ucGame ports.GameAdminUC
 }
 
-func NewGameAdminHandler(g *usecase.GameAdmin) *GameAdminHandler {
+func NewGameAdminHandler(g ports.GameAdminUC) *GameAdminHandler {
 	return &GameAdminHandler{
 		ucGame: g,
 	}
