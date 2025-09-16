@@ -23,19 +23,20 @@ import (
 // @host			localhost:6060
 // @BasePath		/
 func main() {
-
 	// Generate Main TraceID for APP
 	traceID := generate.TraceID()
 
 	// pprof
 	go func() {
 		logger.GetLogger().Info(&logger.Log{
-			Event:      "pprof",
-			TraceID:    traceID,
-			Additional: map[string]interface{}{"msg": "pprof listening on :6061", "cmd": "go tool pprof 'http://localhost:6061/debug/pprof/profile?seconds=10'"},
+			Event:   "pprof",
+			TraceID: traceID,
+			Additional: map[string]interface{}{
+				"msg": "pprof listening on :6061",
+				"cmd": "go tool pprof 'http://localhost:6061/debug/pprof/profile?seconds=10'",
+			},
 		})
 		log.Fatal(http.ListenAndServe("localhost:6061", nil))
-
 	}()
 
 	// Bootstrap the application context
