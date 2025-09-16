@@ -23,7 +23,8 @@ func (h *HCHandler) RegisterRoutes(router *gin.RouterGroup) {
 }
 
 func (h *HCHandler) HealthCheck(c *gin.Context) {
-	res := h.hcUC.Execute(c)
+	ctx := c.Request.Context()
+	res := h.hcUC.Execute(ctx)
 	c.JSON(200, gin.H{
 		"status": res,
 	})
