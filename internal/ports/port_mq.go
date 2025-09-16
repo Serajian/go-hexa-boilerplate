@@ -2,14 +2,13 @@ package ports
 
 import (
 	"context"
-	"encoding/json"
 )
 
 // MessageQueueProducer defines the interface for produce message queue operations.
 type MessageQueueProducer interface {
 	Connect(ctx context.Context) error
 	Close() error
-	Produce(ctx context.Context, topic string, msg json.RawMessage) error
+	Produce(ctx context.Context, topic string, msg interface{}) error
 }
 
 // MessageQueueConsumer defines the interface for consume message queue operations.
