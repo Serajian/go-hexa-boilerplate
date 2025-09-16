@@ -200,7 +200,6 @@ func BenchmarkGameAdminHandler_Create(b *testing.B) {
 				w := httptest.NewRecorder()
 				r.ServeHTTP(w, req)
 			}
-			b.Logf("Case %s finished", tt.name) // فقط برای اطلاع
 		})
 	}
 }
