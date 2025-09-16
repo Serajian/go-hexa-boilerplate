@@ -163,6 +163,6 @@ check-lite: lint-fix lint check-vet format
 
 ## Init swagger to doc
 swag:
-	@echo "📦 Init swagger..."
+	@echo "📝 Init swagger..."
 	@ swag init --generalInfo main.go --output ./docs
 	@echo "✅ Done."
