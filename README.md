@@ -1,3 +1,4 @@
+![Go Version](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go)
 # Boiler Project – Hexagonal Architecture 🛠️
 
 ### This project is designed with **Hexagonal Architecture (Ports & Adapters)** in order to: 
