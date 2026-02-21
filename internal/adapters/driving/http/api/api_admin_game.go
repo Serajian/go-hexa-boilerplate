@@ -42,7 +42,11 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 	var reqData dto.CreateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request JSON", err)
-		httpresponse.Err(c, fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err), "error parsing request")
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			"error parsing request",
+		)
 		return
 	}
 	tracker.Step("parsed request JSON")
@@ -100,7 +104,11 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
 		tracker.FailStep("parse id", err)
-		httpresponse.Err(c, fmt.Errorf("%w: invalid id", apperror.ErrInvalidInput), "invalid game id")
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: invalid id", apperror.ErrInvalidInput),
+			"invalid game id",
+		)
 		return
 	}
 
@@ -141,7 +149,11 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 	var reqData dto.UpdateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request JSON", err)
-		httpresponse.Err(c, fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err), "error parsing request")
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			"error parsing request",
+		)
 		return
 	}
 	tracker.Step("parsed request JSON")
