@@ -10,8 +10,6 @@ import (
 	"boilerplate/internal/usecase"
 
 	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type GinAdapter struct {
@@ -49,14 +47,16 @@ func ginEngin() *gin.Engine {
 func (g *GinAdapter) handleRoutes() {
 	// TODO:1: change name to yours
 
-	layer := g.Engin.Group("/boiler")
-	layer.Use(middleware.TraceIDGenerator())
-	// swagger
-	layer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	appLayer := g.Engin.Group("/boiler")
+	appLayer.Use(middleware.TraceIDGenerator())
 
-	api.NewWebAPIHandler().RegisterRoutes(layer)
-	api.NewHCHandler(g.uc.HC).RegisterRoutes(layer)
-	api.NewGameAdminHandler(g.uc.Game).RegisterRoutes(layer.Group("admin/game"))
+	apiLayer := appLayer.Group("/api")
+	api.NewWebAPIHandler().RegisterRoutes(apiLayer)
+	api.NewHCHandler(g.uc.HC).RegisterRoutes(apiLayer)
+
+	v1Layer := apiLayer.Group("/v1")
+
+	api.NewGameAdminHandler(g.uc.Game).RegisterRoutes(v1Layer.Group("admin/game"))
 }
 
 func selectMode(debug bool) string {
