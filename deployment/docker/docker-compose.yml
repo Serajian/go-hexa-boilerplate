@@ -1,4 +1,4 @@
-name: "${APP_NAME}"
+name: "${APP_NAME:-boiler}"
 version: '3.8'
 
 services:
@@ -21,6 +21,7 @@ services:
       options:
         max-size: "100m"
         max-file: "5"
+    networks: [ default ]
 
   ### --- ADMINER ---
   adminer:
@@ -38,6 +39,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
   ### --- POSTGRES EXPORTER ---
   postgres-exporter:
@@ -49,12 +51,14 @@ services:
     ports:
       - "${PORT_POSTGRES_EXPORTER}:9187"
     environment:
-      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/boiler_postgres?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/${APP_NAME}_postgres?sslmode=disable"
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
+
 
   ###-------------------------------###
   ### --- REDIS ---
@@ -71,6 +75,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
   ### --- REDIS INSIGHT ---
   redis-insight:
@@ -88,6 +93,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
   ### --- REDIS EXPORTER ---
   redis-exporter:
@@ -105,61 +111,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-  ###-------------------------------###
-  ### --- ZOOKEEPER ---
-  zookeeper:
-    image: confluentinc/cp-zookeeper:latest
-    container_name: "${APP_NAME}_zookeeper"
-    restart: always
-    environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    ports:
-      - "${PORT_ZOOKEEPER}:2181"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "100m"
-        max-file: "5"
-
-  ### --- KAFKA ---
-  kafka-service:
-    image: confluentinc/cp-kafka:latest
-    container_name: "${APP_NAME}_Kafka"
-    restart: always
-    depends_on:
-      - zookeeper
-    environment:
-      KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:29092
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-    ports:
-      - "29092:29092"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "100m"
-        max-file: "5"
-
-  ### --- KAFKA EXPORTER ---
-  kafka-exporter:
-    image: danielqsj/kafka-exporter
-    container_name: "${APP_NAME}_Kafka_exporter"
-    restart: always
-    depends_on:
-      - kafka-service
-    ports:
-      - "${PORT_KAFKA_EXPORTER}:9308"
-    command:
-      - "--kafka.server=kafka-service:29092"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+    networks: [ default ]
 
   ###-------------------------------###
   ### --- PROMETHEUS ---
@@ -177,6 +129,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
   ### --- GRAFANA ---
   grafana:
@@ -197,7 +150,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-### --- LOKI ---
+    networks: [ default ]
+
+  ### --- LOKI ---
   loki:
     image: grafana/loki:2.9.4
     container_name: "${APP_NAME}_Loki"
@@ -210,8 +165,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
-### --- PROMTAIL ---
+  ### --- PROMTAIL ---
   promtail:
     image: grafana/promtail:2.9.4
     container_name: "${APP_NAME}_promtail"
@@ -226,32 +182,80 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks: [ default ]
 
-###-------------------------------###
+  ###-------------------------------###
   ### --- MAIN APP: BOILER ---
-#  boiler:
-#    container_name: boiler
+#  app:
+#    container_name: "${APP_NAME}"
 #    build:
 #      context: ../../
 #      dockerfile: deployment/docker/Dockerfile
 #    restart: always
 #    ports:
-#      - "5044:6060"
+#      - "${BASE_PORT:-8080}:8080"
 #    depends_on:
 #      - postgres-service
 #      - redis-service
-#      - kafka-service
-#    # 📌 Mount config.prod.yml from host into container
-#    volumes:
-#      - ../../config.prod.yml:/app/config.prod.yml:ro
 #    environment:
-#      # Tell the app where the config file is
-#      CONFIG_PATH: /app/config.prod.yml
+#      # APP
+#      APP_PORT: 8080
+#      APP_DEBUG: false
+#      APP_LOG_LEVEL: info # fix on prod
+#      APP_LOG_CALLER_SKIP: 3
+#      APP_IS_MASTER: false # fix on prod
+#      APP_SECRET_SALT_KEY: my_salt # fix on prod
+#
+#      # DB
+#      DATABASE_1_TYPE: postgres
+#      DATABASE_1_HOST: postgres-service
+#      DATABASE_1_PORT: 5432
+#      DATABASE_1_NAME: hexag_bp_postgres # fix on prod
+#      DATABASE_1_USER: admin # fix on prod
+#      DATABASE_1_PASSWORD: admin # fix on prod
+#      DATABASE_1_SSL: false
+#
+#      DATABASE_2_TYPE: redis
+#      DATABASE_2_HOST: redis-service
+#      DATABASE_2_PORT: 6379
+#      DATABASE_2_PASSWORD: # fix on prod
+#
+#      # HTTP SERVER
+#      HTTP_SERVER_TIMEOUT_WRITE: 15
+#      HTTP_SERVER_TIMEOUT_READ: 15
+#      HTTP_SERVER_TIMEOUT_IDLE: 10
+#      HTTP_SERVER_TIMEOUT_SHUTDOWN: 5
+#
+#      # MQ 1 - Producer
+#      MQ_1_NAME: kafka-producer
+#      MQ_1_TYPE: producer
+#      MQ_1_ADDRESS: kafka-service
+#      MQ_1_PORT: 29092
+#      MQ_1_USERNAME: # fix on prod
+#      MQ_1_PASSWORD: # fix on prod
+#      MQ_1_GROUP_ID: # fix on prod
+#
+#      # MQ 2 - Consumer
+#      MQ_2_NAME: kafka-consumer
+#      MQ_2_TYPE: consumer
+#      MQ_2_ADDRESS: kafka-service
+#      MQ_2_PORT: 29092
+#      MQ_2_USERNAME:
+#      MQ_2_PASSWORD:
+#      MQ_2_GROUP_ID: "${APP_NAME}_group"
+#      MQ_2_TOPICS: "hc_${APP_NAME}, ${APP_NAME}"
 #    healthcheck:
-#      test: ["CMD", "wget", "-qO-", "http://localhost:2020/hc"]
+#      test: ["CMD", "wget", "-qO-", "http://localhost:8080/hc"]
 #      interval: 30s
 #      timeout: 10s
 #      retries: 3
+#    networks:
+#      - default
+#      - shared_net
 
 ###-------------------------------###
 
+networks:
+  shared_net:
+    external: true
+    name: shared_net
