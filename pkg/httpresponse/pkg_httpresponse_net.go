@@ -2,6 +2,7 @@ package httpresponse
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -36,14 +37,14 @@ type Metadata struct {
 func JSONSuccess(w http.ResponseWriter, status int, data interface{}, traceID, msg string) {
 	status, resp := buildSuccess(traceID, status, data, msg)
 
-	writeJSON(w, status, map[string]interface{}{"response": resp})
+	writeJSON(w, status, resp)
 }
 
 // JSONError sends a standardized JSON error response
 func JSONError(w http.ResponseWriter, err error, traceID, msg string) {
 	status, resp := buildError(err, traceID, msg)
 
-	writeJSON(w, status, map[string]interface{}{"response": resp})
+	writeJSON(w, status, resp)
 }
 
 // --- helpers ---
@@ -90,5 +91,7 @@ func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 
-	_ = json.NewEncoder(w).Encode(payload)
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		http.Error(w, fmt.Errorf("failed to encode response: %w", err).Error(), http.StatusInternalServerError)
+	}
 }
