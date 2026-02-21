@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"boilerplate/config"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/logger"
@@ -58,11 +57,7 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 
 	c.Consumer = consumer
 
-	// Log successful connection
-	logger.GetLogger().Info(&logger.Log{
-		Event:   "connect kafka consumer",
-		TraceID: config.GetTraceID(ctx),
-	})
+	logger.From(ctx).Info("connected Kafka Consumer")
 
 	return nil
 }

@@ -1,30 +1,94 @@
 version: "2"
+
 run:
   timeout: 2m
+  tests: false
 
 linters:
   enable:
-    - govet          # Reports suspicious constructs (shadowed variables, unreachable code, incorrect fmt usage, etc.)
-    - staticcheck    # Advanced static analysis (includes stylecheck for comments, detects unused code, deprecated APIs, bugs)
-    - unused         # Finds unused functions, variables, constants, and struct fields
-    - errcheck       # Ensures all returned errors are properly checked
-    - gocyclo        # Flags functions with high cyclomatic complexity (too many branches)
-    - forbidigo      # Forbids specific identifiers/functions (e.g., fmt.Print → enforce custom logger)
-    - ineffassign    # Detects ineffectual assignments (values assigned but never used)
-    - prealloc       # Suggests preallocation for slices when length is known
+    # --- Core ---
+    - govet          # Suspicious constructs, incorrect fmt usage, shadowing, unreachable code, etc.
+    - staticcheck    # Advanced static analysis: bugs, simplifications, correctness issues
+    - unused         # Detects unused variables, funcs, types, constants, exported identifiers
+    - errcheck       # Ensures returned errors are checked/handled
+    - ineffassign    # Detects assignments that have no effect (assigned but never used)
+
+    # --- Bug-prone patterns ---
+    - copyloopvar    # Detects loop variable copying/capture issues
+    - errorlint      # Enforces idiomatic error wrapping/comparison (e.g., %w, errors.Is/As)
+    - bodyclose      # Checks for missing close on HTTP response bodies
+    - rowserrcheck   # Ensures sql.Rows.Err() is checked after iteration
+    - sqlclosecheck  # Ensures SQL resources (Rows/Stmt/etc.) are closed properly
+    - nilerr         # Reports cases where code returns nil error incorrectly / confusing patterns
+    - nilnil         # Detects returning (nil, nil) where it likely indicates a bug
+    - wastedassign   # Detects assignments that are immediately overwritten or unused
+    - unconvert      # Detects unnecessary type conversions
+    - unparam        # Detects unused function parameters
+
+    # --- Maintainability ---
+    - prealloc       # Suggests slice preallocation in simple cases
+    - misspell       # Detects common misspellings in comments/strings
     - dupl           # Detects duplicate code blocks
-    - misspell       # Detects commonly misspelled words in comments/strings
-    - goconst        # Identifies repeated strings/numbers and suggests constants
+    - gocyclo        # Reports functions with high cyclomatic complexity
+
+    # --- Tests ---
+    - thelper        # Ensures test helpers call t.Helper()
+    - tparallel      # Detects incorrect usage patterns around t.Parallel()
+    - testifylint    # Testify-specific best practices and pitfalls
+
+    # --- Policy ---
+    - forbidigo      # Forbids specific identifiers/functions (e.g., fmt.Print*) with custom messages
 
 linters-settings:
+  govet:
+    enable-all: true
+    disable:
+      - fieldalignment
+    settings:
+      shadow:
+        strict: true
+
+  staticcheck:
+    checks:
+      - all
+      - -SA1019
+      - -ST1000
+      - -ST1003
+
   gocyclo:
-    min-complexity: 15   # Threshold for cyclomatic complexity before reporting
+    min-complexity: 15
+
   misspell:
-    locale: US           # Dictionary locale (can be US or UK)
-  goconst:
-    min-len: 3           # Minimum string length to consider for constants
-    min-occurrences: 2   # How many repetitions before suggesting a constant
+    locale: US
+
   prealloc:
-    simple: true         # Enable on simple loops
-    range-loops: true    # Enable on for-range loops
-    for-loops: true      # Enable on traditional for-loops
+    simple: true
+    range-loops: true
+    for-loops: true
+
+  errcheck:
+    exclude-functions:
+      - fmt.Printf
+      - fmt.Println
+      - fmt.Fprintf
+
+  forbidigo:
+    forbid:
+      - p: ^fmt\.Print.*$
+        msg: "use logger instead of fmt.Print*"
+      - p: ^log\.(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln)$
+        msg: "use project logger instead of std log"
+    exclude-godoc-examples: true
+
+issues:
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+      - vendor$

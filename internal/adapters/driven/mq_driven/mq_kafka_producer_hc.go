@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"boilerplate/internal/ports"
+	"boilerplate/pkg/traceid"
 )
 
 type KafkaProducerHealth struct {
@@ -23,7 +24,7 @@ func (p *KafkaProducerHealth) Check(ctx context.Context) error {
 	msg := map[string]interface{}{"hc": "check kafka producer health"}
 	jsonMSG, _ := json.Marshal(msg)
 
-	return p.producer.Produce(ctx, "hc", jsonMSG)
+	return p.producer.Produce(ctx, "hc", traceid.Get(ctx), jsonMSG)
 }
 
 var _ ports.HealthChecker = (*KafkaProducerHealth)(nil)

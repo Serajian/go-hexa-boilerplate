@@ -9,6 +9,7 @@ import (
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/logger"
+	"boilerplate/pkg/traceid"
 
 	"github.com/IBM/sarama"
 )
@@ -74,11 +75,7 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 	// Assign the producer to the adapter
 	p.Producer = producer
 
-	// Log successful connection
-	logger.GetLogger().Info(&logger.Log{
-		Event:   "connect kafka producer",
-		TraceID: config.GetTraceID(ctx),
-	})
+	logger.From(ctx).Info("connected Kafka producer")
 
 	return nil
 }
@@ -87,18 +84,17 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 func (p *KafkaProducerAdapter) Produce(
 	ctx context.Context,
 	topic string,
+	key string,
 	msg interface{},
 ) error {
-	// TODO: convent key ***important /maybe rci
-	key := "TODO"
 	message := &sarama.ProducerMessage{
 		Topic: topic,
 		Key:   sarama.ByteEncoder(key),
 		Value: buildValueEncoder(msg), // Encode message as bytes
 		Headers: []sarama.RecordHeader{
 			{
-				Key:   []byte("trace-id"),
-				Value: []byte(config.GetTraceID(ctx)),
+				Key:   []byte("trace_id"),
+				Value: []byte(traceid.Get(ctx)),
 			},
 			{
 				Key:   []byte("content-type"),
@@ -106,7 +102,7 @@ func (p *KafkaProducerAdapter) Produce(
 			},
 		},
 		Metadata: map[string]string{
-			"source": config.Get().AppConfig.Name,
+			"source": config.Get().App.Name,
 		},
 		Partition: -1,
 	}

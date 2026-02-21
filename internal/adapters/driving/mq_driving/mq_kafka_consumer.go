@@ -1,9 +1,8 @@
 package mq_driving
 
 import (
-	"fmt"
-
 	"boilerplate/pkg/logger"
+	"boilerplate/pkg/traceid"
 
 	"github.com/IBM/sarama"
 )
@@ -16,19 +15,12 @@ func NewConsumerHandler() *ConsumerHandler {
 }
 
 func (h *ConsumerHandler) Setup(sarama.ConsumerGroupSession) error {
-	logger.GetLogger().Info(&logger.Log{
-		Event: "start consumer",
-	})
+	logger.Info("setup consumer")
 	return nil
 }
 
 func (h *ConsumerHandler) Cleanup(sarama.ConsumerGroupSession) error {
-	logger.GetLogger().Info(&logger.Log{
-		Event: "cleanup consumer",
-		Additional: map[string]interface{}{
-			"msg": "🧹 Kafka consumer cleanup done",
-		},
-	})
+	logger.Info("cleanup consumer")
 	return nil
 }
 
@@ -37,15 +29,11 @@ func (h *ConsumerHandler) ConsumeClaim(
 	claim sarama.ConsumerGroupClaim,
 ) error {
 	for msg := range claim.Messages() {
-		m := fmt.Sprintf("📩 Consumed: topic=%s partition=%d offset=%d key=%s value=%s",
-			msg.Topic, msg.Partition, msg.Offset, string(msg.Key), string(msg.Value))
-		logger.GetLogger().Info(&logger.Log{
-			Event: "consume",
-			Additional: map[string]interface{}{
-				"msg": m,
-			},
-		})
+		traceID := traceid.Generate()
+		ctx := traceid.Set(session.Context(), traceID)
 
+		logger.From(ctx).
+			Info("📩 consume claim", "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "key", string(msg.Key))
 		session.MarkMessage(msg, "done")
 	}
 	return nil

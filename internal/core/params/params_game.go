@@ -3,9 +3,8 @@ package params
 import (
 	"context"
 
-	"boilerplate/internal/core/valueobj"
-
 	"boilerplate/internal/core/entities"
+	"boilerplate/internal/core/valueobj"
 )
 
 type CreateGame struct {

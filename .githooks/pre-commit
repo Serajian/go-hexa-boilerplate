@@ -1,9 +1,8 @@
 #!/bin/sh
 #first time enter this command
-#git config core.hooksPath .githooks
-#chmod +x .githooks/pre-commit
+#make at-first
 
-echo "🔍 Running lightweight project checks before commit..."
-make check-lite || exit 1
+echo "🔍 Running project checks before commit..."
+make precommit || exit 1
 
 echo "✅ All checks passed. Proceeding with commit."

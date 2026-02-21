@@ -1,32 +1,17 @@
-# ------------------------
-# System / IDE
-# ------------------------
-.DS_Store
-.idea/
-.vscode/
-*.swp
-*~
-
-# ------------------------
-# Local data & volumes
-# ------------------------
-deployment/docker/volumes/
-data/
-
-# ------------------------
-# Go build outputs
-# ------------------------
-*.exe
-*.dll
-*.so
-*.dylib
-*.out
-*.test
-*.o
-*.a
+# Go build artifacts
 /bin/
 /build/
 /dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+main
+/generated/
+/data/
 
 # ------------------------
 # Vendor & cache
@@ -34,31 +19,46 @@ data/
 /vendor/
 /.cache/
 
-# ------------------------
-# Logs & serialized files
-# ------------------------
+# Dependency directories (remove the comment below if you use Go modules)
+# /vendor/
+
+# IDE/editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs and databases
 *.log
+*.sqlite3
+*.db
+*.pid
+*.seed
+*.bak
+*.sql~
+*.*.md
 *.gob
 
-# ------------------------
-# Coverage
-# ------------------------
-coverage.out
-
-# ------------------------
-# Env files
-# ------------------------
+# Environment variables
 .env
 .env.*
+!.env.example
+
+# Coverage reports
+coverage.out
+*.coverprofile
+
+# generated files
+internal/infrastructure/persistence/postgres/gen/*
+internal/interfaces/rest/docs/*
+*_mock.go
 
 # ------------------------
-# Real configs (keep example in repo)
+# Local data & volumes
 # ------------------------
-config/*.{yaml,yml}
-config/*.yaml
-config/*.example.yaml
-config.yml
-config.prod.yaml
-config.prod.yml
-config.dev.yaml
-config.dev.yml
+deployment/docker/volumes/
+data/

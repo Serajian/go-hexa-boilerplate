@@ -2,58 +2,39 @@ package main
 
 import (
 	"context"
-	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"boilerplate/bootstrap"
 	"boilerplate/config"
-	"boilerplate/pkg/generate"
 	"boilerplate/pkg/logger"
-	_ "net/http/pprof"
+	"boilerplate/pkg/traceid"
 )
 
-// TODO:1:change name to yours
-// @title			My Kharazmi API
-// @version		1.0
-// @description	This is the API documentation for my Go project.
-// TODO:change port
-// @host			localhost:6060
-// @BasePath		/
 func main() {
-	// Generate Main TraceID for APP
-	traceID := generate.TraceID()
+	ctxRaw := context.Background()
 
-	// pprof
-	go func() {
-		logger.GetLogger().Info(&logger.Log{
-			Event:   "pprof",
-			TraceID: traceID,
-			Additional: map[string]interface{}{
-				"msg": "pprof listening on :6061",
-				"cmd": "go tool pprof 'http://localhost:6061/debug/pprof/profile?seconds=10'",
-			},
-		})
-		log.Fatal(http.ListenAndServe("localhost:6061", nil))
-	}()
+	traceID := traceid.Generate()
 
-	// Bootstrap the application context
-	ctxRAW := context.Background()
-	ctxWithValue := context.WithValue(ctxRAW, config.TraceIDKey, traceID)
+	ctxWithValue := traceid.Set(ctxRaw, traceID)
+
 	ctx, cancel := context.WithCancel(ctxWithValue)
 	defer cancel()
+
+	logger.Init(logger.Config{
+		Level:            config.Get().App.LogLevel,
+		CallerSkipFrames: config.Get().App.LogCallerSkip,
+		TraceIDGetter:    func(ctx context.Context) string { return traceid.Get(ctx) },
+	})
+	logger.From(ctx).Info("init logger")
+
+	logger.From(ctx).Info("main")
 
 	// Initialize the bootstrap struct
 	appInstance, err := bootstrap.Initialize(ctx)
 	if err != nil {
-		logger.GetLogger().Panic(&logger.Log{
-			Event:      "main",
-			Error:      err,
-			TraceID:    traceID,
-			Additional: nil,
-		})
+		logger.From(ctx).Fatal("bootstrap initialize", "error", err.Error())
 		os.Exit(1)
 	}
 

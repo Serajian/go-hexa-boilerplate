@@ -6,21 +6,11 @@ LABEL author="MOHSEN_SERAJIAN"
 WORKDIR /app
 
 # Install Git (needed for go mod download)
-RUN apk add --no-cache git
+RUN apk add --no-cache git ca-certificates
 
-# -------------------------------------
-# Uncomment this block if your project
-# requires CGO or C libraries
-# RUN apk add --no-cache \
-#     build-base \
-#     gcc \
-#     g++ \
-#     musl-dev \
-#     libc6-compat \
-#     make \
-#     pkgconfig \
-#     bash
-# -------------------------------------
+# Use a proxy (your network can reach these) and fallback to direct
+ENV GOPROXY=https://goproxy.cn,https://goproxy.io,direct
+ENV GOSUMDB=off
 
 # Copy Go module files and download deps
 COPY go.mod go.sum ./
@@ -33,21 +23,17 @@ COPY . .
 RUN CGO_ENABLED=0 go build -o app -ldflags="-s -w" ./main.go
 
 
-# ---------- Stage 2: Runtime (Distroless) ----------
-FROM gcr.io/distroless/static:nonroot
+# ---------- Stage 2: Runtime ----------
+FROM alpine:3.20
+
+RUN apk add --no-cache ca-certificates wget
+RUN addgroup -S nonroot && adduser -S nonroot -G nonroot
 
 WORKDIR /app
-
-# Copy binary from builder
 COPY --from=builder /app/app ./app
-
-# Copy runtime assets (migrations, public, configs)
-COPY --from=builder /app/internal/infrastructure/db/migrations ./internal/infrastructure/db/migrations
+COPY --from=builder /app/infrastructure/database/migrations ./infrastructure/database/migrations
 COPY --from=builder /app/public ./public
-# COPY config.yaml ./config.yaml  # optional
 
-# Run as non-root (already enforced by Distroless)
 USER nonroot:nonroot
-
 EXPOSE 8080
 ENTRYPOINT ["./app"]

@@ -7,20 +7,15 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"boilerplate/internal/adapters/driven/mq_driven"
-	"boilerplate/internal/adapters/driving/mq_driving"
-
+	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/adapters/driven"
 	"boilerplate/internal/adapters/driven/db"
-	"boilerplate/internal/usecase"
-
+	"boilerplate/internal/adapters/driven/mq_driven"
 	"boilerplate/internal/adapters/driving/http"
-
-	"boilerplate/config"
-	"boilerplate/infrastructure/registry"
+	"boilerplate/internal/adapters/driving/mq_driving"
+	"boilerplate/internal/usecase"
 	"boilerplate/pkg/logger"
 	"boilerplate/pkg/scheduler"
-	"boilerplate/pkg/workerpool"
 )
 
 // App encapsulates the application's core services.
@@ -32,14 +27,11 @@ type App struct {
 	httpServer *registry.HTTPServerRegistry
 	mq         *registry.MQRegistry
 	scheduler  *scheduler.Scheduler
-	workerPool *workerpool.WorkerPool
 }
 
 // Initialize sets up the application's core services.
 func Initialize(ctx context.Context) (*App, error) {
 	var err error
-	traceID := config.GetTraceID(ctx)
-	log := logger.New()
 
 	app := &App{}
 
@@ -48,10 +40,6 @@ func Initialize(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Info(&logger.Log{
-		Event:   "initialize database",
-		TraceID: traceID,
-	})
 	app.db = dbRegistry
 
 	// 2) initialize message queue
@@ -60,65 +48,37 @@ func Initialize(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Info(&logger.Log{
-		Event:   "initialize mq",
-		TraceID: traceID,
-	})
 	app.mq = mqRegistry
 
 	// 3) initialize adapters
-	adapters := app.initAdapters()
+	adapters := app.initDrivenAdapters(ctx)
 	app.driven = adapters
-	log.Info(&logger.Log{
-		Event:   "initialize adapters",
-		TraceID: traceID,
-	})
 
 	// 4) initialize use cases
-	useCases := app.initUseCases()
+	useCases := app.initUseCases(ctx)
 	app.uc = useCases
-	log.Info(&logger.Log{
-		Event:   "initialize use cases",
-		TraceID: traceID,
-	})
 
 	// 5) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.uc)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
 	app.httpServer = httpRegistry
-	log.Info(&logger.Log{
-		Event:   "initialize http server",
-		TraceID: traceID,
-	})
 
 	// 6) initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
-	log.Info(&logger.Log{
-		Event:   "initialize scheduler",
-		TraceID: traceID,
-	})
 
-	// 7) initialize worker pool
-	app.workerPool = workerpool.NewWorkerPool(config.Get().WorkerPoolConfig)
-	log.Info(&logger.Log{
-		Event:   "initialize worker pool",
-		TraceID: traceID,
-	})
-
-	log.Info(&logger.Log{
-		Event:   "finish initializing app",
-		TraceID: traceID,
-	})
+	logger.From(ctx).Info("finish initializing app")
 
 	return app, err
 }
 
-func (app *App) initAdapters() *driven.Driven {
+func (app *App) initDrivenAdapters(ctx context.Context) *driven.Driven {
 	kafkaProducerHC := mq_driven.NewKafkaProducerHealth(app.mq.GetKafkaProducer())
 	postgresHC := db.NewPostgresHealth(app.db)
 	redisHC := db.NewRedisHealth(app.db)
 	kafka := mq_driven.NewKafkaProducer(app.mq)
 	postgresGame := db.NewPostgresGame(app.db)
+
+	logger.From(ctx).Info("driven adapters initialized")
 
 	return &driven.Driven{
 		KafkaProducerHC: kafkaProducerHC,
@@ -129,13 +89,16 @@ func (app *App) initAdapters() *driven.Driven {
 	}
 }
 
-func (app *App) initUseCases() *usecase.Container {
+func (app *App) initUseCases(ctx context.Context) *usecase.Container {
 	ucHC := usecase.NewCheckHealth(
 		app.driven.PostgresHC,
 		app.driven.RedisHC,
 		app.driven.KafkaProducerHC,
 	)
 	ucGame := usecase.NewGameAdmin(app.driven.PostgresGame)
+
+	logger.From(ctx).Info("use cases initialized")
+
 	return &usecase.Container{
 		HC:   ucHC,
 		Game: ucGame,
@@ -144,85 +107,46 @@ func (app *App) initUseCases() *usecase.Container {
 
 // Start begins the application's core services.
 func (app *App) Start(ctx context.Context) {
-	traceID := config.GetTraceID(ctx)
-	logger.GetLogger().Info(&logger.Log{
-		Event:   "start app",
-		TraceID: traceID,
-	})
+	logger.From(ctx).Info("starting application")
 
-	app.Add(4)
-	go app.safeRun("httpserver server", traceID, func() {
+	app.Add(3)
+	go app.safeRun(ctx, "httpserver", func() {
 		if err := app.httpServer.Start(ctx); err != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:      "start app",
-				Error:      err,
-				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to start httpserver server"},
-			})
+			logger.From(ctx).Error("start http server", "error", err.Error())
 		}
 	})
-	go app.safeRun("scheduler", traceID, func() { app.scheduler.Start(ctx) })
-	go app.safeRun("worker pool", traceID, func() { app.workerPool.Start(ctx) })
-	go app.safeRun("kafka consumer", traceID, func() {
+	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
+	go app.safeRun(ctx, "Kafka consumer", func() {
 		if err := app.mq.GetKafkaConsumer().Consume(ctx); err != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:      "start kafka consumer",
-				Error:      err,
-				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to start kafka consumer"},
-			})
+			logger.From(ctx).Fatal("start Kafka consumer", "error", err.Error())
 		}
 	})
 }
 
 // Stop gracefully shuts down the application's core services.
 func (app *App) Stop(ctx context.Context) {
-	traceID := config.GetTraceID(ctx)
-	logger.GetLogger().Warn(&logger.Log{
-		Event:      "stop app",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Warn("stopping application")
 
 	if app.db != nil {
 		if err := app.db.CloseAll(ctx); err != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:      "stop app",
-				Error:      err,
-				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to close database"},
-			})
-		}
-	}
-
-	if app.httpServer != nil {
-		if err := app.httpServer.Stop(ctx); err != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:      "stop app",
-				Error:      err,
-				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to stop httpserver server"},
-			})
+			logger.From(ctx).Error("close databases", "error", err.Error())
 		}
 	}
 
 	if app.mq != nil {
 		if err := app.mq.Close(); err != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:      "stop app",
-				Error:      err,
-				TraceID:    traceID,
-				Additional: map[string]interface{}{"msg": "failed to close mq"},
-			})
+			logger.From(ctx).Error("close mq", "error", err.Error())
 		}
 	}
 
 	if app.scheduler != nil {
-		app.scheduler.Stop()
+		app.scheduler.Stop(ctx)
 	}
-	if app.workerPool != nil {
-		app.workerPool.Stop(ctx)
+
+	if app.httpServer != nil {
+		if err := app.httpServer.Stop(ctx); err != nil {
+			logger.From(ctx).Error("stop http server", "error", err.Error())
+		}
 	}
 }
 
@@ -233,45 +157,29 @@ func (app *App) GracefulShutdown(
 	quitSignal <-chan os.Signal,
 	done chan<- bool,
 ) {
-	traceID := config.GetTraceID(ctx)
-
 	// wait for os signals
 	<-quitSignal
 
-	logger.GetLogger().Warn(&logger.Log{
-		Event:      "start graceful shutdown",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Warn("start graceful shutdown")
 
 	app.Stop(ctx)
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "end graceful shutdown",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: map[string]interface{}{"msg": "gracefully shutdown complete"},
-	})
+	logger.From(ctx).Info("finish graceful shutdown")
 
 	close(done)
 }
 
 // safeRun wraps a function to recover from panic and log it
-func (app *App) safeRun(component, traceID string, fn func()) {
+func (app *App) safeRun(ctx context.Context, component string, fn func()) {
 	msg := fmt.Sprintf("%s panic recovered", component)
 	defer app.Done()
 	defer func() {
 		if r := recover(); r != nil {
-			logger.GetLogger().Error(&logger.Log{
-				Event:   "start app",
-				Error:   fmt.Errorf("%v", r),
-				TraceID: traceID,
-				Additional: map[string]interface{}{
-					"stack": string(debug.Stack()),
-					"msg":   msg,
-				},
-			})
+			logger.From(ctx).Error(
+				"Panic recovered",
+				"message", msg,
+				"recover", r,
+				"stack", string(debug.Stack()))
 		}
 	}()
 	fn()
