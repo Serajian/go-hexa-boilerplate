@@ -92,6 +92,10 @@ func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		http.Error(w, fmt.Errorf("failed to encode response: %w", err).Error(), http.StatusInternalServerError)
+		http.Error(
+			w,
+			fmt.Errorf("failed to encode response: %w", err).Error(),
+			http.StatusInternalServerError,
+		)
 	}
 }
