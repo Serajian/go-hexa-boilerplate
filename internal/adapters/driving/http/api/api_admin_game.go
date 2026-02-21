@@ -20,9 +20,7 @@ type GameAdminHandler struct {
 }
 
 func NewGameAdminHandler(g ports.GameAdminUC) *GameAdminHandler {
-	return &GameAdminHandler{
-		ucGame: g,
-	}
+	return &GameAdminHandler{ucGame: g}
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
@@ -44,11 +42,11 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 	var reqData dto.CreateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request JSON", err)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   err,
-			Message: "error parsing request",
-		})
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			"error parsing request",
+		)
 		return
 	}
 	tracker.Step("parsed request JSON")
@@ -60,22 +58,16 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		EndDate:         reqData.EndDate,
 		Status:          reqData.Status,
 	}
+
 	resp, err := gah.ucGame.ExecuteCreateGame(ctx, newGame)
 	if err != nil {
-		tracker.FailStep("executed usecase successfully ", err)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   err,
-			Message: "could not create game",
-		})
+		tracker.FailStep("execute usecase", err)
+		httpresponse.Err(c, err, "could not create game")
 		return
 	}
-	tracker.Step("executed usecase successfully ")
+	tracker.Step("execute usecase")
 
-	httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
-		CTX:  c,
-		Data: resp,
-	})
+	httpresponse.Created(c, resp, "created game")
 }
 
 func (gah *GameAdminHandler) get(c *gin.Context) {
@@ -86,50 +78,49 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 
 	gameID := c.Query("id")
 	gameName := c.Query("name")
+
 	if gameName == "" && gameID == "" {
-		tracker.FailStep("get params", apperror.ErrInvalidInput)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   apperror.ErrInvalidInput,
-			Message: "you must provide a game ID or game name",
-		})
+		tracker.FailStep("check params", apperror.ErrInvalidInput)
+		httpresponse.Err(c, apperror.ErrInvalidInput, "you must provide a game ID or game name")
 		return
 	}
 	tracker.Step("check params")
 
+	// Prefer name if provided
 	if gameName != "" {
 		resp, err := gah.ucGame.ExecuteGetGameByName(ctx, gameName)
 		if err != nil {
-			httpresponse.GinJSONError(&httpresponse.GinError{
-				CTX:     c,
-				Error:   err,
-				Message: "could not get game",
-			})
+			tracker.FailStep("execute usecase by name", err)
+			httpresponse.Err(c, err, "could not get game")
 			return
 		}
-		httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
-			CTX:  c,
-			Data: resp,
-		})
+		tracker.Step("execute usecase by name")
+
+		httpresponse.OK(c, resp, "game found")
+		return
 	}
 
-	if gameID != "" {
-		id, _ := strconv.Atoi(gameID)
-		resp, err := gah.ucGame.ExecuteGetGameByID(ctx, id)
-		if err != nil {
-			httpresponse.GinJSONError(&httpresponse.GinError{
-				CTX:     c,
-				Error:   err,
-				Message: "could not get game",
-			})
-			return
-		}
-		httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
-			CTX:  c,
-			Data: resp,
-		})
+	// Otherwise, use id
+	id, err := strconv.Atoi(gameID)
+	if err != nil {
+		tracker.FailStep("parse id", err)
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: invalid id", apperror.ErrInvalidInput),
+			"invalid game id",
+		)
+		return
 	}
-	tracker.Step("usecase executed successfully")
+
+	resp, err := gah.ucGame.ExecuteGetGameByID(ctx, id)
+	if err != nil {
+		tracker.FailStep("execute usecase by id", err)
+		httpresponse.Err(c, err, "could not get game")
+		return
+	}
+	tracker.Step("execute usecase by id")
+
+	httpresponse.OK(c, resp, "game found")
 }
 
 func (gah *GameAdminHandler) getAll(c *gin.Context) {
@@ -140,35 +131,29 @@ func (gah *GameAdminHandler) getAll(c *gin.Context) {
 
 	resp, err := gah.ucGame.ExecuteGetGames(ctx)
 	if err != nil {
-		tracker.FailStep("executed usecase failed", err)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   err,
-			Message: "could not get games",
-		})
+		tracker.FailStep("execute usecase", err)
+		httpresponse.Err(c, err, "could not get games")
 		return
 	}
-	tracker.Step("executed usecase successfully")
+	tracker.Step("execute usecase")
 
-	httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
-		CTX:  c,
-		Data: resp,
-	})
+	httpresponse.OK(c, resp, "games fetched")
 }
 
 func (gah *GameAdminHandler) update(c *gin.Context) {
 	ctx := c.Request.Context()
+
 	tracker := stepdebug.NewTracker(ctx, "handler update game", 2)
 	defer tracker.Done()
 
 	var reqData dto.UpdateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request JSON", err)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
-			Message: "error parsing request",
-		})
+		httpresponse.Err(
+			c,
+			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			"error parsing request",
+		)
 		return
 	}
 	tracker.Step("parsed request JSON")
@@ -183,17 +168,11 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		Status:          reqData.Status,
 	})
 	if err != nil {
-		tracker.FailStep("failed usecase", err)
-		httpresponse.GinJSONError(&httpresponse.GinError{
-			CTX:     c,
-			Error:   err,
-			Message: "could not update game",
-		})
+		tracker.FailStep("execute usecase", err)
+		httpresponse.Err(c, err, "could not update game")
 		return
 	}
-	tracker.Step("executed usecase successfully")
-	httpresponse.GinJSONSuccess(&httpresponse.GinSuccess{
-		CTX:  c,
-		Data: resp,
-	})
+	tracker.Step("execute usecase")
+
+	httpresponse.OK(c, resp, "game updated")
 }

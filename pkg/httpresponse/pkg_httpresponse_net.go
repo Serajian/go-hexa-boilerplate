@@ -2,23 +2,24 @@ package httpresponse
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"time"
 
 	"boilerplate/pkg/apperror"
-	"boilerplate/pkg/traceid"
 )
 
 // SuccessResponse represents the standard success response format
 type SuccessResponse struct {
-	TraceID string      `json:"trace_id"`          // Correlation/Trace ID for debugging and logging
-	Data    interface{} `json:"data"`              // The actual response payload
-	Message string      `json:"message,omitempty"` // Optional message (human-readable)
+	Metadata Metadata    `json:"metadata"`
+	Data     interface{} `json:"data"`              // The actual response payload
+	Message  string      `json:"message,omitempty"` // Optional message (human-readable)
 }
 
 // ErrorResponse represents the standard error response format
 type ErrorResponse struct {
-	TraceID string `json:"trace_id"` // Correlation/Trace ID for debugging and logging
-	Error   Error  `json:"error"`    // Structured error object
+	Metadata Metadata `json:"metadata"`
+	Error    Error    `json:"error"` // Structured error object
 }
 
 // Error provides detailed error information
@@ -27,41 +28,50 @@ type Error struct {
 	Message string `json:"message,omitempty"` // Human-readable error message
 }
 
+type Metadata struct {
+	TraceID   string `json:"trace_id"` // Correlation/Trace ID for debugging and logging
+	Timestamp string `json:"timestamp"`
+}
+
 // JSONSuccess sends a standardized JSON success response
-func JSONSuccess(w http.ResponseWriter, r *http.Request, data interface{}, msg ...string) {
-	status, resp := buildSuccess(r, data, msg...)
-	writeJSON(w, status, map[string]interface{}{"response": resp})
+func JSONSuccess(w http.ResponseWriter, status int, data interface{}, traceID, msg string) {
+	status, resp := buildSuccess(traceID, status, data, msg)
+
+	writeJSON(w, status, resp)
 }
 
 // JSONError sends a standardized JSON error response
-func JSONError(w http.ResponseWriter, r *http.Request, err error, msg string) {
-	status, resp := buildError(r, err, msg)
-	writeJSON(w, status, map[string]interface{}{"response": resp})
+func JSONError(w http.ResponseWriter, err error, traceID, msg string) {
+	status, resp := buildError(err, traceID, msg)
+
+	writeJSON(w, status, resp)
 }
 
 // --- helpers ---
 
 // buildSuccess constructs a success response with trace ID and optional message
-func buildSuccess(r *http.Request, data interface{}, msg ...string) (int, SuccessResponse) {
-	traceID := traceid.Get(r.Context())
-
+func buildSuccess(traceID string, status int, data interface{}, msg string) (int, SuccessResponse) {
 	resp := SuccessResponse{
-		TraceID: traceID,
+		Metadata: Metadata{
+			TraceID:   traceID,
+			Timestamp: time.Now().Format(time.RFC3339),
+		},
 		Data:    data,
+		Message: msg,
 	}
-	if len(msg) > 0 {
-		resp.Message = msg[0]
-	}
-	return http.StatusOK, resp
+
+	return status, resp
 }
 
 // buildError constructs an error response mapped to an HTTP status code
-func buildError(r *http.Request, err error, msg string) (int, ErrorResponse) {
-	traceID := traceid.Get(r.Context())
+func buildError(err error, traceID, msg string) (int, ErrorResponse) {
 	status := apperror.HTTPStatus(err)
 
 	resp := ErrorResponse{
-		TraceID: traceID,
+		Metadata: Metadata{
+			TraceID:   traceID,
+			Timestamp: time.Now().Format(time.RFC3339),
+		},
 		Error: Error{
 			Reason:  err.Error(), // The raw error (technical reason)
 			Message: msg,         // Custom error message for the client
@@ -73,7 +83,19 @@ func buildError(r *http.Request, err error, msg string) (int, ErrorResponse) {
 
 // writeJSON writes the final JSON response with the given status code
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
+	if status == http.StatusNoContent {
+		w.WriteHeader(status)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		http.Error(
+			w,
+			fmt.Errorf("failed to encode response: %w", err).Error(),
+			http.StatusInternalServerError,
+		)
+	}
 }
