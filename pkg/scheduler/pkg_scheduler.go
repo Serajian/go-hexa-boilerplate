@@ -2,7 +2,7 @@ package scheduler
 
 import (
 	"context"
-	"fmt"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +30,6 @@ type Scheduler struct {
 	stop      chan struct{}  // signal channel to stop scheduler
 	stopOnce  sync.Once      // ensure stop runs once
 	tasks     []Task         // registered tasks
-	traceID   string         // trace ID for logging
 	loc       *time.Location // timezone for task execution
 	// container *presentation.Containers
 }
@@ -40,14 +39,12 @@ func NewScheduler(ctx context.Context,
 
 // container *presentation.Containers
 ) *Scheduler {
-	traceID := config.GetTraceID(ctx)
 	loc, _ := time.LoadLocation("Asia/Tehran")
 
 	s := &Scheduler{
 		stop: make(chan struct{}),
 		// container: container,
 		tasks:     []Task{},
-		traceID:   traceID,
 		tickEvery: time.Second,
 		loc:       loc,
 	}
@@ -59,14 +56,7 @@ func NewScheduler(ctx context.Context,
 // Start begins executing registered tasks based on their schedules.
 func (s *Scheduler) Start(ctx context.Context) {
 	if len(s.tasks) == 0 {
-		logger.GetLogger().Info(&logger.Log{
-			Event:   "scheduler",
-			TraceID: s.traceID,
-			Additional: map[string]interface{}{
-				"tasks": 0,
-				"msg":   "no tasks registered",
-			},
-		})
+		logger.From(ctx).Info("no tasks registered")
 		return
 	}
 
@@ -88,17 +78,13 @@ func (s *Scheduler) Start(ctx context.Context) {
 }
 
 // Stop halts the scheduler and releases its resources.
-func (s *Scheduler) Stop() {
+func (s *Scheduler) Stop(ctx context.Context) {
 	s.stopOnce.Do(func() {
 		close(s.stop)
 		if s.ticker != nil {
 			s.ticker.Stop()
 		}
-		logger.GetLogger().Warn(&logger.Log{
-			Event:      "scheduler",
-			TraceID:    s.traceID,
-			Additional: map[string]interface{}{"msg": "scheduler stopped"},
-		})
+		logger.From(ctx).Warn("scheduler stopped")
 	})
 }
 
@@ -121,11 +107,8 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 						atomic.StoreInt32(&tt.runningFlag, 0)
 					}
 					if r := recover(); r != nil {
-						logger.GetLogger().Error(&logger.Log{
-							Event:   "scheduler_panic",
-							Error:   fmt.Errorf("task %s panic: %v", tt.name, r),
-							TraceID: s.traceID,
-						})
+						logger.From(ctx).
+							Error("scheduler panic", "task", tt.name, "stack", string(debug.Stack()), "r", r)
 					}
 				}()
 
@@ -135,14 +118,8 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 				start := time.Now()
 				tt.run(taskCtx)
 
-				logger.GetLogger().Info(&logger.Log{
-					Event:   "scheduler",
-					TraceID: s.traceID,
-					Additional: map[string]interface{}{
-						"finished_task": tt.name,
-						"duration":      time.Since(start).String(),
-					},
-				})
+				logger.From(ctx).
+					Info("scheduler finished task", "name", tt.name, "duration", time.Since(start).String())
 			}(t)
 		}
 	}
@@ -150,15 +127,11 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 
 // registerTasks defines and registers default scheduled tasks for the app.
 func (s *Scheduler) registerTasks() {
-	if !config.Get().AppConfig.IsMaster {
+	if !config.Get().App.IsMaster {
 		return
 	}
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "scheduler",
-		TraceID:    s.traceID,
-		Additional: map[string]interface{}{"msg": "scheduler registered on master"},
-	})
+	logger.Info("scheduler registered on master")
 
 	// Daily Task
 	s.everyDayAt("daily-store-record", 7, 0, func(_ context.Context) {

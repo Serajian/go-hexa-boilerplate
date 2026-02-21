@@ -8,7 +8,7 @@ import (
 type MessageQueueProducer interface {
 	Connect(ctx context.Context) error
 	Close() error
-	Produce(ctx context.Context, topic string, msg interface{}) error
+	Produce(ctx context.Context, topic, key string, msg interface{}) error
 }
 
 // MessageQueueConsumer defines the interface for consume message queue operations.

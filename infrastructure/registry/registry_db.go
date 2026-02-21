@@ -17,20 +17,18 @@ import (
 // It maintains a map of database instances and a trace ID for logging purposes.
 type DBRegistry struct {
 	databases map[string]ports.Database
-	traceID   string
 }
 
 // NewDBRegistry creates a new DB and registers all dbPO adapters.
 func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
-	traceID := config.GetTraceID(ctx)
+	logger.From(ctx).Info("Initializing database registry")
 
 	dbRegistry := &DBRegistry{
 		databases: make(map[string]ports.Database),
-		traceID:   traceID,
 	}
 
 	// Register all databases from config
-	for _, dbCFG := range config.Get().DBConfig {
+	for _, dbCFG := range config.Get().Databases {
 		var db ports.Database
 		switch dbCFG.Type {
 		case "postgres":
@@ -66,7 +64,11 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 			return nil, fmt.Errorf("failed to ping database: %s : %w", dbCFG.Type, err)
 		}
 		dbRegistry.databases[dbCFG.Type] = db
+		logger.From(ctx).Info("db registered successfully", "type", dbCFG.Type)
 	}
+
+	logger.From(ctx).Info("all db initialized")
+
 	return dbRegistry, nil
 }
 
@@ -74,12 +76,7 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 func (r *DBRegistry) GetPostgres() *sql.DB {
 	db, err := r.getDB("postgres")
 	if err != nil {
-		logger.GetLogger().Fatal(&logger.Log{
-			Event:      "connect to postgre",
-			Error:      err,
-			TraceID:    r.traceID,
-			Additional: nil,
-		})
+		logger.Fatal("get postgres", "err", err)
 	}
 
 	return db.(*database.PostgresAdapter).DB
@@ -89,18 +86,15 @@ func (r *DBRegistry) GetPostgres() *sql.DB {
 func (r *DBRegistry) GetRedisClient() *redis.Client {
 	db, err := r.getDB("redis")
 	if err != nil {
-		logger.GetLogger().Fatal(&logger.Log{
-			Event:      "connect to redis",
-			Error:      err,
-			TraceID:    r.traceID,
-			Additional: nil,
-		})
+		logger.Fatal("get redis", "err", err)
 	}
 	return db.(*database.RedisAdapter).Client
 }
 
 // CloseAll closes all registered databases.
 func (r *DBRegistry) CloseAll(ctx context.Context) error {
+	logger.From(ctx).Warn("closing all databases")
+
 	for _, db := range r.databases {
 		if err := db.Close(ctx); err != nil {
 			return fmt.Errorf("error closing dbPO: %w", err)

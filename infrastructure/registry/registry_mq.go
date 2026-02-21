@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"boilerplate/pkg/apperror"
-	"boilerplate/pkg/logger"
-
 	"boilerplate/config"
 	"boilerplate/infrastructure/message_queue"
 	"boilerplate/internal/ports"
+	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/logger"
 
 	"github.com/IBM/sarama"
 )
@@ -17,17 +16,15 @@ import (
 type MQRegistry struct {
 	producers map[string]ports.MessageQueueProducer
 	consumers map[string]ports.MessageQueueConsumer
-	traceID   string
 }
 
 func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*MQRegistry, error) {
 	mqRegistry := &MQRegistry{
 		producers: make(map[string]ports.MessageQueueProducer),
 		consumers: make(map[string]ports.MessageQueueConsumer),
-		traceID:   config.GetTraceID(ctx),
 	}
 
-	for _, mqCFG := range config.Get().MQConfig {
+	for _, mqCFG := range config.Get().MQ {
 		switch mqCFG.Type {
 		case "producer":
 			producer := &message_queue.KafkaProducerAdapter{
@@ -41,6 +38,7 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 				return nil, err
 			}
 			mqRegistry.producers[mqCFG.Name] = producer
+			logger.From(ctx).Info("producer registered")
 		case "consumer":
 			consumer := &message_queue.KafkaConsumerAdapter{
 				Config: &message_queue.KafkaConsumerConfig{
@@ -56,10 +54,13 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 				return nil, err
 			}
 			mqRegistry.consumers[mqCFG.Name] = consumer
+			logger.From(ctx).Info("consumer registered")
 		default:
 			return nil, fmt.Errorf(`unknown MQ configuration "%s"`, mqCFG.Name)
 		}
 	}
+
+	logger.From(ctx).Info("MQ initialized")
 
 	return mqRegistry, nil
 }
@@ -67,11 +68,7 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 func (r *MQRegistry) GetKafkaProducer() *message_queue.KafkaProducerAdapter {
 	kafka, err := r.getProducer("kafka-producer")
 	if err != nil {
-		logger.GetLogger().Fatal(&logger.Log{
-			Event:   "mq register producer",
-			Error:   err,
-			TraceID: r.traceID,
-		})
+		logger.Fatal("get Kafka producer", "err", err)
 	}
 	return kafka.(*message_queue.KafkaProducerAdapter)
 }
@@ -79,11 +76,7 @@ func (r *MQRegistry) GetKafkaProducer() *message_queue.KafkaProducerAdapter {
 func (r *MQRegistry) GetKafkaConsumer() *message_queue.KafkaConsumerAdapter {
 	kafka, err := r.getConsumer("kafka-consumer")
 	if err != nil {
-		logger.GetLogger().Fatal(&logger.Log{
-			Event:   "mq register consumer",
-			Error:   err,
-			TraceID: r.traceID,
-		})
+		logger.Fatal("get Kafka consumer", "err", err)
 	}
 	return kafka.(*message_queue.KafkaConsumerAdapter)
 }

@@ -1,80 +1,206 @@
 package logger
 
 import (
+	"context"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
+
+	"boilerplate/identifiers"
 
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
-// Logger wraps a Zerolog logger with custom configuration
-type Logger struct {
-	zLog zerolog.Logger
+type ShortStringer interface {
+	ShortString() string
 }
 
-// Log defines the fixed structure for log entries
-type Log struct {
-	Event      Event
-	Error      error
-	TraceID    string
-	Additional map[string]interface{}
+type TraceIDGetter func(ctx context.Context) string
+
+type Config struct {
+	// Env keys (optional). If empty, defaults are used.
+	EnvKeys []string // e.g. []string{"BART_ENV","APP_ENV","GO_ENV","STAGE"}
+
+	// Level override (string): "trace|debug|info|warn|error|fatal|panic"
+	// If empty, reads from LOG_LEVEL/APP_LOG_LEVEL, then defaults by env.
+	Level string
+
+	// CallerSkipFrames for package-level functions (logger.Info/Debug/...)
+	// Default: 4
+	CallerSkipFrames int
+
+	TraceIDGetter TraceIDGetter
 }
 
-// singleton instance
+func DefaultConfig() Config {
+	return Config{
+		EnvKeys:          []string{identifiers.StageKey, "APP_ENV", "STAGE"},
+		Level:            "",
+		CallerSkipFrames: 4,
+		TraceIDGetter:    nil,
+	}
+}
+
+type core struct {
+	base zerolog.Logger // used by package-level logger.Info(...)
+	ctx  zerolog.Logger // used by From(ctx).Info(...) => +1 frame
+	env  string
+	getT TraceIDGetter
+}
+
+type CtxLogger struct {
+	c       *core
+	traceID string
+}
+
 var (
-	loggerInstance *Logger
-	once           sync.Once
+	isInit atomic.Bool
+	once   sync.Once
+	single *core
 )
 
-// New creates and configures a new Logger instance based on the environment.
-//
-// The logging mode (console vs. JSON) is automatically chosen by inspecting
-// common environment variables in this order:
-//  1. BART_ENV
-//  2. APP_ENV
-//  3. GO_ENV
-//
-// If the value is "local" or "dev", logs will be printed in a human-friendly
-// console format with colors and emojis, making it easier to read during
-// development.
-//
-// For any other value (including when none of the above environment variables
-// are set), logs will be emitted in structured JSON format, which is suitable
-// for production environments and log aggregators like ELK, Loki, or Datadog.
-//
-// The log level is also configurable via the LOG_LEVEL environment variable.
-// Supported levels: "debug", "info", "warn", "error", "fatal", "panic".
-// If LOG_LEVEL is not set, the default level is:
-//   - DebugLevel for "local"/"dev"
-//   - InfoLevel for everything else
-//
-// Example usage:
-//
-//	// Initialize a logger (singleton is preferred via GetLogger())
-//	log := logger.New()
-//
-//	// Log an event
-//	log.Info(&logger.Log{
-//	    Event:   "server started",
-//	    TraceID: "12345",
-//	})
-//
-// In most cases, applications should use GetLogger() instead of calling New()
-// directly, to ensure a singleton logger instance is reused throughout the app.
-func New() *Logger {
-	env := detectEnv() // detect dev/prod
-	var zLogger zerolog.Logger
+// Init initializes singleton once (recommended in main after env load).
+func Init(cfg Config) {
+	once.Do(func() {
+		single = newCore(cfg)
+		isInit.Store(true)
+	})
+}
 
-	if env == "local" || env == "dev" {
-		zLogger = zerolog.New(zerolog.ConsoleWriter{
+func c() *core {
+	if !isInit.Load() || single == nil {
+		panic("logger not initialized: call logger.Init(cfg) before using logger")
+	}
+	return single
+}
+
+func From(ctx context.Context) *CtxLogger {
+	coreInst := c()
+
+	if ctx == nil || coreInst.getT == nil {
+		return &CtxLogger{c: coreInst}
+	}
+
+	return &CtxLogger{
+		c:       coreInst,
+		traceID: strings.TrimSpace(coreInst.getT(ctx)),
+	}
+}
+
+// ---------------------------
+// Package-level simple API
+// ---------------------------
+
+func Trace(msg string, keyVals ...any) {
+	addFields(c().base.Trace(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Debug(msg string, keyVals ...any) {
+	addFields(c().base.Debug(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Info(msg string, keyVals ...any) {
+	addFields(c().base.Info(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Warn(msg string, keyVals ...any) {
+	addFields(c().base.Warn(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Error(msg string, keyVals ...any) {
+	addFields(c().base.Error(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Fatal(msg string, keyVals ...any) {
+	addFields(c().base.Fatal(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+func Panic(msg string, keyVals ...any) {
+	addFields(c().base.Panic(), keyVals...).Msg(strings.ToUpper(msg))
+}
+
+// ---------------------------
+// Context-bound API (trace_id)
+// ---------------------------
+
+func (l *CtxLogger) Trace(msg string, keyVals ...any) { l.emit(l.c.ctx.Trace(), msg, keyVals...) }
+func (l *CtxLogger) Debug(msg string, keyVals ...any) { l.emit(l.c.ctx.Debug(), msg, keyVals...) }
+func (l *CtxLogger) Info(msg string, keyVals ...any)  { l.emit(l.c.ctx.Info(), msg, keyVals...) }
+func (l *CtxLogger) Warn(msg string, keyVals ...any)  { l.emit(l.c.ctx.Warn(), msg, keyVals...) }
+func (l *CtxLogger) Error(msg string, keyVals ...any) { l.emit(l.c.ctx.Error(), msg, keyVals...) }
+func (l *CtxLogger) Fatal(msg string, keyVals ...any) { l.emit(l.c.ctx.Fatal(), msg, keyVals...) }
+func (l *CtxLogger) Panic(msg string, keyVals ...any) { l.emit(l.c.ctx.Panic(), msg, keyVals...) }
+
+func (l *CtxLogger) emit(event *zerolog.Event, msg string, keyVals ...any) {
+	// inject trace_id only in From(ctx) path
+	if l != nil && l.traceID != "" && !hasKey(keyVals, "trace_id") {
+		// You said: in local you don't want trace_id at all.
+		keyVals = append(keyVals, "trace_id", l.traceID)
+	}
+	addFields(event, keyVals...).Msg(strings.ToUpper(msg))
+}
+
+// ---------------------------
+// Core construction
+// ---------------------------
+
+func newCore(cfg Config) *core {
+	if len(cfg.EnvKeys) == 0 {
+		cfg.EnvKeys = DefaultConfig().EnvKeys
+	}
+
+	env := detectEnv(cfg.EnvKeys)
+	level := detectLevel(env, cfg.Level)
+
+	skip := cfg.CallerSkipFrames
+	if skip <= 0 {
+		skip = 4
+	}
+
+	w := buildWriter(env)
+
+	// base logger: for package-level wrappers
+	base := zerolog.New(w).
+		With().
+		CallerWithSkipFrameCount(skip).
+		Timestamp().
+		Logger().
+		Level(level)
+
+	// ctx logger: one extra frame (From(ctx) adds one more wrapper level)
+	ctx := zerolog.New(w).
+		With().
+		CallerWithSkipFrameCount(skip + 1).
+		Timestamp().
+		Logger().
+		Level(level)
+
+	// global for dependencies that use zerolog/log
+	zerolog.SetGlobalLevel(level)
+	log.Logger = base
+
+	return &core{
+		base: base,
+		ctx:  ctx,
+		env:  env,
+		getT: cfg.TraceIDGetter,
+	}
+}
+
+func buildWriter(env string) io.Writer {
+	if env == identifiers.LocalStageKey {
+		return zerolog.ConsoleWriter{
 			Out:           os.Stdout,
 			PartsOrder:    []string{"level", "message", "caller"},
 			PartsExclude:  []string{"time"},
-			FieldsOrder:   []string{"additional"},
-			FieldsExclude: []string{"trace_id"},
+			FieldsExclude: []string{"trace_id"}, // hide in local
 			FormatCaller: func(i interface{}) string {
 				if caller, ok := i.(string); ok {
 					_, file := filepath.Split(caller)
@@ -82,143 +208,106 @@ func New() *Logger {
 				}
 				return fmt.Sprintf("caller=%v", i)
 			},
-		}).With().CallerWithSkipFrameCount(3).Timestamp().Logger()
-	} else {
-		// JSON output for non-local environments
-		zLogger = zerolog.New(os.Stdout).With().CallerWithSkipFrameCount(3).Timestamp().Logger()
-	}
-	level := detectLevel(env)
-	zerolog.SetGlobalLevel(level)
-
-	return &Logger{zLog: zLogger}
-}
-
-// GetLogger returns the singleton Logger instance
-func GetLogger() *Logger {
-	once.Do(func() {
-		loggerInstance = New()
-	})
-	return loggerInstance
-}
-
-// Fatal (LEVEL:0) logs a message at Fatal level with the fixed Log structure
-func (l *Logger) Fatal(log *Log) {
-	event := l.zLog.Fatal()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.FatalLevel)
-	event.Msg(msg)
-}
-
-// Panic (LEVEL:1) logs a message at Panic level with the fixed Log structure
-func (l *Logger) Panic(log *Log) {
-	event := l.zLog.Panic()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.PanicLevel)
-	event.Msg(msg)
-}
-
-// Error (LEVEL:2) logs a message at Error level with the fixed Log structure
-func (l *Logger) Error(log *Log) {
-	event := l.zLog.Error()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.ErrorLevel)
-	event.Msg(msg)
-}
-
-// Warn (LEVEL:3) logs a message at Warn level with the fixed Log structure
-func (l *Logger) Warn(log *Log) {
-	event := l.zLog.Warn()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.WarnLevel)
-	event.Msg(msg)
-}
-
-// Info (LEVEL:4) logs a message at Info level with the fixed Log structure
-func (l *Logger) Info(log *Log) {
-	event := l.zLog.Info()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.InfoLevel)
-	event.Msg(msg)
-}
-
-// Debug (LEVEL:5) logs a message at Debug level with the fixed Log structure
-func (l *Logger) Debug(log *Log) {
-	event := l.zLog.Debug()
-	l.addFixedFields(event, log)
-	msg := log.Event.upper().addIcon(zerolog.DebugLevel)
-	event.Msg(msg)
-}
-
-// addFixedFields adds the fixed fields from the Log struct to the event
-func (l *Logger) addFixedFields(event *zerolog.Event, log *Log) {
-	event.Str("trace_id", log.TraceID)
-	if log.Error != nil {
-		event.Err(log.Error)
-	}
-	// Add additional fields from the Log struct
-	for key, value := range log.Additional {
-		event.Interface(key, value)
-	}
-}
-
-// Event represents a logical log event name.
-// It can be transformed into uppercase and decorated with icons.
-type Event string
-
-func (m *Event) upper() *Event {
-	words := strings.Split(string(*m), " ")
-	for i, s := range words {
-		words[i] = strings.ToUpper(s)
-	}
-	msg := strings.Join(words, "_")
-	*m = Event(msg)
-	return m
-}
-
-func (m *Event) addIcon(level zerolog.Level) string {
-	switch level {
-	case zerolog.FatalLevel:
-		return "💀" + string(*m)
-	case zerolog.PanicLevel:
-		return "😱" + string(*m)
-	case zerolog.ErrorLevel:
-		return "🚨" + string(*m)
-	case zerolog.WarnLevel:
-		return "🚧" + string(*m)
-	case zerolog.InfoLevel:
-		return "✅" + string(*m)
-	case zerolog.DebugLevel:
-		return "👨‍💻" + string(*m)
-	case zerolog.NoLevel:
-		return "🛎" + string(*m)
-	default:
-		return ""
-	}
-}
-
-// detectEnv checks multiple env vars
-func detectEnv() string {
-	keys := []string{"BART_ENV", "APP_ENV", "GO_ENV"}
-	for _, key := range keys {
-		if val := strings.ToLower(os.Getenv(key)); val != "" {
-			return val
 		}
 	}
-	return "prod" // fallback
+	// prod/k8s: JSON to stdout
+	return os.Stdout
 }
 
-// detectLevel picks log level (override with LOG_LEVEL)
-func detectLevel(env string) zerolog.Level {
-	// check LOG_LEVEL env
-	if lvl := os.Getenv("LOG_LEVEL"); lvl != "" {
-		if parsed, err := zerolog.ParseLevel(strings.ToLower(lvl)); err == nil {
-			return parsed
+func detectEnv(keys []string) string {
+	for _, k := range keys {
+		v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
+		if v == "" {
+			continue
+		}
+		switch v {
+		case "local":
+			return identifiers.LocalStageKey
+		case "dev", "development":
+			return identifiers.DevStageKey
+		case "prod", "production":
+			return identifiers.ProdStageKey
+		default:
+			return identifiers.ProdStageKey
+		}
+	}
+	return identifiers.ProdStageKey
+}
+
+func detectLevel(env, override string) zerolog.Level {
+	if override != "" {
+		if lvl, err := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(override))); err == nil {
+			return lvl
 		}
 	}
 
-	// fallback by env
-	if env == "local" || env == "dev" {
-		return zerolog.DebugLevel
+	if env == identifiers.LocalStageKey {
+		return zerolog.TraceLevel
 	}
 	return zerolog.InfoLevel
+}
+
+// ---------------------------
+// KeyVals helpers (same style as your v1)
+// ---------------------------
+
+func hasKey(keyVals []any, want string) bool {
+	for i := 0; i+1 < len(keyVals); i += 2 {
+		k, ok := keyVals[i].(string)
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(k), want) {
+			return true
+		}
+	}
+	return false
+}
+
+func addFields(event *zerolog.Event, keyVals ...any) *zerolog.Event {
+	if len(keyVals)%2 != 0 {
+		keyVals = append(keyVals, "!MISSING-VALUE!")
+	}
+	for i := 0; i < len(keyVals); i += 2 {
+		key, ok := keyVals[i].(string)
+		if !ok || strings.TrimSpace(key) == "" {
+			key = "!INVALID-KEY!"
+		}
+		val := keyVals[i+1]
+
+		switch v := val.(type) {
+		case fmt.Stringer:
+			if isNil(v) {
+				event.Any(key, v)
+			} else {
+				event.Stringer(key, v)
+			}
+		case ShortStringer:
+			if isNil(v) {
+				event.Any(key, v)
+			} else {
+				event.Str(key, v.ShortString())
+			}
+		case error:
+			event.AnErr(key, v)
+		case []byte:
+			event.Str(key, hex.EncodeToString(v))
+		default:
+			event.Any(key, v)
+		}
+	}
+	return event
+}
+
+func isNil(i any) bool {
+	if i == nil {
+		return true
+	}
+	v := reflect.ValueOf(i)
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Slice, reflect.Map, reflect.Func, reflect.Interface, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
 }

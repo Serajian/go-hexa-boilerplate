@@ -9,14 +9,10 @@ import (
 	"path/filepath"
 
 	"boilerplate/internal/ports"
-
-	"boilerplate/config"
-	"boilerplate/pkg/generate"
 	"boilerplate/pkg/logger"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
-
 	_ "github.com/golang-migrate/migrate/v4/source/file" // justifying it
 	_ "github.com/lib/pq"                                // justifying it
 )
@@ -40,9 +36,6 @@ type PostgresAdapter struct {
 
 // Connect establishes a connection to the PostgresSQL dbPO.
 func (p *PostgresAdapter) Connect(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
-	var err error
-
 	sslMode := "disable"
 	if p.Config.SSL {
 		sslMode = "require"
@@ -55,59 +48,49 @@ func (p *PostgresAdapter) Connect(ctx context.Context) error {
 
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
-		return generate.Error("failed to open postgres connection", err)
+		return fmt.Errorf("failed to open postgres connection: %w", err)
 	}
 
 	if err = db.Ping(); err != nil {
-		return generate.Error("failed to ping postgres connection", err)
+		return fmt.Errorf("failed to ping postgres connection: %w", err)
 	}
 
 	p.DB = db
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "postgres connection",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Info("connected postgres")
 
 	return err
 }
 
 // RunMigrations runs the dbPO migrations.
 func (p *PostgresAdapter) RunMigrations(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
+	logger.From(ctx).Info("start postgres migrations up")
 
 	// initialize driver
 	driver, err := postgres.WithInstance(p.DB, &postgres.Config{})
 	if err != nil {
-		return generate.Error("failed to create migration driver", err)
+		return fmt.Errorf("failed to create migration driver: %w", err)
 	}
 
 	// Construct migration path
 	currDir, err := os.Getwd()
 	if err != nil {
-		return generate.Error("failed to get current directory", err)
+		return fmt.Errorf("failed to get current directory: %w", err)
 	}
 	migrationsPath := filepath.Join(currDir, "infrastructure/database/migrations")
 
 	// Check if migrations directory exists
 	if _, err = os.Stat(migrationsPath); os.IsNotExist(err) {
-		return generate.Error("migrations directory does not exist", err)
+		return fmt.Errorf("migrations directory does not exist: %w", err)
 	}
 
 	// List files in the migrations directory for debugging
 	files, err := os.ReadDir(migrationsPath)
 	if err != nil {
-		return generate.Error("failed to read migrations directory", err)
+		return fmt.Errorf("failed to read migrations directory: %w", err)
 	}
 	for _, file := range files {
-		logger.GetLogger().Info(&logger.Log{
-			Event:      "run migrations",
-			Error:      nil,
-			TraceID:    traceID,
-			Additional: map[string]interface{}{"migration_file": file.Name()},
-		})
+		logger.From(ctx).Info("run migrations", "migration_file", file.Name())
 	}
 
 	// Initialize migration tool with the dbPO instance
@@ -117,32 +100,23 @@ func (p *PostgresAdapter) RunMigrations(ctx context.Context) error {
 		driver,
 	)
 	if err != nil {
-		return generate.Error("failed to create migration instance", err)
+		return fmt.Errorf("failed to create migration instance: %w", err)
 	}
 
 	// Run migrations
 	if err = m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return generate.Error("failed to run migration", err)
+		return fmt.Errorf("failed to run migration: %w", err)
 	}
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "run migrations",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Info("finish sql migrations")
+
 	return nil
 }
 
 // Close closes the PostgresSQL dbPO connection.
 func (p *PostgresAdapter) Close(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
-	logger.GetLogger().Warn(&logger.Log{
-		Event:      "close postgres connection",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Warn("closing postgres connection")
+
 	if p.DB != nil {
 		return p.DB.Close()
 	}
@@ -151,6 +125,8 @@ func (p *PostgresAdapter) Close(ctx context.Context) error {
 
 // Ping tests the PostgresSQL dbPO connection.
 func (p *PostgresAdapter) Ping(ctx context.Context) error {
+	logger.From(ctx).Info("pinging postgres")
+
 	return p.DB.PingContext(ctx)
 }
 

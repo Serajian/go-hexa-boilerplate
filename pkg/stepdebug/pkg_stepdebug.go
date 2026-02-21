@@ -2,10 +2,9 @@ package stepdebug
 
 import (
 	"context"
-	"fmt"
 
-	"boilerplate/config"
 	"boilerplate/pkg/logger"
+	"boilerplate/pkg/traceid"
 )
 
 type Step struct {
@@ -26,7 +25,7 @@ type Tracker struct {
 
 // NewTracker initializes a new debug tracker
 func NewTracker(ctx context.Context, eventName string, totalSteps int) *Tracker {
-	traceID := config.GetTraceID(ctx)
+	traceID := traceid.Get(ctx)
 	return &Tracker{
 		ctx:       ctx,
 		eventName: eventName,
@@ -54,15 +53,15 @@ func (t *Tracker) FailStep(name string, err error) {
 
 // Done logs the final state when function exits (use with defer)
 func (t *Tracker) Done() {
-	msg := fmt.Sprintf("passed: %d, failed: %d, total defined: %d",
-		t.passed, t.failed, t.total)
-
-	logger.GetLogger().Debug(&logger.Log{
-		Event:   logger.Event(t.eventName),
-		TraceID: t.traceID,
-		Additional: map[string]interface{}{
-			"summary": msg,
-			"steps":   t.steps,
-		},
-	})
+	logger.Debug(
+		t.eventName,
+		"steps",
+		t.steps,
+		"total",
+		t.total,
+		"passed",
+		t.passed,
+		"failed",
+		t.failed,
+	)
 }

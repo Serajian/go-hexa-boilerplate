@@ -4,12 +4,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"boilerplate/internal/adapters/driving/http/middleware"
-
-	"boilerplate/internal/usecase"
-
 	"boilerplate/config"
 	"boilerplate/internal/adapters/driving/http/api"
+	"boilerplate/internal/adapters/driving/http/middleware"
+	"boilerplate/internal/usecase"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -31,11 +29,11 @@ func NewGinAdapter(uc *usecase.Container) *GinAdapter {
 }
 
 func ginEngin() *gin.Engine {
-	gin.SetMode(selectMode(config.Get().AppConfig.Debug))
+	gin.SetMode(selectMode(config.Get().App.Debug))
 
 	router := gin.New()
 
-	if config.Get().AppConfig.Debug {
+	if config.Get().App.Debug {
 		router.Use(gin.Logger())
 	}
 	cwd, _ := os.Getwd()

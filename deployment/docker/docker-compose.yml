@@ -1,18 +1,18 @@
-name: boiler
+name: "${APP_NAME}"
 version: '3.8'
 
 services:
   ### --- POSTGRES ---
   postgres-service:
     image: postgres:latest
-    container_name: boiler-postgres-service
+    container_name: "${APP_NAME}_postgres"
     restart: always
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin
-      POSTGRES_DB: boiler_postgres
+      POSTGRES_DB: "${APP_NAME}_postgres"
     ports:
-      - '5432:5432'
+      - "${PORT_POSTGRES}:5432"
     volumes:
       - ./volumes/postgres:/var/lib/postgresql/data
       - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -25,12 +25,12 @@ services:
   ### --- ADMINER ---
   adminer:
     image: adminer:latest
-    container_name: boiler-adminer-service
+    container_name: "${APP_NAME}_adminer_postgres"
     restart: always
     depends_on:
       - postgres-service
     ports:
-      - '5435:8080'
+      - "${PORT_ADMINER}:8080"
     volumes:
       - ./adminer.css:/var/www/html/adminer.css
     logging:
@@ -42,12 +42,12 @@ services:
   ### --- POSTGRES EXPORTER ---
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter
-    container_name: boiler-postgres-exporter
+    container_name: "${APP_NAME}_postgres_exporter"
     restart: always
     depends_on:
       - postgres-service
     ports:
-      - "9187:9187"
+      - "${PORT_POSTGRES_EXPORTER}:9187"
     environment:
       DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/boiler_postgres?sslmode=disable"
     logging:
@@ -60,10 +60,10 @@ services:
   ### --- REDIS ---
   redis-service:
     image: redis:latest
-    container_name: boiler-redis-service
+    container_name: "${APP_NAME}_redis"
     restart: always
     ports:
-      - "6380:6379"
+      - "${PORT_REDIS}:6379"
     volumes:
       - ./volumes/redis:/data
     logging:
@@ -75,12 +75,12 @@ services:
   ### --- REDIS INSIGHT ---
   redis-insight:
     image: redislabs/redisinsight:latest
-    container_name: boiler-redis_insight
+    container_name: "${APP_NAME}_redis_insight"
     restart: always
     depends_on:
       - redis-service
     ports:
-      - "5541:5540"
+      - "${PORT_REDIS_INSIGHT}:5540"
     volumes:
       - ./volumes/redisinsight:/database
     logging:
@@ -92,10 +92,10 @@ services:
   ### --- REDIS EXPORTER ---
   redis-exporter:
     image: oliver006/redis_exporter:latest
-    container_name: boiler-redis_exporter
+    container_name: "${APP_NAME}_redis_exporter"
     restart: always
     ports:
-      - "9121:9121"
+      - "${PORT_REDIS_EXPORTER}:9121"
     environment:
       REDIS_ADDR: redis-service:6379
     depends_on:
@@ -110,13 +110,13 @@ services:
   ### --- ZOOKEEPER ---
   zookeeper:
     image: confluentinc/cp-zookeeper:latest
-    container_name: boiler-zookeeper
+    container_name: "${APP_NAME}_zookeeper"
     restart: always
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     ports:
-      - "2181:2181"
+      - "${PORT_ZOOKEEPER}:2181"
     logging:
       driver: "json-file"
       options:
@@ -126,7 +126,7 @@ services:
   ### --- KAFKA ---
   kafka-service:
     image: confluentinc/cp-kafka:latest
-    container_name: boiler-kafka
+    container_name: "${APP_NAME}_Kafka"
     restart: always
     depends_on:
       - zookeeper
@@ -147,12 +147,12 @@ services:
   ### --- KAFKA EXPORTER ---
   kafka-exporter:
     image: danielqsj/kafka-exporter
-    container_name: boiler-kafka-exporter
+    container_name: "${APP_NAME}_Kafka_exporter"
     restart: always
     depends_on:
       - kafka-service
     ports:
-      - "9308:9308"
+      - "${PORT_KAFKA_EXPORTER}:9308"
     command:
       - "--kafka.server=kafka-service:29092"
     logging:
@@ -165,10 +165,10 @@ services:
   ### --- PROMETHEUS ---
   prometheus:
     image: prom/prometheus:latest
-    container_name: boiler-prometheus
+    container_name: "${APP_NAME}_Prometheus"
     restart: unless-stopped
     ports:
-      - "9091:9090"
+      - "${PORT_PROMETHEUS}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./volumes/prometheus:/prometheus
@@ -181,12 +181,12 @@ services:
   ### --- GRAFANA ---
   grafana:
     image: grafana/grafana:latest
-    container_name: boiler_grafana
+    container_name: "${APP_NAME}_Grafana"
     restart: unless-stopped
     depends_on:
       - prometheus
     ports:
-      - "3000:3000"
+      - "${PORT_GRAFANA}:3000"
     volumes:
       - ./volumes/grafana:/var/lib/grafana
     environment:
@@ -200,10 +200,10 @@ services:
 ### --- LOKI ---
   loki:
     image: grafana/loki:2.9.4
-    container_name: boiler-loki
+    container_name: "${APP_NAME}_Loki"
     restart: unless-stopped
     ports:
-      - "3100:3100"
+      - "${PORT_LOKI}:3100"
     command: -config.file=/etc/loki/local-config.yaml
     logging:
       driver: "json-file"
@@ -214,7 +214,7 @@ services:
 ### --- PROMTAIL ---
   promtail:
     image: grafana/promtail:2.9.4
-    container_name: boiler-promtail
+    container_name: "${APP_NAME}_promtail"
     restart: unless-stopped
     volumes:
       - /var/log:/var/log

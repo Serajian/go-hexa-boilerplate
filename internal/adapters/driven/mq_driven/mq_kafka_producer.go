@@ -15,8 +15,8 @@ func NewKafkaProducer(mq *registry.MQRegistry) *KafkaProducer {
 	return &KafkaProducer{mq: mq}
 }
 
-func (p *KafkaProducer) Produce(ctx context.Context, topic string, msg interface{}) error {
-	return p.mq.GetKafkaProducer().Produce(ctx, topic, msg)
+func (p *KafkaProducer) Produce(ctx context.Context, topic, key string, msg interface{}) error {
+	return p.mq.GetKafkaProducer().Produce(ctx, topic, key, msg)
 }
 
 var _ ports.Producer = (*KafkaProducer)(nil)

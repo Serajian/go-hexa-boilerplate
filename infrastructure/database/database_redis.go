@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"boilerplate/config"
 	"boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
@@ -26,59 +25,36 @@ type RedisAdapter struct {
 
 // Connect establishes a new Redis connection.
 func (r *RedisAdapter) Connect(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
-
 	r.Client = redis.NewClient(&redis.Options{
 		Addr:     fmt.Sprintf("%s:%d", r.Config.Host, r.Config.Port),
 		Password: r.Config.Password,
 		DB:       0,
 	})
 
-	_, err := r.Client.Ping(ctx).Result()
-	if err != nil {
+	if err := r.Client.Ping(ctx).Err(); err != nil {
 		return fmt.Errorf("failed to connect to Redis: %w", err)
 	}
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "redis connected",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Info("connected redis")
 
 	return nil
 }
 
 // RunMigrations is not applicable to Redis but satisfies the interface.
-func (r *RedisAdapter) RunMigrations(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
-
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "redis migration file",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: map[string]interface{}{"msg": "no migration files need for redis"},
-	})
-
+func (r *RedisAdapter) RunMigrations(_ context.Context) error {
 	return nil
 }
 
 // Close closes the Redis connection.
 func (r *RedisAdapter) Close(ctx context.Context) error {
-	traceID := config.GetTraceID(ctx)
-
-	logger.GetLogger().Warn(&logger.Log{
-		Event:      "redis closed",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: nil,
-	})
+	logger.From(ctx).Warn("closing redis connection")
 
 	return r.Client.Close()
 }
 
 // Ping tests the Redis connection.
 func (r *RedisAdapter) Ping(ctx context.Context) error {
-	_, err := r.Client.Ping(ctx).Result()
-	return err
+	logger.From(ctx).Info("pinging redis")
+
+	return r.Client.Ping(ctx).Err()
 }

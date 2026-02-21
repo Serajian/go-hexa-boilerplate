@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"boilerplate/config"
 	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/traceid"
 )
 
 // SuccessResponse represents the standard success response format
@@ -43,7 +43,7 @@ func JSONError(w http.ResponseWriter, r *http.Request, err error, msg string) {
 
 // buildSuccess constructs a success response with trace ID and optional message
 func buildSuccess(r *http.Request, data interface{}, msg ...string) (int, SuccessResponse) {
-	traceID := config.GetTraceID(r.Context())
+	traceID := traceid.Get(r.Context())
 
 	resp := SuccessResponse{
 		TraceID: traceID,
@@ -57,7 +57,7 @@ func buildSuccess(r *http.Request, data interface{}, msg ...string) (int, Succes
 
 // buildError constructs an error response mapped to an HTTP status code
 func buildError(r *http.Request, err error, msg string) (int, ErrorResponse) {
-	traceID := config.GetTraceID(r.Context())
+	traceID := traceid.Get(r.Context())
 	status := apperror.HTTPStatus(err)
 
 	resp := ErrorResponse{

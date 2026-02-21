@@ -2,11 +2,12 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"boilerplate/config"
+	"boilerplate/identifiers"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/logger"
 )
@@ -17,33 +18,27 @@ type ServerHTTP struct {
 
 // Start start httpserver server in blocking mode
 func (s *ServerHTTP) Start(ctx context.Context, handler http.Handler) error {
-	traceID := config.GetTraceID(ctx)
-
-	port := config.Get().AppConfig.Port
-	addr := ":" + strconv.Itoa(port)
+	httpServer := config.Get().HTTPServer
 
 	server := &http.Server{
-		Addr:         addr,
+		Addr:         httpServer.GetAddress(),
 		Handler:      handler,
-		ReadTimeout:  time.Duration(config.Get().HTTPServer.Timeout.Read) * time.Second,
-		WriteTimeout: time.Duration(config.Get().HTTPServer.Timeout.Write) * time.Second,
-		IdleTimeout:  time.Duration(config.Get().HTTPServer.Timeout.Idle) * time.Second,
+		ReadTimeout:  httpServer.GetTimeout(identifiers.HttpServerTimeoutReadKey),
+		WriteTimeout: httpServer.GetTimeout(identifiers.HttpServerTimeoutWriteKey),
+		IdleTimeout:  httpServer.GetTimeout(identifiers.HttpServerTimeoutIdleKey),
 	}
 
 	s.server = server
 
-	logger.GetLogger().Info(&logger.Log{
-		Event:      "start httpserver server",
-		Error:      nil,
-		TraceID:    traceID,
-		Additional: map[string]interface{}{"port": config.Get().AppConfig.Port},
-	})
+	logger.From(ctx).Info("http server started", "address", httpServer.GetAddress())
 
 	return server.ListenAndServe()
 }
 
 // Stop handles the httpserver server in graceful shutdown
 func (s *ServerHTTP) Stop(ctx context.Context) error {
+	logger.From(ctx).Warn("stop http server")
+
 	ctxTimeout, cancel := context.WithTimeout(
 		ctx,
 		time.Duration(config.Get().HTTPServer.Timeout.Shutdown)*time.Second,
@@ -52,7 +47,7 @@ func (s *ServerHTTP) Stop(ctx context.Context) error {
 
 	s.server.SetKeepAlivesEnabled(false)
 
-	if err := s.server.Shutdown(ctxTimeout); err != nil {
+	if err := s.server.Shutdown(ctxTimeout); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
