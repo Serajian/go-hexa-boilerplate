@@ -22,6 +22,7 @@ func init() {
 	instance = &Config{
 		app:        initAppCFG(),
 		Stage:      stage,
+		jwt:        initJWTConfig(),
 		httpServer: initHTTPServerCFG(),
 		databases:  initDatabasesCFG(),
 		mq:         initMessageQueueCFG(),
@@ -41,6 +42,8 @@ func Stage() *StageENV {
 
 	return instance.Stage
 }
+
+func JWT() *JWTConfig { return instance.jwt }
 
 func HTTPServer() *HTTPServerConfig {
 	checkInstance()
@@ -75,6 +78,7 @@ var instance *Config
 type Config struct {
 	app        *AppConfig
 	Stage      *StageENV
+	jwt        *JWTConfig
 	httpServer *HTTPServerConfig
 	databases  []DatabaseConfig
 	mq         []MQConfig
