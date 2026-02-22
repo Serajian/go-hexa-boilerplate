@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"boilerplate/pkg/traceid"
 	"context"
 	"strings"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"boilerplate/config"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/logger"
+	"boilerplate/pkg/traceid"
 
 	"github.com/golang-jwt/jwt/v5"
 )
