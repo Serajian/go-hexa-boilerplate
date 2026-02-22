@@ -26,6 +26,8 @@ func init() {
 		databases:  initDatabasesCFG(),
 		mq:         initMessageQueueCFG(),
 	}
+
+	log.Println("initialized successfully")
 }
 
 func App() *AppConfig {
