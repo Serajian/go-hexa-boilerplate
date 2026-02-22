@@ -7,6 +7,7 @@ import (
 	"boilerplate/pkg/apperror"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog/log"
 )
 
 type JWTConfig struct {
@@ -14,6 +15,9 @@ type JWTConfig struct {
 	signature     []byte
 	leeway        int
 	validDuration int
+	accessKey     string
+	refreshKey    string
+	issuer        string
 }
 
 func (cfg *JWTConfig) Validate() error {
@@ -29,6 +33,8 @@ func (cfg *JWTConfig) Validate() error {
 	return nil
 }
 
+func (cfg *JWTConfig) SigningMethod() jwt.SigningMethod { return jwt.SigningMethodHS256 }
+
 func (cfg *JWTConfig) Signature() []byte { return cfg.signature }
 
 func (cfg *JWTConfig) Leeway() time.Duration { return time.Duration(cfg.leeway) * time.Minute }
@@ -37,21 +43,26 @@ func (cfg *JWTConfig) ValidDuration() time.Duration {
 	return time.Duration(cfg.validDuration) * time.Hour
 }
 
-func (cfg *JWTConfig) ParserWithClaims(tokenStr string, claims jwt.Claims) (*jwt.Token, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
+func (cfg *JWTConfig) AccessToken() string { return cfg.accessKey }
 
+func (cfg *JWTConfig) RefreshToken() string { return cfg.refreshKey }
+
+func (cfg *JWTConfig) Issuer() string { return cfg.issuer }
+
+func (cfg *JWTConfig) ParserWithClaims(tokenStr string, claims jwt.Claims) (*jwt.Token, error) {
 	return cfg.parser.ParseWithClaims(
 		tokenStr,
 		claims,
 		func(token *jwt.Token) (interface{}, error) {
+			if token.Method.Alg() != cfg.SigningMethod().Alg() {
+				return nil, apperror.NewErrUnauthorized("invalid signing method")
+			}
 			return cfg.Signature(), nil
 		},
 	)
 }
 
-func initJWTConfig() *JWTConfig {
+func initJWTConfig(issuer string) *JWTConfig {
 	sig := strings.TrimSpace(getEnv(envJWTSignature, ""))
 	leeway := getEnvAsInt(envJWTLeeway, 1)
 	validDuration := getEnvAsInt(envJWTValidDuration, 1)
@@ -60,13 +71,20 @@ func initJWTConfig() *JWTConfig {
 		signature:     []byte(sig),
 		leeway:        leeway,
 		validDuration: validDuration,
+		accessKey:     "access_token",
+		refreshKey:    "refresh_token",
+		issuer:        issuer,
 	}
 
 	cfg.parser = jwt.NewParser(
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithLeeway(cfg.Leeway()),
 		jwt.WithIssuedAt(),
 		jwt.WithExpirationRequired(),
 	)
 
+	if err := cfg.Validate(); err != nil {
+		log.Panic().Err(err).Msg("jwt validation failed")
+	}
 	return cfg
 }

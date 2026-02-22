@@ -19,13 +19,19 @@ func init() {
 		log.Println(".env file loaded")
 	}
 
+	app := initAppCFG()
+	jwt := initJWTConfig(app.Name())
+	httpServer := initHTTPServerCFG()
+	databases := initDatabasesCFG()
+	mq := initMessageQueueCFG()
+
 	instance = &Config{
-		app:        initAppCFG(),
+		app:        app,
 		Stage:      stage,
-		jwt:        initJWTConfig(),
-		httpServer: initHTTPServerCFG(),
-		databases:  initDatabasesCFG(),
-		mq:         initMessageQueueCFG(),
+		jwt:        jwt,
+		httpServer: httpServer,
+		databases:  databases,
+		mq:         mq,
 	}
 
 	log.Println("initialized successfully")

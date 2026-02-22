@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"boilerplate/pkg/traceid"
 	"context"
 	"strings"
 	"time"
@@ -15,6 +16,35 @@ import (
 type jwtClaim[T any] struct {
 	Data T `json:"data"`
 	jwt.RegisteredClaims
+}
+
+// GenerateJWT creates a signed HS256 JWT containing `data` under "data"
+func GenerateJWT[T any](ctx context.Context, data T) (string, string, error) {
+	jwtCfg := config.JWT()
+
+	now := time.Now().UTC()
+	claims := jwtClaim[T]{
+		Data: data,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    jwtCfg.Issuer(),
+			Subject:   jwtCfg.AccessToken(),
+			Audience:  nil,
+			ExpiresAt: jwt.NewNumericDate(now.Add(jwtCfg.ValidDuration())),
+			NotBefore: jwt.NewNumericDate(now),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ID:        traceid.Get(ctx),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwtCfg.SigningMethod(), claims)
+
+	signed, err := token.SignedString(jwtCfg.Signature())
+	if err != nil {
+		logger.From(ctx).Error(err.Error())
+		return "", "failed to sign token", apperror.NewErrInternal("failed to sign jwt")
+	}
+
+	return signed, "", nil
 }
 
 // ExtractDataFromValidBearerToken parses a "Bearer <JWT>", validates the token
@@ -41,8 +71,19 @@ func ExtractDataFromValidBearerToken[T any](
 		return nil, "Invalid token", apperror.ErrUnauthorized
 	}
 
+	if claims.Issuer != config.JWT().Issuer() {
+		logger.From(ctx).Error("invalid issuer")
+		return nil, "Invalid token", apperror.ErrUnauthorized
+	}
+
+	if claims.Subject != config.JWT().AccessToken() {
+		logger.From(ctx).Error("Invalid token subject")
+		return nil, "Invalid token", apperror.ErrUnauthorized
+	}
+
 	if claims.IssuedAt == nil {
-		return nil, "Token missing issued time", apperror.ErrUnauthorized
+		logger.From(ctx).Error("issued_at in token is nil")
+		return nil, "Invalid token", apperror.ErrUnauthorized
 	}
 
 	now := time.Now().UTC()
