@@ -183,7 +183,7 @@ git-precommit: ## [Git] Configure git hooks path and enable pre-commit hook
 
 .PHONY: clean-branches
 clean-branches: ## [Git] Delete all local branches except master,main and dev
-	@echo "$(COLOR_YELLOW)🗑️ Cleaning local branches (except master & dev)...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🗑️ Cleaning local branches (except main,master & dev)...$(COLOR_RESET)"
 	@git branch | grep -vE "main|master|dev" | xargs git branch -D
 	@git fetch --prune
 	@echo "$(COLOR_GREEN)✅ Local branches cleaned.$(COLOR_RESET)"
