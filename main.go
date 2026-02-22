@@ -23,8 +23,8 @@ func main() {
 	defer cancel()
 
 	logger.Init(logger.Config{
-		Level:            config.Get().App.LogLevel,
-		CallerSkipFrames: config.Get().App.LogCallerSkip,
+		Level:            config.Get().App.LogLevel(),
+		CallerSkipFrames: config.Get().App.LogCallerSkip(),
 		TraceIDGetter:    func(ctx context.Context) string { return traceid.Get(ctx) },
 	})
 	logger.From(ctx).Info("init logger")

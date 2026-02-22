@@ -102,7 +102,7 @@ func (p *KafkaProducerAdapter) Produce(
 			},
 		},
 		Metadata: map[string]string{
-			"source": config.Get().App.Name,
+			"source": config.Get().App.Name(),
 		},
 		Partition: -1,
 	}

@@ -25,38 +25,38 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 	}
 
 	for _, mqCFG := range config.Get().MQ {
-		switch mqCFG.Type {
+		switch mqCFG.Type() {
 		case "producer":
 			producer := &message_queue.KafkaProducerAdapter{
 				Config: &message_queue.KafkaProducerConfig{
-					Name:    mqCFG.Name,
-					Port:    mqCFG.Port,
-					Address: mqCFG.Address,
+					Name:    mqCFG.Name(),
+					Port:    mqCFG.Port(),
+					Address: mqCFG.Address(),
 				},
 			}
 			if err := producer.Connect(ctx); err != nil {
 				return nil, err
 			}
-			mqRegistry.producers[mqCFG.Name] = producer
+			mqRegistry.producers[mqCFG.Name()] = producer
 			logger.From(ctx).Info("producer registered")
 		case "consumer":
 			consumer := &message_queue.KafkaConsumerAdapter{
 				Config: &message_queue.KafkaConsumerConfig{
-					Name:    mqCFG.Name,
-					Port:    mqCFG.Port,
-					Address: mqCFG.Address,
-					GroupID: mqCFG.GroupID,
-					Topics:  mqCFG.Topics,
+					Name:    mqCFG.Name(),
+					Port:    mqCFG.Port(),
+					Address: mqCFG.Address(),
+					GroupID: mqCFG.GroupID(),
+					Topics:  mqCFG.Topics(),
 				},
 				Handler: handler,
 			}
 			if err := consumer.Connect(ctx); err != nil {
 				return nil, err
 			}
-			mqRegistry.consumers[mqCFG.Name] = consumer
+			mqRegistry.consumers[mqCFG.Name()] = consumer
 			logger.From(ctx).Info("consumer registered")
 		default:
-			return nil, fmt.Errorf(`unknown MQ configuration "%s"`, mqCFG.Name)
+			return nil, fmt.Errorf(`unknown MQ configuration "%s"`, mqCFG.Name())
 		}
 	}
 
