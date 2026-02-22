@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"boilerplate/config"
 	"context"
 	"fmt"
 	"os"
@@ -60,7 +61,7 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	// 5) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.uc)
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
 	// 6) initialize scheduler

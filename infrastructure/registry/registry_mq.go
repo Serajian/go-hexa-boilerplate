@@ -24,7 +24,7 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 		consumers: make(map[string]ports.MessageQueueConsumer),
 	}
 
-	for _, mqCFG := range config.Get().MQ {
+	for _, mqCFG := range config.MQ() {
 		switch mqCFG.Type() {
 		case "producer":
 			producer := &message_queue.KafkaProducerAdapter{

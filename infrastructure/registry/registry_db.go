@@ -28,7 +28,7 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 	}
 
 	// Register all databases from config
-	for _, dbCFG := range config.Get().Databases {
+	for _, dbCFG := range config.Databases() {
 		var db ports.Database
 		switch dbCFG.Type() {
 		case "postgres":
