@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"boilerplate/internal/core/entities"
-	"boilerplate/internal/core/valueobj"
+	"boilerplate/internal/core/values"
 )
 
 type CreateGame struct {
@@ -28,10 +28,10 @@ type GetGameByID struct {
 
 type UpdateGameByID struct {
 	CTX             context.Context
-	ID              int                  `json:"id"`
-	Name            *string              `json:"name"`
-	DefaultLeagueID *int                 `json:"default_league_id"`
-	StartDate       *valueobj.Time       `json:"start_date"`
-	EndDate         *valueobj.Time       `json:"end_date"`
-	Status          *valueobj.GameStatus `json:"status"`
+	ID              int                `json:"id"`
+	Name            *string            `json:"name"`
+	DefaultLeagueID *int               `json:"default_league_id"`
+	StartDate       *values.Time       `json:"start_date"`
+	EndDate         *values.Time       `json:"end_date"`
+	Status          *values.GameStatus `json:"status"`
 }

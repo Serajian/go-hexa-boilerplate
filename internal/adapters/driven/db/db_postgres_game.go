@@ -6,7 +6,7 @@ import (
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/core/entities"
 	"boilerplate/internal/core/params"
-	"boilerplate/internal/core/valueobj"
+	"boilerplate/internal/core/values"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/apperror"
 	"boilerplate/pkg/dbscanner"
@@ -101,7 +101,7 @@ WHERE id = $1
 RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, u_at, d_at;
 `
 	row := pg.db.GetPostgres().
-		QueryRowContext(p.CTX, query, p.ID, p.Name, p.DefaultLeagueID, valueobj.NullableTime(p.StartDate), valueobj.NullableTime(p.EndDate), p.Status)
+		QueryRowContext(p.CTX, query, p.ID, p.Name, p.DefaultLeagueID, values.NullableTime(p.StartDate), values.NullableTime(p.EndDate), p.Status)
 
 	return dbscanner.ScanGame(row)
 }
