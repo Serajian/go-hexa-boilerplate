@@ -35,7 +35,7 @@ type Scheduler struct {
 }
 
 // NewScheduler creates a new Scheduler instance and registers default tasks.
-func NewScheduler(ctx context.Context,
+func NewScheduler(_ context.Context,
 
 // container *presentation.Containers
 ) *Scheduler {
