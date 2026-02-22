@@ -171,7 +171,7 @@ lint-fix: format ## [Lint] Run format then golangci-lint --fix
 precommit: deps format lint ## [Lint] Pre-commit pipeline (deps + format + lint)
 
 # ==================================================================================== #
-# GIT HOOKS
+# GIT
 # ==================================================================================== #
 
 .PHONY: git-precommit
@@ -180,6 +180,13 @@ git-precommit: ## [Git] Configure git hooks path and enable pre-commit hook
 	@git config --local core.hooksPath .githooks
 	@chmod +x .githooks/pre-commit
 	@echo "$(COLOR_GREEN)✅ Git hooks configured.$(COLOR_RESET)"
+
+.PHONY: clean-branches
+clean-branches: ## [Git] Delete all local branches except master,main and dev
+	@echo "$(COLOR_YELLOW)🗑️ Cleaning local branches (except master & dev)...$(COLOR_RESET)"
+	@git branch | grep -vE "main|master|dev" | xargs git branch -D
+	@git fetch --prune
+	@echo "$(COLOR_GREEN)✅ Local branches cleaned.$(COLOR_RESET)"
 
 # ==================================================================================== #
 # DOCKER

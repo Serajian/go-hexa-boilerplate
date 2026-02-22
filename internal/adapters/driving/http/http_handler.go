@@ -27,11 +27,11 @@ func NewGinAdapter(uc *usecase.Container) *GinAdapter {
 }
 
 func ginEngin() *gin.Engine {
-	gin.SetMode(selectMode(config.Get().App.Debug))
+	gin.SetMode(selectMode(config.Get().App.Debug()))
 
 	router := gin.New()
 
-	if config.Get().App.Debug {
+	if config.Get().App.Debug() {
 		router.Use(gin.Logger())
 	}
 	cwd, _ := os.Getwd()

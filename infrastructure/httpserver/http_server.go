@@ -41,7 +41,7 @@ func (s *ServerHTTP) Stop(ctx context.Context) error {
 
 	ctxTimeout, cancel := context.WithTimeout(
 		ctx,
-		time.Duration(config.Get().HTTPServer.Timeout.Shutdown)*time.Second,
+		config.Get().HTTPServer.GetTimeout(identifiers.HttpServerTimeoutShutdownKey)*time.Second,
 	)
 	defer cancel()
 

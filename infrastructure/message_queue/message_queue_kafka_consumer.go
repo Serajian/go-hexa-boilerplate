@@ -70,7 +70,15 @@ func (c *KafkaConsumerAdapter) Consume(
 	if c.Consumer == nil {
 		return fmt.Errorf("%w: consumer group not connected", apperror.ErrUnavailable)
 	}
-	return c.Consumer.Consume(ctx, c.Config.Topics, c.Handler)
+
+	for {
+		if err := c.Consumer.Consume(ctx, c.Config.Topics, c.Handler); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
 }
 
 // Close shuts down the consumer group connection gracefully.

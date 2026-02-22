@@ -1,11 +1,19 @@
 package config
 
 type AppConfig struct {
-	Name          string `mapstructure:"name"`
-	IsMaster      bool   `mapstructure:"is_master"`
-	Debug         bool   `mapstructure:"debug"`
-	LogLevel      string `mapstructure:"log_level"`
-	LogCallerSkip int    `mapstructure:"log_caller_skip"`
-	Port          int    `mapstructure:"port"`
-	SecretSalt    string `mapstructure:"secret_salt"`
+	name          string
+	isMaster      bool
+	debug         bool
+	logLevel      string
+	logCallerSkip int
+	port          int
+	secretSalt    string
 }
+
+func (c *AppConfig) Name() string       { return c.name }
+func (c *AppConfig) IsMaster() bool     { return c.isMaster }
+func (c *AppConfig) Debug() bool        { return c.debug }
+func (c *AppConfig) LogLevel() string   { return c.logLevel }
+func (c *AppConfig) LogCallerSkip() int { return c.logCallerSkip }
+func (c *AppConfig) Port() int          { return c.port }
+func (c *AppConfig) SecretSalt() string { return c.secretSalt }
