@@ -35,7 +35,7 @@ type Scheduler struct {
 }
 
 // NewScheduler creates a new Scheduler instance and registers default tasks.
-func NewScheduler(ctx context.Context,
+func NewScheduler(_ context.Context,
 
 // container *presentation.Containers
 ) *Scheduler {
@@ -127,7 +127,7 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 
 // registerTasks defines and registers default scheduled tasks for the app.
 func (s *Scheduler) registerTasks() {
-	if !config.Get().App.IsMaster() {
+	if !config.App().IsMaster() {
 		return
 	}
 

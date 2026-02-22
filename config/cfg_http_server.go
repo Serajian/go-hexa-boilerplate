@@ -3,40 +3,49 @@ package config
 import (
 	"strconv"
 	"time"
-
-	"boilerplate/identifiers"
 )
 
 // HTTPServerConfig holds configuration settings for httpserver server.
 type HTTPServerConfig struct {
-	timeout timeout `mapstructure:"timeout"`
+	timeout timeout
 }
 
-// Timeout holds configuration settings for a timeouts on httpserver server.
+// timeout holds configuration settings for a timeouts on httpserver server.
 type timeout struct {
-	write    int `mapstructure:"write"`
-	read     int `mapstructure:"read"`
-	idle     int `mapstructure:"idle"`
-	shutdown int `mapstructure:"shutdown"`
+	write    int
+	read     int
+	idle     int
+	shutdown int
 }
 
-func (s *HTTPServerConfig) GetAddress() string {
-	port := Get().App.Port()
-	addr := ":" + strconv.Itoa(port)
-
-	return addr
+func (s *HTTPServerConfig) Address() string {
+	port := App().Port()
+	return ":" + strconv.Itoa(port)
 }
 
-func (s *HTTPServerConfig) GetTimeout(key string) time.Duration {
-	switch key {
-	case identifiers.HttpServerTimeoutWriteKey:
-		return time.Duration(Get().HTTPServer.timeout.write) * time.Second
-	case identifiers.HttpServerTimeoutReadKey:
-		return time.Duration(Get().HTTPServer.timeout.read) * time.Second
-	case identifiers.HttpServerTimeoutIdleKey:
-		return time.Duration(Get().HTTPServer.timeout.idle) * time.Second
-	case identifiers.HttpServerTimeoutShutdownKey:
-		return time.Duration(Get().HTTPServer.timeout.shutdown) * time.Second
+func (s *HTTPServerConfig) WriteTimeout() time.Duration {
+	return time.Duration(s.timeout.write) * time.Second
+}
+
+func (s *HTTPServerConfig) ReadTimeout() time.Duration {
+	return time.Duration(s.timeout.read) * time.Second
+}
+
+func (s *HTTPServerConfig) IdleTimeout() time.Duration {
+	return time.Duration(s.timeout.idle) * time.Second
+}
+
+func (s *HTTPServerConfig) ShutdownTimeout() time.Duration {
+	return time.Duration(s.timeout.shutdown) * time.Second
+}
+
+func initHTTPServerCFG() *HTTPServerConfig {
+	return &HTTPServerConfig{
+		timeout: timeout{
+			write:    getEnvAsInt(envHTTPTimeoutWrite, 10),
+			read:     getEnvAsInt(envHTTPTimeoutRead, 10),
+			idle:     getEnvAsInt(envHTTPTimeoutIdle, 10),
+			shutdown: getEnvAsInt(envHTTPTimeoutShutdown, 10),
+		},
 	}
-	return time.Duration(0)
 }

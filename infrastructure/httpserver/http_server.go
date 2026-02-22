@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"boilerplate/config"
-	"boilerplate/identifiers"
 	"boilerplate/internal/ports"
 	"boilerplate/pkg/logger"
 )
@@ -17,31 +16,33 @@ type ServerHTTP struct {
 }
 
 // Start start httpserver server in blocking mode
-func (s *ServerHTTP) Start(ctx context.Context, handler http.Handler) error {
-	httpServer := config.Get().HTTPServer
-
+func (s *ServerHTTP) Start(
+	ctx context.Context,
+	handler http.Handler,
+	cfg *config.HTTPServerConfig,
+) error {
 	server := &http.Server{
-		Addr:         httpServer.GetAddress(),
+		Addr:         cfg.Address(),
 		Handler:      handler,
-		ReadTimeout:  httpServer.GetTimeout(identifiers.HttpServerTimeoutReadKey),
-		WriteTimeout: httpServer.GetTimeout(identifiers.HttpServerTimeoutWriteKey),
-		IdleTimeout:  httpServer.GetTimeout(identifiers.HttpServerTimeoutIdleKey),
+		ReadTimeout:  cfg.ReadTimeout(),
+		WriteTimeout: cfg.WriteTimeout(),
+		IdleTimeout:  cfg.IdleTimeout(),
 	}
 
 	s.server = server
 
-	logger.From(ctx).Info("http server started", "address", httpServer.GetAddress())
+	logger.From(ctx).Info("http server started", "address", cfg.Address())
 
 	return server.ListenAndServe()
 }
 
 // Stop handles the httpserver server in graceful shutdown
-func (s *ServerHTTP) Stop(ctx context.Context) error {
+func (s *ServerHTTP) Stop(ctx context.Context, cfg *config.HTTPServerConfig) error {
 	logger.From(ctx).Warn("stop http server")
 
 	ctxTimeout, cancel := context.WithTimeout(
 		ctx,
-		config.Get().HTTPServer.GetTimeout(identifiers.HttpServerTimeoutShutdownKey)*time.Second,
+		cfg.ShutdownTimeout()*time.Second,
 	)
 	defer cancel()
 

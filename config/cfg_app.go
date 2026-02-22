@@ -17,3 +17,15 @@ func (c *AppConfig) LogLevel() string   { return c.logLevel }
 func (c *AppConfig) LogCallerSkip() int { return c.logCallerSkip }
 func (c *AppConfig) Port() int          { return c.port }
 func (c *AppConfig) SecretSalt() string { return c.secretSalt }
+
+func initAppCFG() *AppConfig {
+	return &AppConfig{
+		name:          getEnv(envAppName, "InfraFund"),
+		isMaster:      getEnvAsBool(envAppIsMaster, false),
+		debug:         getEnvAsBool(envAppDebug, false),
+		logLevel:      getEnv(envAppLogLevel, "trace"),
+		logCallerSkip: getEnvAsInt(envAppLogCallerSkip, 3),
+		port:          getEnvAsInt(envAppPort, 2020),
+		secretSalt:    getEnv(envAppSecretSalt, ""),
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"sync"
 
+	"boilerplate/config"
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/adapters/driven"
 	"boilerplate/internal/adapters/driven/db"
@@ -60,7 +61,7 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	// 5) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.uc)
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin)
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
 	// 6) initialize scheduler

@@ -20,3 +20,39 @@ func (c *MQConfig) GroupID() string  { return c.groupID }
 func (c *MQConfig) Topics() []string { return c.topics }
 func (c *MQConfig) Username() string { return c.username }
 func (c *MQConfig) Password() string { return c.password }
+
+func initMessageQueueCFG() []MQConfig {
+	return []MQConfig{
+		getMQ1CFG(),
+		getMQ2CFG(),
+	}
+}
+
+func getMQ1CFG() MQConfig {
+	return MQConfig{
+		name:     getEnv(envMQ1Name, ""),
+		typ:      getEnv(envMQ1Type, ""),
+		port:     getEnvAsInt(envMQ1Port, 0),
+		address:  getEnv(envMQ1Address, ""),
+		groupID:  getEnv(envMQ1GroupID, ""),
+		topics:   nil,
+		username: getEnv(envMQ1Username, ""),
+		password: getEnv(envMQ1Password, ""),
+	}
+}
+
+func getMQ2CFG() MQConfig {
+	return MQConfig{
+		name:    getEnv(envMQ2Name, ""),
+		typ:     getEnv(envMQ2Type, ""),
+		port:    getEnvAsInt(envMQ2Port, 0),
+		address: getEnv(envMQ2Address, ""),
+		groupID: getEnv(envMQ2GroupID, ""),
+		topics: []string{
+			"hc_kharazmi",
+			"kharazmi",
+		},
+		username: getEnv(envMQ2Username, ""),
+		password: getEnv(envMQ2Password, ""),
+	}
+}
