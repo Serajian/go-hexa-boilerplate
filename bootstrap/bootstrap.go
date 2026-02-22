@@ -1,13 +1,13 @@
 package bootstrap
 
 import (
-	"boilerplate/config"
 	"context"
 	"fmt"
 	"os"
 	"runtime/debug"
 	"sync"
 
+	"boilerplate/config"
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/adapters/driven"
 	"boilerplate/internal/adapters/driven/db"

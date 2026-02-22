@@ -1,7 +1,6 @@
 package logger
 
 import (
-	"boilerplate/config"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"boilerplate/config"
 
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"

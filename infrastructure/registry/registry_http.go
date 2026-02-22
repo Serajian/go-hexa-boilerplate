@@ -1,10 +1,10 @@
 package registry
 
 import (
-	"boilerplate/config"
 	"context"
 	"net/http"
 
+	"boilerplate/config"
 	"boilerplate/infrastructure/httpserver"
 	"boilerplate/internal/ports"
 )

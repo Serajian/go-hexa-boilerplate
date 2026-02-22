@@ -16,8 +16,11 @@ type ServerHTTP struct {
 }
 
 // Start start httpserver server in blocking mode
-func (s *ServerHTTP) Start(ctx context.Context, handler http.Handler, cfg *config.HTTPServerConfig) error {
-
+func (s *ServerHTTP) Start(
+	ctx context.Context,
+	handler http.Handler,
+	cfg *config.HTTPServerConfig,
+) error {
 	server := &http.Server{
 		Addr:         cfg.Address(),
 		Handler:      handler,

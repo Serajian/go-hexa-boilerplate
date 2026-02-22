@@ -1,9 +1,10 @@
 package ports
 
 import (
-	"boilerplate/config"
 	"context"
 	"net/http"
+
+	"boilerplate/config"
 )
 
 type HTTPServer interface {
