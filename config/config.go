@@ -19,12 +19,19 @@ func init() {
 		log.Println(".env file loaded")
 	}
 
+	app := initAppCFG()
+	jwt := initJWTConfig(app.Name())
+	httpServer := initHTTPServerCFG()
+	databases := initDatabasesCFG()
+	mq := initMessageQueueCFG()
+
 	instance = &Config{
-		app:        initAppCFG(),
+		app:        app,
 		Stage:      stage,
-		httpServer: initHTTPServerCFG(),
-		databases:  initDatabasesCFG(),
-		mq:         initMessageQueueCFG(),
+		jwt:        jwt,
+		httpServer: httpServer,
+		databases:  databases,
+		mq:         mq,
 	}
 
 	log.Println("initialized successfully")
@@ -41,6 +48,8 @@ func Stage() *StageENV {
 
 	return instance.Stage
 }
+
+func JWT() *JWTConfig { return instance.jwt }
 
 func HTTPServer() *HTTPServerConfig {
 	checkInstance()
@@ -75,6 +84,7 @@ var instance *Config
 type Config struct {
 	app        *AppConfig
 	Stage      *StageENV
+	jwt        *JWTConfig
 	httpServer *HTTPServerConfig
 	databases  []DatabaseConfig
 	mq         []MQConfig
