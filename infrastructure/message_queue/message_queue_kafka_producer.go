@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"boilerplate/config"
-	"boilerplate/internal/ports"
-	"boilerplate/pkg/apperror"
+	"boilerplate/infrastructure"
+	"boilerplate/pkg/errs"
 	"boilerplate/pkg/logger"
 	"boilerplate/pkg/traceid"
 
@@ -21,15 +21,15 @@ type KafkaProducerConfig struct {
 	Address string // Kafka broker host or IP
 }
 
-// KafkaProducerAdapter implements ports.MessageQueueProducer using Sarama's SyncProducer.
-type KafkaProducerAdapter struct {
+// KafkaProducer implements ports.MessageQueueProducer using Sarama's SyncProducer.
+type KafkaProducer struct {
 	Config   *KafkaProducerConfig // Producer configuration
 	Producer sarama.SyncProducer  // Sarama synchronous producer instance
 }
 
 // Connect initializes the Kafka producer with production-ready settings
 // and establishes a connection to the given broker(s).
-func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
+func (p *KafkaProducer) Connect(ctx context.Context) error {
 	// Build broker address list from config
 	brokers := []string{fmt.Sprintf("%s:%d", p.Config.Address, p.Config.Port)}
 
@@ -65,11 +65,7 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 	// Create a new SyncProducer with the above config
 	producer, err := sarama.NewSyncProducer(brokers, cfg)
 	if err != nil {
-		return fmt.Errorf(
-			"%w: failed to connect to Kafka Producer: %w",
-			apperror.ErrUnavailable,
-			err,
-		)
+		return errs.UnavailableErr("failed to connect to Kafka producer").WithErr(err)
 	}
 
 	// Assign the producer to the adapter
@@ -81,7 +77,7 @@ func (p *KafkaProducerAdapter) Connect(ctx context.Context) error {
 }
 
 // Produce sends a single message to the specified Kafka topic.
-func (p *KafkaProducerAdapter) Produce(
+func (p *KafkaProducer) Produce(
 	ctx context.Context,
 	topic string,
 	key string,
@@ -110,27 +106,23 @@ func (p *KafkaProducerAdapter) Produce(
 	// Send the message synchronously and capture partition/offset
 	partition, offset, err := p.Producer.SendMessage(message)
 	if err != nil {
-		return fmt.Errorf(
-			"%w: failed to produce message: %w, partiotion:%d, offset: %d",
-			apperror.ErrUnavailable,
-			err,
-			partition,
-			offset,
-		)
+		logger.From(ctx).
+			Error("failed produce message", "partition", partition, "offset", offset, "err", err, "topic", topic, "key", key)
+		return errs.UnavailableErr("failed to produce message").WithErr(err)
 	}
 	return nil
 }
 
 // Close gracefully shuts down the Kafka producer connection.
-func (p *KafkaProducerAdapter) Close() error {
+func (p *KafkaProducer) Close() error {
 	if p.Producer != nil {
 		return p.Producer.Close()
 	}
 	return nil
 }
 
-// Ensure KafkaProducerAdapter implements the MessageQueueProducer interface.
-var _ ports.MessageQueueProducer = (*KafkaProducerAdapter)(nil)
+// Ensure KafkaProducer implements the MessageQueueProducer interface.
+var _ infrastructure.MessageQueueProducer = (*KafkaProducer)(nil)
 
 // buildValueEncoder chooses the best Kafka encoder based on the type of input.
 // - If input is []byte → use ByteEncoder (efficient for JSON/raw data).

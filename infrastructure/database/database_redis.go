@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"boilerplate/infrastructure"
 	"boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
@@ -16,15 +17,15 @@ type RedisConfig struct {
 	Password string
 }
 
-// RedisAdapter is an adapter for interacting with a Redis database.
+// Redis is an adapter for interacting with a Redis database.
 // It implements the ports.Database interface for Redis-specific operations.
-type RedisAdapter struct {
+type Redis struct {
 	Client *redis.Client
 	Config *RedisConfig
 }
 
 // Connect establishes a new Redis connection.
-func (r *RedisAdapter) Connect(ctx context.Context) error {
+func (r *Redis) Connect(ctx context.Context) error {
 	r.Client = redis.NewClient(&redis.Options{
 		Addr:     fmt.Sprintf("%s:%d", r.Config.Host, r.Config.Port),
 		Password: r.Config.Password,
@@ -41,20 +42,22 @@ func (r *RedisAdapter) Connect(ctx context.Context) error {
 }
 
 // RunMigrations is not applicable to Redis but satisfies the interface.
-func (r *RedisAdapter) RunMigrations(_ context.Context) error {
+func (r *Redis) RunMigrations(_ context.Context) error {
 	return nil
 }
 
 // Close closes the Redis connection.
-func (r *RedisAdapter) Close(ctx context.Context) error {
+func (r *Redis) Close(ctx context.Context) error {
 	logger.From(ctx).Warn("closing redis connection")
 
 	return r.Client.Close()
 }
 
 // Ping tests the Redis connection.
-func (r *RedisAdapter) Ping(ctx context.Context) error {
+func (r *Redis) Ping(ctx context.Context) error {
 	logger.From(ctx).Info("pinging redis")
 
 	return r.Client.Ping(ctx).Err()
 }
+
+var _ infrastructure.Database = (*Redis)(nil)

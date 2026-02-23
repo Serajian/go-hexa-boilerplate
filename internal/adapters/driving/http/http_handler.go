@@ -5,22 +5,22 @@ import (
 	"path/filepath"
 
 	"boilerplate/config"
+	"boilerplate/internal/adapters/driving"
 	"boilerplate/internal/adapters/driving/http/api"
 	"boilerplate/internal/adapters/driving/http/middleware"
-	"boilerplate/internal/usecase"
 
 	"github.com/gin-gonic/gin"
 )
 
 type GinAdapter struct {
-	uc    *usecase.Container
-	Engin *gin.Engine
+	services *driving.Container
+	Engin    *gin.Engine
 }
 
-func NewGinAdapter(uc *usecase.Container) *GinAdapter {
+func NewGinAdapter(services *driving.Container) *GinAdapter {
 	adapter := &GinAdapter{
-		uc:    uc,
-		Engin: ginEngin(),
+		services: services,
+		Engin:    ginEngin(),
 	}
 	adapter.handleRoutes()
 	return adapter
@@ -54,11 +54,11 @@ func (g *GinAdapter) handleRoutes() {
 
 	apiLayer := appLayer.Group("/api")
 	api.NewWebAPIHandler().RegisterRoutes(apiLayer)
-	api.NewHCHandler(g.uc.HC).RegisterRoutes(apiLayer)
+	api.NewHCHandler(g.services.HealthCheckSRV).RegisterRoutes(apiLayer)
 
 	v1Layer := apiLayer.Group("/v1")
 
-	api.NewGameAdminHandler(g.uc.Game).RegisterRoutes(v1Layer.Group("admin/game"))
+	api.NewGameAdminHandler(g.services.GameSRV).RegisterRoutes(v1Layer.Group("admin/game"))
 }
 
 func selectMode(debug bool) string {

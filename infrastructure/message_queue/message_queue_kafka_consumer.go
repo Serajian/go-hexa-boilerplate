@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"boilerplate/internal/ports"
-	"boilerplate/pkg/apperror"
+	"boilerplate/infrastructure"
+	"boilerplate/pkg/errs"
 	"boilerplate/pkg/logger"
 
 	"github.com/IBM/sarama"
@@ -21,16 +21,16 @@ type KafkaConsumerConfig struct {
 	Topics  []string // List of topics to subscribe to
 }
 
-// KafkaConsumerAdapter implements the ports.MessageQueueConsumer interface
+// KafkaConsumer implements the ports.MessageQueueConsumer interface
 // using Sarama's ConsumerGroup.
-type KafkaConsumerAdapter struct {
+type KafkaConsumer struct {
 	Config   *KafkaConsumerConfig // Consumer configuration
 	Consumer sarama.ConsumerGroup // Underlying Sarama consumer group
 	Handler  sarama.ConsumerGroupHandler
 }
 
 // Connect initializes and connects to the Kafka consumer group with the given config.
-func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
+func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	brokers := []string{fmt.Sprintf("%s:%d", c.Config.Address, c.Config.Port)}
 
 	cfg := sarama.NewConfig()
@@ -52,7 +52,7 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 	// Create a new consumer group instance
 	consumer, err := sarama.NewConsumerGroup(brokers, c.Config.GroupID, cfg)
 	if err != nil {
-		return fmt.Errorf("%w: failed to consume message: %w", apperror.ErrUnavailable, err)
+		return errs.UnavailableErr("failed to connect to Kafka consumer").WithErr(err)
 	}
 
 	c.Consumer = consumer
@@ -64,11 +64,11 @@ func (c *KafkaConsumerAdapter) Connect(ctx context.Context) error {
 
 // Consume starts consuming messages for the configured topics
 // using the provided ConsumerGroupHandler.
-func (c *KafkaConsumerAdapter) Consume(
+func (c *KafkaConsumer) Consume(
 	ctx context.Context,
 ) error {
 	if c.Consumer == nil {
-		return fmt.Errorf("%w: consumer group not connected", apperror.ErrUnavailable)
+		return errs.UnavailableErr("Kafka group consumer not initialized")
 	}
 
 	for {
@@ -82,12 +82,12 @@ func (c *KafkaConsumerAdapter) Consume(
 }
 
 // Close shuts down the consumer group connection gracefully.
-func (c *KafkaConsumerAdapter) Close() error {
+func (c *KafkaConsumer) Close() error {
 	if c.Consumer != nil {
 		return c.Consumer.Close()
 	}
 	return nil
 }
 
-// Ensure KafkaConsumerAdapter implements the MessageQueueConsumer interface.
-var _ ports.MessageQueueConsumer = (*KafkaConsumerAdapter)(nil)
+// Ensure KafkaConsumer implements the MessageQueueConsumer interface.
+var _ infrastructure.MessageQueueConsumer = (*KafkaConsumer)(nil)
