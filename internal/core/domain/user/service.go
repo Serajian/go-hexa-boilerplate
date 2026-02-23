@@ -1,4 +1,3 @@
 package user
 
-type Service struct {
-}
+type Service struct{}

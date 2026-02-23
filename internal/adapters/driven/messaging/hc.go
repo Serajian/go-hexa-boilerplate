@@ -1,0 +1,33 @@
+package messaging
+
+import (
+	"context"
+	"encoding/json"
+
+	"boilerplate/infrastructure"
+	"boilerplate/internal/core/domain/hc"
+	"boilerplate/internal/core/shared/model"
+	"boilerplate/pkg/traceid"
+)
+
+type HcAdapter struct {
+	producer infrastructure.MessageQueueProducer
+}
+
+func NewHcAdapter(p infrastructure.MessageQueueProducer) *HcAdapter {
+	return &HcAdapter{
+		producer: p,
+	}
+}
+
+func (p *HcAdapter) Name() string { return "MESSAGING" }
+
+func (p *HcAdapter) Check(ctx context.Context) error {
+	msg := map[string]interface{}{"hc": "check Kafka producer health"}
+	jsonMSG, _ := json.Marshal(msg)
+
+	hcTopic := model.HCTopic
+	return p.producer.Produce(ctx, hcTopic.String(), traceid.Get(ctx), jsonMSG)
+}
+
+var _ hc.Driven = (*HcAdapter)(nil)
