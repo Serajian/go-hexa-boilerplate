@@ -110,13 +110,13 @@ func (app *App) Start(ctx context.Context) {
 	app.Add(3)
 	go app.safeRun(ctx, "httpserver", func() {
 		if err := app.httpServer.Start(ctx); err != nil {
-			logger.From(ctx).Error("start http server", "error", err.Error())
+			logger.From(ctx).Error("failed http server", "error", err.Error())
 		}
 	})
 	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
 	go app.safeRun(ctx, "Kafka consumer", func() {
 		if err := app.messaging.GetKafkaConsumer().Consume(ctx); err != nil {
-			logger.From(ctx).Fatal("start Kafka consumer", "error", err.Error())
+			logger.From(ctx).Error("failed Kafka consumer", "error", err.Error())
 		}
 	})
 }

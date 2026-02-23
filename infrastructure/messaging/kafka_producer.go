@@ -110,6 +110,7 @@ func (p *KafkaProducer) Produce(
 			Error("failed produce message", "partition", partition, "offset", offset, "err", err, "topic", topic, "key", key)
 		return errs.UnavailableErr("failed to produce message").WithErr(err)
 	}
+
 	return nil
 }
 
