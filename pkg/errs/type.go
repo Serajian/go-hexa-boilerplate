@@ -4,7 +4,6 @@ type Type string
 
 // Core application/domain errors
 var (
-	ErrEmpty          Type = "EMPTY"
 	ErrDuplicateEntry Type = "DUPLICATE_ENTRY"
 	ErrNotFound       Type = "NOT_FOUND"
 	ErrInvalidInput   Type = "INVALID_INPUT"
