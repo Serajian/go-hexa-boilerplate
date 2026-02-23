@@ -2,7 +2,6 @@ package game
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"boilerplate/pkg/errs"
@@ -15,6 +14,15 @@ const (
 	InactiveGame Status = "INACTIVE"
 )
 
+func (gs *Status) Validate() error {
+	switch *gs {
+	case ActiveGame, InactiveGame:
+		return nil
+	default:
+		return errs.BadRequestErr("invalid game status")
+	}
+}
+
 func (gs *Status) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(*gs))
 }
@@ -25,11 +33,10 @@ func (gs *Status) UnmarshalJSON(s []byte) error {
 		return err
 	}
 	normalized := strings.ToUpper(status)
-	switch normalized {
-	case string(ActiveGame), string(InactiveGame):
-		*gs = Status(normalized)
-		return nil
-	default:
-		return fmt.Errorf("%w: unknown game status: %s", errs.ErrInvalidInput, normalized)
+
+	st := Status(normalized)
+	if err := st.Validate(); err != nil {
+		return err
 	}
+	return nil
 }

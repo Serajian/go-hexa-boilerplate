@@ -52,7 +52,7 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	// Create a new consumer group instance
 	consumer, err := sarama.NewConsumerGroup(brokers, c.Config.GroupID, cfg)
 	if err != nil {
-		return fmt.Errorf("%w: failed to consume message: %w", errs.ErrUnavailable, err)
+		return errs.UnavailableErr("failed to connect to Kafka consumer").WithErr(err)
 	}
 
 	c.Consumer = consumer
@@ -68,7 +68,7 @@ func (c *KafkaConsumer) Consume(
 	ctx context.Context,
 ) error {
 	if c.Consumer == nil {
-		return fmt.Errorf("%w: consumer group not connected", errs.ErrUnavailable)
+		return errs.UnavailableErr("Kafka group consumer not initialized")
 	}
 
 	for {

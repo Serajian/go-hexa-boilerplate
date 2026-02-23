@@ -98,7 +98,7 @@ func (r *MQRegistry) Close() error {
 func (r *MQRegistry) getProducer(name string) (infrastructure.MessageQueueProducer, error) {
 	producer, exists := r.producers[name]
 	if !exists {
-		return nil, fmt.Errorf("%w: no producer found for name %s", errs.ErrInvalidInput, name)
+		return nil, errs.NotFoundErr("no protocol found by this name: " + name)
 	}
 	return producer, nil
 }
@@ -106,7 +106,7 @@ func (r *MQRegistry) getProducer(name string) (infrastructure.MessageQueueProduc
 func (r *MQRegistry) getConsumer(name string) (infrastructure.MessageQueueConsumer, error) {
 	consumer, exists := r.consumers[name]
 	if !exists {
-		return nil, fmt.Errorf("%w: no consumer found for name %s", errs.ErrInvalidInput, name)
+		return nil, errs.NotFoundErr("no consumer found by this name: " + name)
 	}
 	return consumer, nil
 }

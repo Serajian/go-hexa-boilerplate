@@ -74,6 +74,7 @@ func TooManyErr(
 ) *AppError {
 	return New(ErrTooMany, msg, http.StatusTooManyRequests)
 }
+
 func UnavailableErr(msg string) *AppError {
 	return New(ErrUnavailable, msg, http.StatusServiceUnavailable)
 }

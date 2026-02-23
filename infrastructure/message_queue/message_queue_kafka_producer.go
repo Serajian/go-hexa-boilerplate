@@ -65,11 +65,7 @@ func (p *KafkaProducer) Connect(ctx context.Context) error {
 	// Create a new SyncProducer with the above config
 	producer, err := sarama.NewSyncProducer(brokers, cfg)
 	if err != nil {
-		return fmt.Errorf(
-			"%w: failed to connect to Kafka Producer: %w",
-			errs.ErrUnavailable,
-			err,
-		)
+		return errs.UnavailableErr("failed to connect to Kafka producer").WithErr(err)
 	}
 
 	// Assign the producer to the adapter
@@ -110,13 +106,9 @@ func (p *KafkaProducer) Produce(
 	// Send the message synchronously and capture partition/offset
 	partition, offset, err := p.Producer.SendMessage(message)
 	if err != nil {
-		return fmt.Errorf(
-			"%w: failed to produce message: %w, partiotion:%d, offset: %d",
-			errs.ErrUnavailable,
-			err,
-			partition,
-			offset,
-		)
+		logger.From(ctx).
+			Error("failed produce message", "partition", partition, "offset", offset, "err", err, "topic", topic, "key", key)
+		return errs.UnavailableErr("failed to produce message").WithErr(err)
 	}
 	return nil
 }

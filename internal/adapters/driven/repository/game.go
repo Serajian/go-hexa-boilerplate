@@ -1,12 +1,13 @@
 package repository
 
 import (
-	"boilerplate/infrastructure/registry"
-	"boilerplate/internal/core/domain/game"
-	"boilerplate/pkg/dbscanner"
 	"context"
 	"database/sql"
 	"errors"
+
+	"boilerplate/infrastructure/registry"
+	"boilerplate/internal/core/domain/game"
+	"boilerplate/pkg/dbscanner"
 )
 
 type GameRepository struct {
