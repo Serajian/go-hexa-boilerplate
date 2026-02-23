@@ -6,7 +6,8 @@ import (
 )
 
 type Container struct {
-	HcMessaging hc.Driven
-	HcRepo      hc.Driven
-	GameRepo    game.Driven
+	HcMessaging   hc.Driven
+	HcRepo        hc.Driven
+	GameRepo      game.Repository
+	GamePublisher game.Publisher
 }

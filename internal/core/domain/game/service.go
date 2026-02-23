@@ -5,10 +5,10 @@ import (
 )
 
 type Service struct {
-	repo Driven
+	repo Repository
 }
 
-func NewService(repo Driven) *Service {
+func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
 

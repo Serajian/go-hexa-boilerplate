@@ -10,11 +10,11 @@ import (
 	"boilerplate/config"
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/adapters/driven"
-	"boilerplate/internal/adapters/driven/messaging"
+	"boilerplate/internal/adapters/driven/publisher"
 	"boilerplate/internal/adapters/driven/repository"
 	"boilerplate/internal/adapters/driving"
 	"boilerplate/internal/adapters/driving/http"
-	"boilerplate/internal/adapters/driving/mq"
+	"boilerplate/internal/adapters/driving/receiver"
 	"boilerplate/internal/core/domain/game"
 	"boilerplate/internal/core/domain/hc"
 	"boilerplate/pkg/logger"
@@ -28,7 +28,7 @@ type App struct {
 	driving    *driving.Container
 	db         *registry.DBRegistry
 	httpServer *registry.HTTPServerRegistry
-	mq         *registry.MQRegistry
+	messaging  *registry.MessagingRegistry
 	scheduler  *scheduler.Scheduler
 }
 
@@ -46,12 +46,12 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.db = dbRegistry
 
 	// 2) initialize message queue
-	handler := mq.NewConsumerHandler()
-	mqRegistry, err := registry.NewMQRegistry(ctx, handler)
+	handler := receiver.NewConsumerHandler()
+	mRegistry, err := registry.NewMessagingRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
 	}
-	app.mq = mqRegistry
+	app.messaging = mRegistry
 
 	// 3) initialize driven adapters
 	adapters := app.initDrivenAdapters(ctx)
@@ -75,16 +75,18 @@ func Initialize(ctx context.Context) (*App, error) {
 }
 
 func (app *App) initDrivenAdapters(ctx context.Context) *driven.Container {
-	hcMessaging := messaging.NewHcAdapter(app.mq.GetKafkaProducer())
+	hcMessaging := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
+	gamePublisher := publisher.NewAdapter(app.messaging)
 	hcRepo := repository.NewHcAdapter(app.db)
 	gameRepo := repository.NewGameRepository(app.db)
 
 	logger.From(ctx).Info("driven adapters initialized")
 
 	return &driven.Container{
-		HcMessaging: hcMessaging,
-		HcRepo:      hcRepo,
-		GameRepo:    gameRepo,
+		HcMessaging:   hcMessaging,
+		HcRepo:        hcRepo,
+		GameRepo:      gameRepo,
+		GamePublisher: gamePublisher,
 	}
 }
 
@@ -113,7 +115,7 @@ func (app *App) Start(ctx context.Context) {
 	})
 	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
 	go app.safeRun(ctx, "Kafka consumer", func() {
-		if err := app.mq.GetKafkaConsumer().Consume(ctx); err != nil {
+		if err := app.messaging.GetKafkaConsumer().Consume(ctx); err != nil {
 			logger.From(ctx).Fatal("start Kafka consumer", "error", err.Error())
 		}
 	})
@@ -129,9 +131,9 @@ func (app *App) Stop(ctx context.Context) {
 		}
 	}
 
-	if app.mq != nil {
-		if err := app.mq.Close(); err != nil {
-			logger.From(ctx).Error("close mq", "error", err.Error())
+	if app.messaging != nil {
+		if err := app.messaging.Close(); err != nil {
+			logger.From(ctx).Error("close messaging", "error", err.Error())
 		}
 	}
 
