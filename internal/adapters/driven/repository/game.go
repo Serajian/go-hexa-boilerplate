@@ -1,13 +1,12 @@
 package repository
 
 import (
-	"context"
-	"fmt"
-
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/core/domain/game"
 	"boilerplate/pkg/dbscanner"
-	"boilerplate/pkg/errs"
+	"context"
+	"database/sql"
+	"errors"
 )
 
 type GameRepository struct {
@@ -27,14 +26,17 @@ ON CONFLICT (name, start_date, end_date) DO NOTHING
 	result, err := g.db.GetPostgres().
 		ExecContext(ctx, query, gameData.Name, gameData.DefaultLeagueID, gameData.StartDate, gameData.EndDate, gameData.Status)
 	if err != nil {
-		return err
+		if errors.Is(err, sql.ErrNoRows) {
+			return game.ErrNotFound.WithErr(err)
+		}
+		return game.ErrInternal.WithErr(err)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
+		return game.ErrInternal.WithErr(err)
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: game %s already exists", errs.ErrDuplicateEntry, gameData.Name)
+		return game.ErrDuplicate
 	}
 	return nil
 }
@@ -48,7 +50,7 @@ WHERE id = $1 AND d_at IS NULL
 
 	row := g.db.GetPostgres().QueryRowContext(ctx, query, id)
 
-	return dbscanner.ScanGame(row)
+	return scanGame(row)
 }
 
 func (g *GameRepository) UpdateByID(ctx context.Context, game *game.Entity) (*game.Entity, error) {
@@ -66,7 +68,7 @@ RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, 
 	row := g.db.GetPostgres().
 		QueryRowContext(ctx, query, game.ID, game.Name, game.DefaultLeagueID, game.StartDate, game.EndDate, game.Status)
 
-	return dbscanner.ScanGame(row)
+	return scanGame(row)
 }
 
 func (g *GameRepository) DeleteByID(ctx context.Context, id int) error {
@@ -84,10 +86,32 @@ WHERE id = $1 AND d_at IS NULL
 		return err
 	}
 	if rows == 0 {
-		return fmt.Errorf("%w: game %d not found", errs.ErrNotFound, id)
+		return game.ErrNotFound
 	}
 
 	return nil
 }
 
 var _ game.Driven = (*GameRepository)(nil)
+
+func scanGame(row dbscanner.Scanner) (*game.Entity, error) {
+	var g game.Entity
+	err := row.Scan(
+		&g.ID,
+		&g.Name,
+		&g.DefaultLeagueID,
+		&g.StartDate,
+		&g.EndDate,
+		&g.Status,
+		&g.IAT,
+		&g.UAT,
+		&g.DAT,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, game.ErrNotFound
+		}
+		return nil, err
+	}
+	return &g, nil
+}

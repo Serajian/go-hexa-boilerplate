@@ -55,13 +55,17 @@ func (t *Tracker) FailStep(name string, err error) {
 func (t *Tracker) Done() {
 	logger.Debug(
 		t.eventName,
-		"steps",
-		t.steps,
+		"has_fail",
+		t.failed > 0,
+		"is_finish",
+		t.passed == t.total,
 		"total",
 		t.total,
 		"passed",
 		t.passed,
 		"failed",
 		t.failed,
+		"steps",
+		t.steps,
 	)
 }

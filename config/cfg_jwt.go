@@ -22,13 +22,13 @@ type JWTConfig struct {
 
 func (cfg *JWTConfig) Validate() error {
 	if len(cfg.signature) == 0 {
-		return errs.NewErrInternal("jwt signature is empty")
+		return errs.InternalErr("jwt signature is empty")
 	}
 	if cfg.leeway < 0 {
-		return errs.NewErrInternal("jwt leeway is invalid")
+		return errs.InternalErr("jwt leeway is invalid")
 	}
 	if cfg.validDuration <= 0 {
-		return errs.NewErrInternal("jwt valid duration is invalid")
+		return errs.InternalErr("jwt valid duration is invalid")
 	}
 	return nil
 }
@@ -55,7 +55,7 @@ func (cfg *JWTConfig) ParserWithClaims(tokenStr string, claims jwt.Claims) (*jwt
 		claims,
 		func(token *jwt.Token) (interface{}, error) {
 			if token.Method.Alg() != cfg.SigningMethod().Alg() {
-				return nil, errs.NewErrUnauthorized("invalid signing method")
+				return nil, errs.UnauthorizedErr("invalid signing method")
 			}
 			return cfg.Signature(), nil
 		},

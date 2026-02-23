@@ -64,8 +64,20 @@ func buildSuccess(traceID string, status int, data interface{}, msg string) (int
 }
 
 // buildError constructs an error response mapped to an HTTP status code
-func buildError(err error, traceID, msg string) (int, ErrorResponse) {
+func buildError(err error, traceID, message string) (int, ErrorResponse) {
 	status := errs.HTTPStatus(err)
+
+	// defaults
+	reason := "something went wrong"
+	msg := "something went wrong"
+
+	if err != nil {
+		reason = err.Error()
+	}
+
+	if message != "" {
+		msg = message
+	}
 
 	resp := ErrorResponse{
 		Metadata: Metadata{
@@ -73,8 +85,8 @@ func buildError(err error, traceID, msg string) (int, ErrorResponse) {
 			Timestamp: time.Now().Format(time.RFC3339),
 		},
 		Error: Error{
-			Reason:  err.Error(), // The raw error (technical reason)
-			Message: msg,         // Custom error message for the client
+			Reason:  reason, // The raw error (technical reason)
+			Message: msg,    // Custom error message for the client
 		},
 	}
 

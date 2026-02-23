@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"strconv"
 
 	"boilerplate/internal/adapters/driving/http/dto"
@@ -22,11 +21,10 @@ func NewGameAdminHandler(s game.Driving) *GameAdminHandler {
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
-	adminGroup := r
 	{
-		adminGroup.POST("/create", gah.create)
-		adminGroup.GET("/", gah.get)
-		adminGroup.PATCH("/", gah.update)
+		r.POST("/create", gah.create)
+		r.GET("/", gah.get)
+		r.PATCH("/", gah.update)
 	}
 }
 
@@ -41,8 +39,8 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		tracker.FailStep("parsed request JSON", err)
 		httpresponse.Err(
 			c,
-			fmt.Errorf("%w: %w", errs.ErrInvalidInput, err),
-			"error parsing request",
+			errs.BadRequestErr("invalid request body"),
+			err.Error(),
 		)
 		return
 	}
@@ -77,8 +75,8 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	gameID := c.Query("id")
 
 	if gameID == "" {
-		tracker.FailStep("check params", errs.ErrInvalidInput)
-		httpresponse.Err(c, errs.ErrInvalidInput, "you must provide a game ID or game name")
+		tracker.FailStep("check params", errs.BadRequestErr("game_id is empty"))
+		httpresponse.Err(c, errs.BadRequestErr("game_id is empty"), "you must provide a game_id")
 		return
 	}
 	tracker.Step("check params")
@@ -89,8 +87,8 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 		tracker.FailStep("parse id", err)
 		httpresponse.Err(
 			c,
-			errs.NewErrInvalidInput("invalid game_id"),
-			"id must be an int",
+			errs.BadRequestErr("invalid game_id"),
+			"",
 		)
 		return
 	}
@@ -118,8 +116,8 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		tracker.FailStep("parsed request JSON", err)
 		httpresponse.Err(
 			c,
-			fmt.Errorf("%w: %w", errs.ErrInvalidInput, err),
-			"error parsing request",
+			errs.BadRequestErr("invalid request body"),
+			err.Error(),
 		)
 		return
 	}
