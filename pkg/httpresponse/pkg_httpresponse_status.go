@@ -1,8 +1,9 @@
 package httpresponse
 
 import (
-	"boilerplate/pkg/errs"
 	"net/http"
+
+	"boilerplate/pkg/errs"
 )
 
 // HTTPStatus maps app errors to HTTP status codes
