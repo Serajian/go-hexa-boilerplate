@@ -12,44 +12,93 @@
 
 ## 📂 Directory Structure
 
-```
-project/
-│
-├── main.go                  # Entry point (composition root)
-├── bootstrap/               # Application bootstrap (logger, config, ...)
-│   └── bootstrap.go
-│
-├── internal/                # Business logic (Hexagonal Core)
-│   ├── core/                # Domain Layer
-│   │   ├── entities/        # Entities (Order, User, ...)
-│   │   ├── services/        # Domain Services (OrderService, ...)
-│   │   └── valueobjects/    # Value Objects (Email, OrderID, ...)
-│   │
-│   ├── ports/               # Ports (Interfaces)
-│   │   ├── order_repository.go
-│   │   └── event_publisher.go
-│   │
-│   ├── usecase/             # Application Layer (UseCases)
-│   │   └── place_order.go
-│   │
-│   └── adapters/            # Adapters (Implementations)
-│       ├── driving/         # Driving Adapters (inputs)
-│       │   ├── http/        # HTTP / gRPC handlers
-│       │   └── cli/         # CLI Commands (e.g. migrate)
-│       │
-│       └── driven/          # Driven Adapters (outputs)
-│           ├── db/          # Database (Postgres, Redis, ...)
-│           ├── mq/          # Message Queue (Kafka, ...)
-│           └── cache/       # Cache (Redis)
-│
-├── infrastructure/          # Wiring / Infra connections
-│   ├── registry/            # Dependency Injection
-│   ├── db/                  # DB connection + migrations
-│   ├── mq/                  # MQ connection (Kafka, ...)
-│   └── metrics/             # Prometheus / Grafana
-│
-└── pkg/                     # Shared utils (logger, errors, scheduler, ...)
+```txt
+.
+├── Makefile                          # دستورات build/test/lint/run و کارهای تکراری توسعه
+├── README.md                         # توضیحات پروژه، نحوه اجرا، معماری، قراردادها
+├── main.go                            # entrypoint: load config + bootstrap + start
+├── bootstrap                         # بوت‌استرپ و wire کردن dependencyها
+│   └── bootstrap.go                  # ساخت container/registryها و آماده‌سازی اجرای اپ
+├── config                            # کانفیگ‌ها و ENV parsing
+├── deployment                        # فایل‌های دیپلوی/لوکال استک (Docker و observability)
+│   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
+│       ├── Dockerfile                # دستور ساخت image اپ
+│       ├── docker-compose.yml        # استک لوکال: db/redis/monitoring/...
+│       ├── init                      # اسکریپت‌های init برای سرویس‌ها
+│       │   └── init.sql              # init/seed دیتابیس برای محیط لوکال
+│       ├── prometheus                # کانفیگ Prometheus
+│       │   └── prometheus.yml        # scrape targets / rules (اگر تعریف شده)
+│       ├── promtail                  # کانفیگ Promtail برای جمع‌آوری لاگ
+│       │   └── promtail-config.yml   # ارسال لاگ‌ها به Loki
+│       └── volumes                   # داده‌های persist شده سرویس‌های لوکال (runtime data)
+├── infrastructure                    # پیاده‌سازی‌های infra و lifecycle management
+│   ├── database                      # اتصال دیتابیس‌ها + migrationها
+│   │   ├── database_postgres.go      # init/pool/connection برای Postgres
+│   │   ├── database_redis.go         # init/client برای Redis
+│   │   └── migrations                # فایل‌های migration (schema evolution)
+│   │       ├── 0000_create_general.up.sql  # مایگریشن پایه
+│   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
+│   ├── dependencies.go               # سازنده‌ها/پکیج‌های کمکی برای ساخت dependencyهای infra
+│   ├── httpserver                    # setup سرور HTTP در سطح infra
+│   │   └── http_server.go            # start/stop/graceful server wiring
+│   ├── messaging                     # آداپترهای messaging (Kafka)
+│   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
+│   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)
+│   ├── metrics                       # متریک‌ها و instrumentation (Prometheus و ...)
+│   └── registry                      # رجیستری lifecycle منابع (db/http/messaging)
+│       ├── registry_db.go            # مدیریت چرخه عمر DBها
+│       ├── registry_http.go          # مدیریت چرخه عمر HTTP server
+│       └── registry_messaging.go     # مدیریت چرخه عمر consumer/producerها
+├── internal                          # هسته hexagonal + آداپترها
+│   ├── adapters                      # adapters (driving/driven)
+│   │   ├── driven                    # outbound adapters (هسته -> بیرون)
+│   │   │   ├── container.go          # ساخت و نگه‌داری outbound adapterها
+│   │   │   ├── publisher             # publish eventها به MQ
+│   │   │   │   ├── game_publisher.go # publisher دامنه game
+│   │   │   │   └── hc_publisher.go   # publisher health-check/heartbeat
+│   │   │   └── repository            # persistence adapters (DB/Cache)
+│   │   │       ├── game_repo.go      # repo دامنه game
+│   │   │       └── hc_repo.go        # repo health-check
+│   │   └── driving                   # inbound adapters (بیرون -> هسته)
+│   │       ├── container.go          # ساخت و نگه‌داری inbound adapterها
+│   │       ├── http                  # HTTP adapter (API + middleware + dto)
+│   │       │   ├── api               # handlerها/routeهای API
+│   │       │   ├── dto               # DTOهای request/response و mapping
+│   │       │   ├── http_handler.go   # setup router و اتصال handlerها
+│   │       │   └── middleware        # middlewareها (auth/log/trace/recovery/...)
+│   │       └── receiver              # دریافت پیام‌ها به عنوان ورودی سیستم
+│   │           └── message_consumer.go # consumer inbound که usecase/service را صدا می‌زند
+│   └── core                          # domain core (business logic)
+│       ├── domain                    # ماژول‌های دامنه
+│       │   ├── game                  # bounded-context: game
+│       │   │   ├── entity.go         # entity/aggregateهای game
+│       │   │   ├── errors.go         # خطاهای business دامنه game
+│       │   │   ├── port.go           # ports/interfaces دامنه game
+│       │   │   ├── service.go        # سرویس/یوزکیس‌های game
+│       │   │   └── types.go          # type/VO/enums مخصوص game
+│       │   ├── hc                    # bounded-context: health-check
+│       │   └── user                  # bounded-context: user
+│       └── shared                    # مدل‌ها/تایپ‌های مشترک بین دامنه‌ها
+│           └── model
+├── pkg                               # ابزارهای عمومی/فنی (cross-cutting)
+│   ├── auth                          # ابزار auth
+│   ├── dbscanner                     # helperهای اسکن نتیجه DB
+│   ├── errs                          # error utilities مشترک
+│   ├── httpclient                    # wrapper برای http client
+│   ├── httpresponse                  # استاندارد responseها
+│   ├── logger                        # لاگر مشترک
+│   ├── scheduler                     # زمان‌بند jobها
+│   ├── stepdebug                     # step-based debugging/tracing
+│   └── traceid                       # تولید و حمل trace_id
+├── go.mod                            # تعریف module و dependencyها
+├── go.sum                            # checksum dependencyها
+├── public                            # assetهای عمومی (static/templates)
+│   └── templates
+│       └── index.html                # template استاتیک/SSR (اگر استفاده شود)
+└── scripts                           # اسکریپت‌های کمکی
+    └── gen-ports-env.sh              # تولید env/portها یا helper برای dev/deploy
 
+78 directories, 79 files              # خروجی آماری tree
 ```
 
 ---
@@ -275,75 +324,19 @@ flowchart TD
 This project uses **Makefile** to simplify development tasks.  
 Make sure you have Go installed and `$GOPATH/bin` (or `$HOME/go/bin`) added to your `PATH`.
 
+you can get help by:
+````bash
+make help
+````
 ---
 
-## ⚙️ 1. Setup Development Environment
+## ⚙️ Setup Development Environment
 
 First, install all required dev tools (formatter, linters, etc.):
 
 ```bash
-make setup-dev
+make at-first
 ```
-## 🛠️ 2. Common Commands
-# 📖 Makefile Usage
-
-| Category                 | Command              | Description |
-|--------------------------|----------------------|-------------|
-| ⚙️ **Development Setup** | `make setup-dev`     | Install development tools (golines, gofumpt, ineffassign, golangci-lint, misspell) |
-| 📦 **Dependencies**      | `make deps`          | Download and tidy Go module dependencies (`go mod tidy && go mod download`) |
-| 🧹 **Code Quality**      | `make format`        | Format and clean up code (goimports, gofmt, gofumpt, golines, vet, ineffassign, misspell) |
-|                          | `make lint`          | Run golangci-lint to check for issues |
-|                          | `make lint-fix`      | Run golangci-lint with auto-fix |
-|                          | `make autodoc`       | Detect exported funcs/types missing comments |
-|                          | `make check-vet`     | Run `go vet` for static analysis |
-| 🧪 **Testing**           | `make test`          | Run all unit tests with race detector and coverage |
-|                          | `make bench`         | Run benchmarks (`go test -bench=.`) |
-| 🔨 **Build & Run**       | `make build`         | Build Go binary into `./build/boilerplate` |
-|                          | `make run`           | Run the application locally |
-|                          | `make clean`         | Remove build artifacts and coverage file |
-| 🗄️ **Database**         | `make migrate-up`    | Apply all database migrations |
-|                          | `make migrate-down`  | Roll back the last migration |
-| 🐳 **Docker**            | `make docker-build`  | Build Docker image |
-|                          | `make docker-up`     | Start services with Docker Compose |
-|                          | `make docker-down`   | Stop services with Docker Compose |
-|                          | `make del-volumes`   | Stop Docker Compose and remove `volumes` and `init` folders |
-|                          | `make reset-docker`  | Reset Docker environment: down → remove volumes/init → up |
-| 🧾 **Project Checks**    | `make check`         | Run full checks (deps, setup-dev, format, vet, tests) |
-|                          | `make check-lite`    | Run lightweight checks (lint-fix, lint, vet, format) – for pre-commit |
-| 🗑️ **clean branches**    | `make clean-branches`| Delete all local branches except master and dev |
-
-
-#### ✅ With these commands, your development workflow will stay consistent, clean, and automated.
-
----
-
-# 📄 Add Pre-Commit Hook Section
-
-## 🔒 Git Hooks
-
-This project uses a **pre-commit hook** to enforce code quality before commits.  
-It runs `golangci-lint`, `format`, and other checks automatically.
-
-### Setup
-
-Run the following command once to enable project-specific git hooks:
-
-```bash
-git config core.hooksPath .githooks
-chmod +x .githooks/pre-commit
-```
-
-#### What happens on commit?
-
-Every time you run git commit, the following will execute automatically:
-
-- make lint-fix → Autofix lint issues
-
-- make lint → Verify no issues remain
-
-- make format → Format & clean up the code
-
-If any step fails, the commit will be blocked until fixed ✅
 
 #### 🛠️ Developer Workflow with Pre-Commit
 
@@ -355,28 +348,7 @@ If all pass → commit succeeds.
 
 If not → fix issues and re-commit.
 
----
 
-### 📋 Enabled Linters with Examples
-
-| **Linter**     | **What it checks**                                                | **Before (❌)**                                                                 | **After (✅)**                                                                 |
-|-----------------|-------------------------------------------------------------------|--------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| `govet`        | Suspicious constructs (shadowed vars, unreachable code, fmt misuse, etc.) | ```go\nx := 1\nx := 2 // redeclared\n```                                       | ```go\nx := 1\nx = 2 // reassigned\n```                                        |
-| `staticcheck`  | Bug detection, stylecheck (exported funcs/types must have comments), deprecated APIs | ```go\n// missing comment\nfunc DoWork() {}\n```                              | ```go\n// DoWork handles background jobs.\nfunc DoWork() {}\n```              |
-| `unused`       | Finds unused funcs, vars, consts, struct fields                   | ```go\nvar temp = 5 // never used\n```                                         | ```go\n// removed unused var\n```                                              |
-| `errcheck`     | Ensures errors are not ignored                                    | ```go\nio.Copy(dst, src) // error ignored\n```                                | ```go\nif _, err := io.Copy(dst, src); err != nil { log.Fatal(err) }\n```     |
-| `gocyclo`      | Flags functions with high cyclomatic complexity                   | ```go\nfunc calc(x int){if x>0{if x>10{if x>20{...}}}}\n```                   | Break into smaller functions for readability & testability.                   |
-| `forbidigo`    | Blocks forbidden funcs (e.g., `fmt.Print`)                        | ```go\nfmt.Println(\"debug\")\n```                                             | ```go\nlogger.Info(\"debug\")\n```                                             |
-| `ineffassign`  | Detects assignments never used                                    | ```go\nerr := doWork()\nerr = nil // overwrites before check\n```              | ```go\nif err := doWork(); err != nil { return err }\n```                      |
-| `prealloc`     | Suggests slice preallocation when len is known                    | ```go\ns := []int{}\nfor i:=0;i<100;i++{s=append(s,i)}\n```                   | ```go\ns := make([]int,0,100)\nfor i:=0;i<100;i++{s=append(s,i)}\n```        |
-| `dupl`         | Finds duplicate code blocks                                       | ```go\nif u==\"admin\"{...}\nif u==\"root\"{...}\n```                          | Extract into helper: ```go\ncheckUser(u)\n```                                  |
-| `misspell`     | Spelling mistakes in comments/strings                             | ```go\n// Receive data\n```                                                    | ```go\n// Receive data\n```                                                    |
-| `goconst`      | Detects repeated literals (strings/numbers) and suggests constants| ```go\nif role==\"admin\"{...}\nif user==\"admin\"{...}\n```                   | ```go\nconst RoleAdmin=\"admin\"\nif role==RoleAdmin{...}\n```                 |
-
-### Run linters
-```bash
-make lint
-```
 ---
 
 # 📌 Gin — Binding + Validation Tags
