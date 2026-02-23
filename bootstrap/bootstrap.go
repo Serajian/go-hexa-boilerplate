@@ -10,11 +10,13 @@ import (
 	"boilerplate/config"
 	"boilerplate/infrastructure/registry"
 	"boilerplate/internal/adapters/driven"
-	"boilerplate/internal/adapters/driven/db"
-	"boilerplate/internal/adapters/driven/mq_driven"
+	"boilerplate/internal/adapters/driven/messaging"
+	"boilerplate/internal/adapters/driven/repository"
+	"boilerplate/internal/adapters/driving"
 	"boilerplate/internal/adapters/driving/http"
-	"boilerplate/internal/adapters/driving/mq_driving"
-	"boilerplate/internal/usecase"
+	"boilerplate/internal/adapters/driving/mq"
+	"boilerplate/internal/core/domain/game"
+	"boilerplate/internal/core/domain/hc"
 	"boilerplate/pkg/logger"
 	"boilerplate/pkg/scheduler"
 )
@@ -22,8 +24,8 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	driven     *driven.Driven
-	uc         *usecase.Container
+	driven     *driven.Container
+	driving    *driving.Container
 	db         *registry.DBRegistry
 	httpServer *registry.HTTPServerRegistry
 	mq         *registry.MQRegistry
@@ -44,23 +46,23 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.db = dbRegistry
 
 	// 2) initialize message queue
-	handler := mq_driving.NewConsumerHandler()
+	handler := mq.NewConsumerHandler()
 	mqRegistry, err := registry.NewMQRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
 	}
 	app.mq = mqRegistry
 
-	// 3) initialize adapters
+	// 3) initialize driven adapters
 	adapters := app.initDrivenAdapters(ctx)
 	app.driven = adapters
 
-	// 4) initialize use cases
-	useCases := app.initUseCases(ctx)
-	app.uc = useCases
+	// 4) initialize ports
+	srvContainer := app.initPorts(ctx, app.driven)
+	app.driving = srvContainer
 
 	// 5) initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.uc)
+	handlerHTTP := http.NewGinAdapter(app.driving)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
@@ -72,37 +74,30 @@ func Initialize(ctx context.Context) (*App, error) {
 	return app, err
 }
 
-func (app *App) initDrivenAdapters(ctx context.Context) *driven.Driven {
-	kafkaProducerHC := mq_driven.NewKafkaProducerHealth(app.mq.GetKafkaProducer())
-	postgresHC := db.NewPostgresHealth(app.db)
-	redisHC := db.NewRedisHealth(app.db)
-	kafka := mq_driven.NewKafkaProducer(app.mq)
-	postgresGame := db.NewPostgresGame(app.db)
+func (app *App) initDrivenAdapters(ctx context.Context) *driven.Container {
+	hcMessaging := messaging.NewHcAdapter(app.mq.GetKafkaProducer())
+	hcRepo := repository.NewHcAdapter(app.db)
+	gameRepo := repository.NewGameRepository(app.db)
 
 	logger.From(ctx).Info("driven adapters initialized")
 
-	return &driven.Driven{
-		KafkaProducerHC: kafkaProducerHC,
-		PostgresHC:      postgresHC,
-		RedisHC:         redisHC,
-		Kafka:           kafka,
-		PostgresGame:    postgresGame,
+	return &driven.Container{
+		HcMessaging: hcMessaging,
+		HcRepo:      hcRepo,
+		GameRepo:    gameRepo,
 	}
 }
 
-func (app *App) initUseCases(ctx context.Context) *usecase.Container {
-	ucHC := usecase.NewCheckHealth(
-		app.driven.PostgresHC,
-		app.driven.RedisHC,
-		app.driven.KafkaProducerHC,
-	)
-	ucGame := usecase.NewGameAdmin(app.driven.PostgresGame)
+func (app *App) initPorts(ctx context.Context, adapters *driven.Container) *driving.Container {
+	hcService := hc.NewService(adapters.HcRepo, adapters.HcMessaging)
 
-	logger.From(ctx).Info("use cases initialized")
+	gameService := game.NewService(adapters.GameRepo)
 
-	return &usecase.Container{
-		HC:   ucHC,
-		Game: ucGame,
+	logger.From(ctx).Info("ports initialized")
+
+	return &driving.Container{
+		HealthCheckSRV: hcService,
+		GameSRV:        gameService,
 	}
 }
 

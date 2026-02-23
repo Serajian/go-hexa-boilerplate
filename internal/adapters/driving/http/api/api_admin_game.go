@@ -5,10 +5,8 @@ import (
 	"strconv"
 
 	"boilerplate/internal/adapters/driving/http/dto"
-	"boilerplate/internal/core/entities"
-	"boilerplate/internal/core/params"
-	"boilerplate/internal/ports"
-	"boilerplate/pkg/apperror"
+	"boilerplate/internal/core/domain/game"
+	"boilerplate/pkg/errs"
 	"boilerplate/pkg/httpresponse"
 	"boilerplate/pkg/stepdebug"
 
@@ -16,18 +14,17 @@ import (
 )
 
 type GameAdminHandler struct {
-	ucGame ports.GameAdminUC
+	srv game.Driving
 }
 
-func NewGameAdminHandler(g ports.GameAdminUC) *GameAdminHandler {
-	return &GameAdminHandler{ucGame: g}
+func NewGameAdminHandler(s game.Driving) *GameAdminHandler {
+	return &GameAdminHandler{srv: s}
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 	adminGroup := r
 	{
 		adminGroup.POST("/create", gah.create)
-		adminGroup.GET("/all", gah.getAll)
 		adminGroup.GET("/", gah.get)
 		adminGroup.PATCH("/", gah.update)
 	}
@@ -44,14 +41,14 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		tracker.FailStep("parsed request JSON", err)
 		httpresponse.Err(
 			c,
-			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			fmt.Errorf("%w: %w", errs.ErrInvalidInput, err),
 			"error parsing request",
 		)
 		return
 	}
 	tracker.Step("parsed request JSON")
 
-	newGame := entities.GameEntity{
+	newGame := &game.Entity{
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
 		StartDate:       reqData.StartDate,
@@ -59,14 +56,15 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		Status:          reqData.Status,
 	}
 
-	resp, err := gah.ucGame.ExecuteCreateGame(ctx, newGame)
+	err := gah.srv.Make(ctx, newGame)
 	if err != nil {
-		tracker.FailStep("execute usecase", err)
+		tracker.FailStep("execute srv", err)
 		httpresponse.Err(c, err, "could not create game")
 		return
 	}
-	tracker.Step("execute usecase")
+	tracker.Step("execute srv")
 
+	resp := &dto.CreateGameResponse{Message: "success"}
 	httpresponse.Created(c, resp, "created game")
 }
 
@@ -77,28 +75,13 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	defer tracker.Done()
 
 	gameID := c.Query("id")
-	gameName := c.Query("name")
 
-	if gameName == "" && gameID == "" {
-		tracker.FailStep("check params", apperror.ErrInvalidInput)
-		httpresponse.Err(c, apperror.ErrInvalidInput, "you must provide a game ID or game name")
+	if gameID == "" {
+		tracker.FailStep("check params", errs.ErrInvalidInput)
+		httpresponse.Err(c, errs.ErrInvalidInput, "you must provide a game ID or game name")
 		return
 	}
 	tracker.Step("check params")
-
-	// Prefer name if provided
-	if gameName != "" {
-		resp, err := gah.ucGame.ExecuteGetGameByName(ctx, gameName)
-		if err != nil {
-			tracker.FailStep("execute usecase by name", err)
-			httpresponse.Err(c, err, "could not get game")
-			return
-		}
-		tracker.Step("execute usecase by name")
-
-		httpresponse.OK(c, resp, "game found")
-		return
-	}
 
 	// Otherwise, use id
 	id, err := strconv.Atoi(gameID)
@@ -106,38 +89,22 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 		tracker.FailStep("parse id", err)
 		httpresponse.Err(
 			c,
-			fmt.Errorf("%w: invalid id", apperror.ErrInvalidInput),
-			"invalid game id",
+			errs.NewErrInvalidInput("invalid game_id"),
+			"id must be an int",
 		)
 		return
 	}
 
-	resp, err := gah.ucGame.ExecuteGetGameByID(ctx, id)
+	g, err := gah.srv.GetByID(ctx, id)
 	if err != nil {
-		tracker.FailStep("execute usecase by id", err)
+		tracker.FailStep("execute srv", err)
 		httpresponse.Err(c, err, "could not get game")
 		return
 	}
-	tracker.Step("execute usecase by id")
+	tracker.Step("execute srv")
 
+	resp := &dto.GetGameResponse{Game: g}
 	httpresponse.OK(c, resp, "game found")
-}
-
-func (gah *GameAdminHandler) getAll(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	tracker := stepdebug.NewTracker(ctx, "handler get all game", 2)
-	defer tracker.Done()
-
-	resp, err := gah.ucGame.ExecuteGetGames(ctx)
-	if err != nil {
-		tracker.FailStep("execute usecase", err)
-		httpresponse.Err(c, err, "could not get games")
-		return
-	}
-	tracker.Step("execute usecase")
-
-	httpresponse.OK(c, resp, "games fetched")
 }
 
 func (gah *GameAdminHandler) update(c *gin.Context) {
@@ -151,28 +118,32 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		tracker.FailStep("parsed request JSON", err)
 		httpresponse.Err(
 			c,
-			fmt.Errorf("%w: %w", apperror.ErrInvalidInput, err),
+			fmt.Errorf("%w: %w", errs.ErrInvalidInput, err),
 			"error parsing request",
 		)
 		return
 	}
 	tracker.Step("parsed request JSON")
 
-	resp, err := gah.ucGame.ExecuteUpdateGamesByID(params.UpdateGameByID{
-		CTX:             ctx,
+	editData := &game.Entity{
 		ID:              reqData.ID,
-		Name:            reqData.Name,
-		DefaultLeagueID: reqData.DefaultLeagueID,
-		StartDate:       reqData.StartDate,
-		EndDate:         reqData.EndDate,
-		Status:          reqData.Status,
-	})
+		Name:            *reqData.Name,
+		DefaultLeagueID: *reqData.DefaultLeagueID,
+		StartDate:       *reqData.StartDate,
+		EndDate:         *reqData.EndDate,
+		Status:          *reqData.Status,
+	}
+	g, err := gah.srv.EditByID(ctx, editData)
 	if err != nil {
-		tracker.FailStep("execute usecase", err)
+		tracker.FailStep("execute srv", err)
 		httpresponse.Err(c, err, "could not update game")
 		return
 	}
-	tracker.Step("execute usecase")
+	tracker.Step("execute srv")
 
+	resp := &dto.UpdateGameResponse{
+		Message: "success",
+		Game:    g,
+	}
 	httpresponse.OK(c, resp, "game updated")
 }

@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"boilerplate/internal/ports"
+	"boilerplate/infrastructure"
 	"boilerplate/pkg/logger"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -27,15 +27,15 @@ type PostgresConfig struct {
 	SSL      bool
 }
 
-// PostgresAdapter is an adapter for interacting with a PostgreSQL database.
+// Postgres is an adapter for interacting with a PostgreSQL database.
 // It implements the ports.Database interface for PostgreSQL-specific operations.
-type PostgresAdapter struct {
+type Postgres struct {
 	Config *PostgresConfig
 	DB     *sql.DB
 }
 
 // Connect establishes a connection to the PostgresSQL dbPO.
-func (p *PostgresAdapter) Connect(ctx context.Context) error {
+func (p *Postgres) Connect(ctx context.Context) error {
 	sslMode := "disable"
 	if p.Config.SSL {
 		sslMode = "require"
@@ -63,7 +63,7 @@ func (p *PostgresAdapter) Connect(ctx context.Context) error {
 }
 
 // RunMigrations runs the dbPO migrations.
-func (p *PostgresAdapter) RunMigrations(ctx context.Context) error {
+func (p *Postgres) RunMigrations(ctx context.Context) error {
 	logger.From(ctx).Info("start postgres migrations up")
 
 	// initialize driver
@@ -114,7 +114,7 @@ func (p *PostgresAdapter) RunMigrations(ctx context.Context) error {
 }
 
 // Close closes the PostgresSQL dbPO connection.
-func (p *PostgresAdapter) Close(ctx context.Context) error {
+func (p *Postgres) Close(ctx context.Context) error {
 	logger.From(ctx).Warn("closing postgres connection")
 
 	if p.DB != nil {
@@ -124,10 +124,10 @@ func (p *PostgresAdapter) Close(ctx context.Context) error {
 }
 
 // Ping tests the PostgresSQL dbPO connection.
-func (p *PostgresAdapter) Ping(ctx context.Context) error {
+func (p *Postgres) Ping(ctx context.Context) error {
 	logger.From(ctx).Info("pinging postgres")
 
 	return p.DB.PingContext(ctx)
 }
 
-var _ ports.Database = (*PostgresAdapter)(nil)
+var _ infrastructure.Database = (*Postgres)(nil)

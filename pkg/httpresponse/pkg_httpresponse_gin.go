@@ -94,7 +94,7 @@ func PartialContent(c *gin.Context, data interface{}, message string) {
 //
 // Use when:
 // - Any request fails, and you have an error value (domain/app/db/validation/etc.)
-// - You want consistent error format and status mapping (apperror.HTTPStatus)
+// - You want consistent error format and status mapping (errs.HTTPStatus)
 //
 // Examples:
 // - validation failed -> 400

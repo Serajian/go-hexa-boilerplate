@@ -8,9 +8,9 @@ import (
 
 func TraceIDGenerator() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		traceID := traceid.Generate()
-
 		currentCTX := c.Request.Context()
+
+		traceID := traceid.Generate()
 		newCTX := traceid.Set(currentCTX, traceID)
 
 		c.Request = c.Request.WithContext(newCTX)

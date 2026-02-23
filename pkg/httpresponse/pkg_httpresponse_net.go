@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"boilerplate/pkg/apperror"
+	"boilerplate/pkg/errs"
 )
 
 // SuccessResponse represents the standard success response format
@@ -65,7 +65,7 @@ func buildSuccess(traceID string, status int, data interface{}, msg string) (int
 
 // buildError constructs an error response mapped to an HTTP status code
 func buildError(err error, traceID, msg string) (int, ErrorResponse) {
-	status := apperror.HTTPStatus(err)
+	status := errs.HTTPStatus(err)
 
 	resp := ErrorResponse{
 		Metadata: Metadata{

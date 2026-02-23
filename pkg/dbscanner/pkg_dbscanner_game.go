@@ -1,22 +1,24 @@
 package dbscanner
 
-import "boilerplate/internal/core/entities"
+import (
+	"boilerplate/internal/core/domain/game"
+)
 
-func ScanGame(row scanner) (*entities.GameEntity, error) {
-	var game entities.GameEntity
+func ScanGame(row scanner) (*game.Entity, error) {
+	var g game.Entity
 	err := row.Scan(
-		&game.ID,
-		&game.Name,
-		&game.DefaultLeagueID,
-		&game.StartDate,
-		&game.EndDate,
-		&game.Status,
-		&game.IAT,
-		&game.UAT,
-		&game.DAT,
+		&g.ID,
+		&g.Name,
+		&g.DefaultLeagueID,
+		&g.StartDate,
+		&g.EndDate,
+		&g.Status,
+		&g.IAT,
+		&g.UAT,
+		&g.DAT,
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &game, nil
+	return &g, nil
 }

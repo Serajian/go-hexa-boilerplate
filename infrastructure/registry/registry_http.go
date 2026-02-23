@@ -5,12 +5,12 @@ import (
 	"net/http"
 
 	"boilerplate/config"
+	"boilerplate/infrastructure"
 	"boilerplate/infrastructure/httpserver"
-	"boilerplate/internal/ports"
 )
 
 type HTTPServerRegistry struct {
-	server  ports.HTTPServer
+	server  infrastructure.HTTPServer
 	handler http.Handler
 	cfg     *config.HTTPServerConfig
 }

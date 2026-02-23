@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"boilerplate/config"
+	"boilerplate/infrastructure"
 	"boilerplate/infrastructure/database"
-	"boilerplate/internal/ports"
 	"boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
@@ -16,7 +16,7 @@ import (
 // DBRegistry manages a collection of database adapters and their connections.
 // It maintains a map of database instances and a trace ID for logging purposes.
 type DBRegistry struct {
-	databases map[string]ports.Database
+	databases map[string]infrastructure.Database
 }
 
 // NewDBRegistry creates a new DB and registers all dbPO adapters.
@@ -24,15 +24,15 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 	logger.From(ctx).Info("Initializing database registry")
 
 	dbRegistry := &DBRegistry{
-		databases: make(map[string]ports.Database),
+		databases: make(map[string]infrastructure.Database),
 	}
 
 	// Register all databases from config
 	for _, dbCFG := range config.Databases() {
-		var db ports.Database
+		var db infrastructure.Database
 		switch dbCFG.Type() {
 		case "postgres":
-			db = &database.PostgresAdapter{
+			db = &database.Postgres{
 				Config: &database.PostgresConfig{
 					Host:     dbCFG.Host(),
 					Port:     dbCFG.Port(),
@@ -43,7 +43,7 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 				},
 			}
 		case "redis":
-			db = &database.RedisAdapter{
+			db = &database.Redis{
 				Config: &database.RedisConfig{
 					Host:     dbCFG.Host(),
 					Port:     dbCFG.Port(),
@@ -79,7 +79,7 @@ func (r *DBRegistry) GetPostgres() *sql.DB {
 		logger.Fatal("get postgres", "err", err)
 	}
 
-	return db.(*database.PostgresAdapter).DB
+	return db.(*database.Postgres).DB
 }
 
 // GetRedisClient retrieves the Redis client from the registry.
@@ -88,7 +88,7 @@ func (r *DBRegistry) GetRedisClient() *redis.Client {
 	if err != nil {
 		logger.Fatal("get redis", "err", err)
 	}
-	return db.(*database.RedisAdapter).Client
+	return db.(*database.Redis).Client
 }
 
 // CloseAll closes all registered databases.
@@ -104,7 +104,7 @@ func (r *DBRegistry) CloseAll(ctx context.Context) error {
 }
 
 // getDB retrieves a registered dbPO by type.
-func (r *DBRegistry) getDB(dbType string) (ports.Database, error) {
+func (r *DBRegistry) getDB(dbType string) (infrastructure.Database, error) {
 	db, exists := r.databases[dbType]
 	if !exists {
 		return nil, fmt.Errorf("dbPO of type %s not registered", dbType)

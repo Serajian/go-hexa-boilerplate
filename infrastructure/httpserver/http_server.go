@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"boilerplate/config"
-	"boilerplate/internal/ports"
+	"boilerplate/infrastructure"
 	"boilerplate/pkg/logger"
 )
 
@@ -54,4 +54,4 @@ func (s *ServerHTTP) Stop(ctx context.Context, cfg *config.HTTPServerConfig) err
 	return nil
 }
 
-var _ ports.HTTPServer = (*ServerHTTP)(nil)
+var _ infrastructure.HTTPServer = (*ServerHTTP)(nil)
