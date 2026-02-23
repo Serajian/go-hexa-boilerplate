@@ -6,29 +6,32 @@ import (
 
 	"boilerplate/config"
 	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/message_queue"
+	"boilerplate/infrastructure/messaging"
 	"boilerplate/pkg/errs"
 	"boilerplate/pkg/logger"
 
 	"github.com/IBM/sarama"
 )
 
-type MQRegistry struct {
-	producers map[string]infrastructure.MessageQueueProducer
-	consumers map[string]infrastructure.MessageQueueConsumer
+type MessagingRegistry struct {
+	publisher map[string]infrastructure.MessageQueueProducer
+	receiver  map[string]infrastructure.MessageQueueConsumer
 }
 
-func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*MQRegistry, error) {
-	mqRegistry := &MQRegistry{
-		producers: make(map[string]infrastructure.MessageQueueProducer),
-		consumers: make(map[string]infrastructure.MessageQueueConsumer),
+func NewMessagingRegistry(
+	ctx context.Context,
+	handler sarama.ConsumerGroupHandler,
+) (*MessagingRegistry, error) {
+	mqRegistry := &MessagingRegistry{
+		publisher: make(map[string]infrastructure.MessageQueueProducer),
+		receiver:  make(map[string]infrastructure.MessageQueueConsumer),
 	}
 
 	for _, mqCFG := range config.MQ() {
 		switch mqCFG.Type() {
 		case "producer":
-			producer := &message_queue.KafkaProducer{
-				Config: &message_queue.KafkaProducerConfig{
+			producer := &messaging.KafkaProducer{
+				Config: &messaging.KafkaProducerConfig{
 					Name:    mqCFG.Name(),
 					Port:    mqCFG.Port(),
 					Address: mqCFG.Address(),
@@ -37,11 +40,11 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 			if err := producer.Connect(ctx); err != nil {
 				return nil, err
 			}
-			mqRegistry.producers[mqCFG.Name()] = producer
+			mqRegistry.publisher[mqCFG.Name()] = producer
 			logger.From(ctx).Info("producer registered")
 		case "consumer":
-			consumer := &message_queue.KafkaConsumer{
-				Config: &message_queue.KafkaConsumerConfig{
+			consumer := &messaging.KafkaConsumer{
+				Config: &messaging.KafkaConsumerConfig{
 					Name:    mqCFG.Name(),
 					Port:    mqCFG.Port(),
 					Address: mqCFG.Address(),
@@ -53,7 +56,7 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 			if err := consumer.Connect(ctx); err != nil {
 				return nil, err
 			}
-			mqRegistry.consumers[mqCFG.Name()] = consumer
+			mqRegistry.receiver[mqCFG.Name()] = consumer
 			logger.From(ctx).Info("consumer registered")
 		default:
 			return nil, fmt.Errorf(`unknown MQ configuration "%s"`, mqCFG.Name())
@@ -65,29 +68,29 @@ func NewMQRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*M
 	return mqRegistry, nil
 }
 
-func (r *MQRegistry) GetKafkaProducer() *message_queue.KafkaProducer {
-	kafka, err := r.getProducer("kafka-producer")
+func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
+	kafka, err := r.getPublisher("kafka-producer")
 	if err != nil {
 		logger.Fatal("get Kafka producer", "err", err)
 	}
-	return kafka.(*message_queue.KafkaProducer)
+	return kafka.(*messaging.KafkaProducer)
 }
 
-func (r *MQRegistry) GetKafkaConsumer() *message_queue.KafkaConsumer {
-	kafka, err := r.getConsumer("kafka-consumer")
+func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
+	kafka, err := r.getReceiver("kafka-consumer")
 	if err != nil {
 		logger.Fatal("get Kafka consumer", "err", err)
 	}
-	return kafka.(*message_queue.KafkaConsumer)
+	return kafka.(*messaging.KafkaConsumer)
 }
 
-func (r *MQRegistry) Close() error {
-	for _, p := range r.producers {
+func (r *MessagingRegistry) Close() error {
+	for _, p := range r.publisher {
 		if err := p.Close(); err != nil {
 			return err
 		}
 	}
-	for _, c := range r.consumers {
+	for _, c := range r.receiver {
 		if err := c.Close(); err != nil {
 			return err
 		}
@@ -95,16 +98,16 @@ func (r *MQRegistry) Close() error {
 	return nil
 }
 
-func (r *MQRegistry) getProducer(name string) (infrastructure.MessageQueueProducer, error) {
-	producer, exists := r.producers[name]
+func (r *MessagingRegistry) getPublisher(name string) (infrastructure.MessageQueueProducer, error) {
+	producer, exists := r.publisher[name]
 	if !exists {
 		return nil, errs.NotFoundErr("no protocol found by this name: " + name)
 	}
 	return producer, nil
 }
 
-func (r *MQRegistry) getConsumer(name string) (infrastructure.MessageQueueConsumer, error) {
-	consumer, exists := r.consumers[name]
+func (r *MessagingRegistry) getReceiver(name string) (infrastructure.MessageQueueConsumer, error) {
+	consumer, exists := r.receiver[name]
 	if !exists {
 		return nil, errs.NotFoundErr("no consumer found by this name: " + name)
 	}

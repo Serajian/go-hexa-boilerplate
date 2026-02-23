@@ -49,7 +49,8 @@ func getMQ2CFG() MQConfig {
 		address: getEnv(envMQ2Address, ""),
 		groupID: getEnv(envMQ2GroupID, ""),
 		topics: []string{
-			"hc_kharazmi",
+			"HC",
+			// TODO: change by app name
 			"kharazmi",
 		},
 		username: getEnv(envMQ2Username, ""),

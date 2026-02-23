@@ -75,7 +75,7 @@ RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, 
 func (g *GameRepository) DeleteByID(ctx context.Context, id int) error {
 	const query string = `
 UPDATE games
-SET d_at = now(),
+SET d_at = now()
 WHERE id = $1 AND d_at IS NULL
 `
 	result, err := g.db.GetPostgres().ExecContext(ctx, query, id)
@@ -93,7 +93,7 @@ WHERE id = $1 AND d_at IS NULL
 	return nil
 }
 
-var _ game.Driven = (*GameRepository)(nil)
+var _ game.Repository = (*GameRepository)(nil)
 
 func scanGame(row dbscanner.Scanner) (*game.Entity, error) {
 	var g game.Entity

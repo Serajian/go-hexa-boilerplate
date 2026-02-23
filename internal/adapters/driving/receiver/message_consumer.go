@@ -1,4 +1,4 @@
-package mq
+package receiver
 
 import (
 	"boilerplate/pkg/logger"
@@ -20,7 +20,7 @@ func (h *ConsumerHandler) Setup(sarama.ConsumerGroupSession) error {
 }
 
 func (h *ConsumerHandler) Cleanup(sarama.ConsumerGroupSession) error {
-	logger.Info("cleanup consumer")
+	logger.Warn("cleanup consumer")
 	return nil
 }
 
@@ -34,6 +34,7 @@ func (h *ConsumerHandler) ConsumeClaim(
 
 		logger.From(ctx).
 			Info("📩 consume claim", "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "key", string(msg.Key))
+
 		session.MarkMessage(msg, "done")
 	}
 	return nil
