@@ -1,10 +1,10 @@
 package publisher
 
 import (
-	"boilerplate/internal/core/domain/game"
 	"context"
 
 	"boilerplate/infrastructure/registry"
+	"boilerplate/internal/core/domain/game"
 )
 
 type GameAdapter struct {

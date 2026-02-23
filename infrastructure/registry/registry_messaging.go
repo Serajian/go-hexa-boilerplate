@@ -18,7 +18,10 @@ type MessagingRegistry struct {
 	receiver  map[string]infrastructure.MessageQueueConsumer
 }
 
-func NewMessagingRegistry(ctx context.Context, handler sarama.ConsumerGroupHandler) (*MessagingRegistry, error) {
+func NewMessagingRegistry(
+	ctx context.Context,
+	handler sarama.ConsumerGroupHandler,
+) (*MessagingRegistry, error) {
 	mqRegistry := &MessagingRegistry{
 		publisher: make(map[string]infrastructure.MessageQueueProducer),
 		receiver:  make(map[string]infrastructure.MessageQueueConsumer),
