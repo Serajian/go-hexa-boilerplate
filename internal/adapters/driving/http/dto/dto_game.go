@@ -27,7 +27,7 @@ type GetGameResponse struct {
 }
 
 type UpdateGameRequest struct {
-	ID              int          `json:"id" binding:"required"`
+	ID              int          `json:"id"                          binding:"required"`
 	Name            *string      `json:"name,omitempty"`
 	DefaultLeagueID *int         `json:"default_league_id,omitempty"`
 	StartDate       *time.Time   `json:"start_date,omitempty"`

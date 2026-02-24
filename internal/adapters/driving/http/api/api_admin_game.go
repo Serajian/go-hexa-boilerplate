@@ -1,7 +1,6 @@
 package api
 
 import (
-	"boilerplate/pkg/logger"
 	"strconv"
 
 	"boilerplate/internal/adapters/driving/http/dto"
