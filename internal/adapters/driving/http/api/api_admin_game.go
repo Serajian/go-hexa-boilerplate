@@ -22,12 +22,22 @@ func NewGameAdminHandler(s game.Driving) *GameAdminHandler {
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 	{
-		r.POST("/create", gah.create)
+		r.POST("/", gah.create)
 		r.GET("/", gah.get)
 		r.PATCH("/", gah.update)
 	}
 }
 
+// @Summary Create game
+// @Description Creates a new game
+// @Tags Admin Games
+// @Accept json
+// @Produce json
+// @Param body body dto.CreateGameRequest true "Create game payload"
+// @Success 201 {object} httpresponse.SuccessResponse{data=dto.CreateGameResponse}
+// @Failure 400 {object} httpresponse.ErrorResponse
+// @Failure 500 {object} httpresponse.ErrorResponse
+// @Router /v1/admin/game/ [post]
 func (gah *GameAdminHandler) create(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -36,7 +46,7 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 
 	var reqData dto.CreateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
-		tracker.FailStep("parsed request JSON", err)
+		tracker.FailStep("parsed request json", err)
 		httpresponse.Err(
 			c,
 			errs.BadRequestErr("invalid request body"),
@@ -44,7 +54,7 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		)
 		return
 	}
-	tracker.Step("parsed request JSON")
+	tracker.Step("parsed request json")
 
 	newGame := &game.Entity{
 		Name:            reqData.Name,
@@ -66,6 +76,15 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 	httpresponse.Created(c, resp, "created game")
 }
 
+// @Summary Get game by id
+// @Description Returns a game by id
+// @Tags Admin Games
+// @Produce json
+// @Param id query int true "Game ID"
+// @Success 200 {object} httpresponse.SuccessResponse{data=dto.GetGameResponse}
+// @Failure 400 {object} httpresponse.ErrorResponse
+// @Failure 500 {object} httpresponse.ErrorResponse
+// @Router /v1/admin/game/ [get]
 func (gah *GameAdminHandler) get(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -105,6 +124,16 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	httpresponse.OK(c, resp, "game found")
 }
 
+// @Summary Update game
+// @Description Updates an existing game
+// @Tags Admin Games
+// @Accept json
+// @Produce json
+// @Param body body dto.UpdateGameRequest true "Update game payload"
+// @Success 200 {object} httpresponse.SuccessResponse{data=dto.UpdateGameResponse}
+// @Failure 400 {object} httpresponse.ErrorResponse
+// @Failure 500 {object} httpresponse.ErrorResponse
+// @Router /v1/admin/game/ [patch]
 func (gah *GameAdminHandler) update(c *gin.Context) {
 	ctx := c.Request.Context()
 
@@ -113,7 +142,7 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 
 	var reqData dto.UpdateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
-		tracker.FailStep("parsed request JSON", err)
+		tracker.FailStep("parsed request json", err)
 		httpresponse.Err(
 			c,
 			errs.BadRequestErr("invalid request body"),
@@ -121,7 +150,7 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		)
 		return
 	}
-	tracker.Step("parsed request JSON")
+	tracker.Step("parsed request json")
 
 	editData := &game.Entity{
 		ID:              reqData.ID,
