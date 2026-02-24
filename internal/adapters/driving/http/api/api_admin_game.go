@@ -30,7 +30,7 @@ func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 
 // @Summary Create game
 // @Description Creates a new game
-// @Tags Admin Games
+// @Tags Admin_Game
 // @Accept json
 // @Produce json
 // @Param body body dto.CreateGameRequest true "Create game payload"
@@ -78,7 +78,7 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 
 // @Summary Get game by id
 // @Description Returns a game by id
-// @Tags Admin Games
+// @Tags Admin_Game
 // @Produce json
 // @Param id query int true "Game ID"
 // @Success 200 {object} httpresponse.SuccessResponse{data=dto.GetGameResponse}
@@ -126,7 +126,7 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 
 // @Summary Update game
 // @Description Updates an existing game
-// @Tags Admin Games
+// @Tags Admin_Game
 // @Accept json
 // @Produce json
 // @Param body body dto.UpdateGameRequest true "Update game payload"

@@ -66,7 +66,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Get game by id",
                 "parameters": [
@@ -120,7 +120,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Create game",
                 "parameters": [
@@ -176,7 +176,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Update game",
                 "parameters": [

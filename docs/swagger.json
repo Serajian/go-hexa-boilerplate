@@ -59,7 +59,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Get game by id",
                 "parameters": [
@@ -113,7 +113,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Create game",
                 "parameters": [
@@ -169,7 +169,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "Admin Games"
+                    "Admin_Game"
                 ],
                 "summary": "Update game",
                 "parameters": [

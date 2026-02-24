@@ -181,7 +181,7 @@ paths:
             $ref: '#/definitions/httpresponse.ErrorResponse'
       summary: Get game by id
       tags:
-      - Admin Games
+      - Admin_Game
     patch:
       consumes:
       - application/json
@@ -215,7 +215,7 @@ paths:
             $ref: '#/definitions/httpresponse.ErrorResponse'
       summary: Update game
       tags:
-      - Admin Games
+      - Admin_Game
     post:
       consumes:
       - application/json
@@ -249,5 +249,5 @@ paths:
             $ref: '#/definitions/httpresponse.ErrorResponse'
       summary: Create game
       tags:
-      - Admin Games
+      - Admin_Game
 swagger: "2.0"
