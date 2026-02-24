@@ -381,6 +381,12 @@ const docTemplate = `{
         "httpresponse.Metadata": {
             "type": "object",
             "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "status_code": {
+                    "type": "integer"
+                },
                 "timestamp": {
                     "type": "string"
                 },
@@ -395,10 +401,6 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "description": "The actual response payload"
-                },
-                "message": {
-                    "description": "Optional message (human-readable)",
-                    "type": "string"
                 },
                 "metadata": {
                     "$ref": "#/definitions/httpresponse.Metadata"

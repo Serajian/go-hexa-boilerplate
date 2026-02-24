@@ -102,6 +102,10 @@ definitions:
     type: object
   httpresponse.Metadata:
     properties:
+      message:
+        type: string
+      status_code:
+        type: integer
       timestamp:
         type: string
       trace_id:
@@ -112,9 +116,6 @@ definitions:
     properties:
       data:
         description: The actual response payload
-      message:
-        description: Optional message (human-readable)
-        type: string
       metadata:
         $ref: '#/definitions/httpresponse.Metadata'
     type: object
