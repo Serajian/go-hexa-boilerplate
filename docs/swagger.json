@@ -22,19 +22,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dto.GetGameResponse"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/api.HcResponse"
                         }
                     },
                     "400": {
@@ -219,6 +207,10 @@
         }
     },
     "definitions": {
+        "api.HcResponse": {
+            "type": "object",
+            "additionalProperties": true
+        },
         "dto.CreateGameRequest": {
             "type": "object",
             "required": [

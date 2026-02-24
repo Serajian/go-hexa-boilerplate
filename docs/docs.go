@@ -29,19 +29,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dto.GetGameResponse"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/api.HcResponse"
                         }
                     },
                     "400": {
@@ -226,6 +214,10 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "api.HcResponse": {
+            "type": "object",
+            "additionalProperties": true
+        },
         "dto.CreateGameRequest": {
             "type": "object",
             "required": [

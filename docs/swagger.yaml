@@ -1,5 +1,8 @@
 basePath: /api
 definitions:
+  api.HcResponse:
+    additionalProperties: true
+    type: object
   dto.CreateGameRequest:
     properties:
       default_league_id:
@@ -134,12 +137,7 @@ paths:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dto.GetGameResponse'
-              type: object
+            $ref: '#/definitions/api.HcResponse'
         "400":
           description: Bad Request
           schema:
