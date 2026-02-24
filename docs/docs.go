@@ -249,7 +249,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.Status"
+                    "$ref": "#/definitions/game.StatusType"
                 }
             }
         },
@@ -291,7 +291,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.Status"
+                    "$ref": "#/definitions/game.StatusType"
                 }
             }
         },
@@ -331,14 +331,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.Status"
+                    "$ref": "#/definitions/game.StatusType"
                 },
                 "u_at": {
                     "type": "string"
                 }
             }
         },
-        "game.Status": {
+        "game.StatusType": {
             "type": "string",
             "enum": [
                 "ACTIVE",
