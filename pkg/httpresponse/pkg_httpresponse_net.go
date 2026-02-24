@@ -10,8 +10,7 @@ import (
 // SuccessResponse represents the standard success response format
 type SuccessResponse struct {
 	Metadata Metadata    `json:"metadata"`
-	Data     interface{} `json:"data"`              // The actual response payload
-	Message  string      `json:"message,omitempty"` // Optional message (human-readable)
+	Data     interface{} `json:"data"` // The actual response payload
 }
 
 // ErrorResponse represents the standard error response format
@@ -27,8 +26,10 @@ type Error struct {
 }
 
 type Metadata struct {
-	TraceID   string `json:"trace_id"` // Correlation/Trace ID for debugging and logging
-	Timestamp string `json:"timestamp"`
+	TraceID    string `json:"trace_id"` // Correlation/Trace ID for debugging and logging
+	Timestamp  string `json:"timestamp"`
+	Message    string `json:"message,omitempty"`
+	StatusCode int    `json:"status_code"`
 }
 
 // JSONSuccess sends a standardized JSON success response
@@ -51,11 +52,12 @@ func JSONError(w http.ResponseWriter, err error, traceID, msg string) {
 func buildSuccess(traceID string, status int, data interface{}, msg string) (int, SuccessResponse) {
 	resp := SuccessResponse{
 		Metadata: Metadata{
-			TraceID:   traceID,
-			Timestamp: time.Now().Format(time.RFC3339),
+			TraceID:    traceID,
+			Timestamp:  time.Now().Format(time.RFC3339),
+			Message:    msg,
+			StatusCode: status,
 		},
-		Data:    data,
-		Message: msg,
+		Data: data,
 	}
 
 	return status, resp
@@ -79,8 +81,9 @@ func buildError(err error, traceID, message string) (int, ErrorResponse) {
 
 	resp := ErrorResponse{
 		Metadata: Metadata{
-			TraceID:   traceID,
-			Timestamp: time.Now().Format(time.RFC3339),
+			TraceID:    traceID,
+			Timestamp:  time.Now().Format(time.RFC3339),
+			StatusCode: status,
 		},
 		Error: Error{
 			Reason:  reason, // The raw error (technical reason)
