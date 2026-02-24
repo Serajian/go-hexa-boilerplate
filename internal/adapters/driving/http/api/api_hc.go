@@ -15,10 +15,18 @@ func NewHCHandler(srv hc.Driving) *HCHandler {
 }
 
 func (h *HCHandler) RegisterRoutes(router *gin.RouterGroup) {
-	router.GET("/hc", h.HealthCheck)
+	router.GET("/hc", h.healthCheck)
 }
 
-func (h *HCHandler) HealthCheck(c *gin.Context) {
+// @Summary HC
+// @Description Health check
+// @Tags Devops
+// @Produce json
+// @Success 200 {object} httpresponse.SuccessResponse{data=dto.GetGameResponse}
+// @Failure 400 {object} httpresponse.ErrorResponse
+// @Failure 500 {object} httpresponse.ErrorResponse
+// @Router /hc [get]
+func (h *HCHandler) healthCheck(c *gin.Context) {
 	ctx := c.Request.Context()
 	res := h.srv.HC(ctx)
 	c.JSON(200, gin.H{
