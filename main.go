@@ -12,6 +12,10 @@ import (
 	"boilerplate/pkg/traceid"
 )
 
+// @title BOILER API
+// @version 1.0
+// @description BOILER API documentation
+// @BasePath /api
 func main() {
 	ctxRaw := context.Background()
 
