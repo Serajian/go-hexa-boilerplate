@@ -1,0 +1,253 @@
+basePath: /api
+definitions:
+  dto.CreateGameRequest:
+    properties:
+      default_league_id:
+        type: integer
+      end_date:
+        type: string
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
+        $ref: '#/definitions/game.Status'
+    required:
+    - default_league_id
+    - end_date
+    - name
+    - start_date
+    - status
+    type: object
+  dto.CreateGameResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  dto.GetGameResponse:
+    properties:
+      game:
+        $ref: '#/definitions/game.Entity'
+    type: object
+  dto.UpdateGameRequest:
+    properties:
+      default_league_id:
+        type: integer
+      end_date:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
+        $ref: '#/definitions/game.Status'
+    required:
+    - id
+    type: object
+  dto.UpdateGameResponse:
+    properties:
+      game:
+        $ref: '#/definitions/game.Entity'
+      message:
+        type: string
+    type: object
+  game.Entity:
+    properties:
+      d_at:
+        type: string
+      default_league_id:
+        type: integer
+      end_date:
+        type: string
+      i_at:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
+        $ref: '#/definitions/game.Status'
+      u_at:
+        type: string
+    type: object
+  game.Status:
+    enum:
+    - ACTIVE
+    - INACTIVE
+    type: string
+    x-enum-varnames:
+    - ActiveGame
+    - InactiveGame
+  httpresponse.Error:
+    properties:
+      message:
+        description: Human-readable error message
+        type: string
+      reason:
+        description: Technical reason (usually the error message)
+        type: string
+    type: object
+  httpresponse.ErrorResponse:
+    properties:
+      error:
+        allOf:
+        - $ref: '#/definitions/httpresponse.Error'
+        description: Structured error object
+      metadata:
+        $ref: '#/definitions/httpresponse.Metadata'
+    type: object
+  httpresponse.Metadata:
+    properties:
+      timestamp:
+        type: string
+      trace_id:
+        description: Correlation/Trace ID for debugging and logging
+        type: string
+    type: object
+  httpresponse.SuccessResponse:
+    properties:
+      data:
+        description: The actual response payload
+      message:
+        description: Optional message (human-readable)
+        type: string
+      metadata:
+        $ref: '#/definitions/httpresponse.Metadata'
+    type: object
+info:
+  contact: {}
+  description: BOILER API documentation
+  title: BOILER API
+  version: "1.0"
+paths:
+  /hc:
+    get:
+      description: Health check
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.GetGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+      summary: HC
+      tags:
+      - Devops
+  /v1/admin/game/:
+    get:
+      description: Returns a game by id
+      parameters:
+      - description: Game ID
+        in: query
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.GetGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+      summary: Get game by id
+      tags:
+      - Admin Games
+    patch:
+      consumes:
+      - application/json
+      description: Updates an existing game
+      parameters:
+      - description: Update game payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateGameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.UpdateGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+      summary: Update game
+      tags:
+      - Admin Games
+    post:
+      consumes:
+      - application/json
+      description: Creates a new game
+      parameters:
+      - description: Create game payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateGameRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.CreateGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpresponse.ErrorResponse'
+      summary: Create game
+      tags:
+      - Admin Games
+swagger: "2.0"
