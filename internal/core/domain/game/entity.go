@@ -11,7 +11,7 @@ type Entity struct {
 	DefaultLeagueID int        `json:"default_league_id"`
 	StartDate       time.Time  `json:"start_date"`
 	EndDate         time.Time  `json:"end_date"`
-	Status          Status     `json:"status"`
+	Status          StatusType `json:"status"`
 	IAT             *time.Time `json:"i_at,omitempty"`
 	UAT             *time.Time `json:"u_at,omitempty"`
 	DAT             *time.Time `json:"d_at,omitempty"`

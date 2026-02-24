@@ -7,14 +7,14 @@ import (
 	"boilerplate/pkg/errs"
 )
 
-type Status string
+type StatusType string
 
 const (
-	ActiveGame   Status = "ACTIVE"
-	InactiveGame Status = "INACTIVE"
+	ActiveGame   StatusType = "ACTIVE"
+	InactiveGame StatusType = "INACTIVE"
 )
 
-func (gs *Status) Validate() error {
+func (gs *StatusType) Validate() error {
 	switch *gs {
 	case ActiveGame, InactiveGame:
 		return nil
@@ -23,11 +23,11 @@ func (gs *Status) Validate() error {
 	}
 }
 
-func (gs *Status) MarshalJSON() ([]byte, error) {
+func (gs *StatusType) MarshalJSON() ([]byte, error) {
 	return json.Marshal(string(*gs))
 }
 
-func (gs *Status) UnmarshalJSON(s []byte) error {
+func (gs *StatusType) UnmarshalJSON(s []byte) error {
 	var status string
 	if err := json.Unmarshal(s, &status); err != nil {
 		return err
@@ -35,7 +35,7 @@ func (gs *Status) UnmarshalJSON(s []byte) error {
 
 	normalized := strings.ToUpper(status)
 
-	st := Status(normalized)
+	st := StatusType(normalized)
 	if err := st.Validate(); err != nil {
 		return err
 	}
