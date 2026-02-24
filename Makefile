@@ -104,6 +104,17 @@ build: ## [Build] Build the app binary into ./build
 	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
 
 # ==================================================================================== #
+# DOC
+# ==================================================================================== #
+
+.PHONY: swag
+swag: ## [Doc] Generate doc for api by swagger
+	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
+	@swag init -g main.go -o docs --parseInternal --parseDependency
+	@echo "$(COLOR_GREEN)📚 Generated.$(COLOR_RESET)"
+
+
+# ==================================================================================== #
 # FORMAT & BASIC CHECKS
 # ==================================================================================== #
 
