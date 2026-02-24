@@ -5,11 +5,14 @@ import (
 	"path/filepath"
 
 	"boilerplate/config"
+	_ "boilerplate/docs"
 	"boilerplate/internal/adapters/driving"
 	"boilerplate/internal/adapters/driving/http/api"
 	"boilerplate/internal/adapters/driving/http/middleware"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type GinAdapter struct {
@@ -47,12 +50,10 @@ func ginEngin() *gin.Engine {
 }
 
 func (g *GinAdapter) handleRoutes() {
-	// TODO:1: change name to yours
+	apiLayer := g.Engin.Group("/api")
+	apiLayer.Use(middleware.TraceIDGenerator())
+	apiLayer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	appLayer := g.Engin.Group("/boiler")
-	appLayer.Use(middleware.TraceIDGenerator())
-
-	apiLayer := appLayer.Group("/api")
 	api.NewWebAPIHandler().RegisterRoutes(apiLayer)
 	api.NewHCHandler(g.services.HealthCheckSRV).RegisterRoutes(apiLayer)
 
