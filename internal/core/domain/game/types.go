@@ -32,11 +32,15 @@ func (gs *Status) UnmarshalJSON(s []byte) error {
 	if err := json.Unmarshal(s, &status); err != nil {
 		return err
 	}
+
 	normalized := strings.ToUpper(status)
 
 	st := Status(normalized)
 	if err := st.Validate(); err != nil {
 		return err
 	}
+
+	*gs = st
+
 	return nil
 }
