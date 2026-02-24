@@ -1,6 +1,7 @@
 package api
 
 import (
+	"boilerplate/pkg/logger"
 	"strconv"
 
 	"boilerplate/internal/adapters/driving/http/dto"
@@ -120,7 +121,7 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	}
 	tracker.Step("execute srv")
 
-	resp := &dto.GetGameResponse{Game: g}
+	resp := &dto.GetGameResponse{Game: g.Public()}
 	httpresponse.OK(c, resp, "game found")
 }
 

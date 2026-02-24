@@ -37,16 +37,6 @@ func (e *AppError) Type() Type      { return e.typ }
 func (e *AppError) Message() string { return e.message }
 func (e *AppError) StatusCode() int { return e.statusCode }
 
-// Public user-facing safe payload
-type Public struct {
-	Type    Type   `json:"type"`
-	Message string `json:"message"`
-}
-
-func (e *AppError) Public() Public {
-	return Public{Type: e.typ, Message: e.message}
-}
-
 // helpers
 
 func InternalErr(
