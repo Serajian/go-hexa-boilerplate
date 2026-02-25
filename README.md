@@ -10,6 +10,78 @@
 
 ---
 
+## 📑 Table of Contents
+
+- [⚡ Quick Start (Local)](#-quick-start-local)
+- [🔐 Required ENV (Minimum)](#-required-env-minimum)
+- [📂 Directory Structure](#-directory-structure)
+- [🧩 Hexagonal Architecture Overview](#-hexagonal-architecture-overview)
+- [Cache (وضعیت فعلی پروژه)](#cache-وضعیت-فعلی-پروژه)
+- [🧪 API Quick Check (curl)](#-api-quick-check-curl)
+- [Migration Driver](#migration-driver)
+- [🚀 Development Guide](#-development-guide)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## ⚡ Quick Start (Local)
+
+1. Create local env file:
+
+```bash
+cp .env.example .env
+```
+
+2. Start local dependencies (postgres, redis, kafka, ...):
+
+```bash
+make docker-up
+```
+
+3. Run app:
+
+```bash
+go run main.go
+```
+
+4. Verify app is up:
+
+```bash
+curl -s http://localhost:2010/api/hc
+```
+
+5. Open Swagger UI:
+
+`http://localhost:2010/api/swagger/index.html`
+
+---
+
+## 🔐 Required ENV (Minimum)
+
+| Key | Example | Why |
+|-----|---------|-----|
+| `APP_PORT` | `2010` | HTTP server port |
+| `APP_DEBUG` | `false` | Gin mode + debug logging behavior |
+| `APP_LOG_LEVEL` | `trace` | log level |
+| `DATABASE_1_TYPE` | `postgres` | main SQL database type |
+| `DATABASE_1_HOST` | `127.0.0.1` | postgres host |
+| `DATABASE_1_PORT` | `1001` | postgres port (local stack) |
+| `DATABASE_1_NAME` | `hexag_bp_postgres` | postgres DB name |
+| `DATABASE_1_USER` | `admin` | postgres user |
+| `DATABASE_1_PASSWORD` | `admin` | postgres password |
+| `DATABASE_2_TYPE` | `redis` | secondary DB adapter type |
+| `DATABASE_2_HOST` | `127.0.0.1` | redis host |
+| `DATABASE_2_PORT` | `1004` | redis port (local stack) |
+| `MQ_1_TYPE` | `producer` | kafka producer adapter type |
+| `MQ_1_ADDRESS` | `127.0.0.1` | kafka broker host |
+| `MQ_1_PORT` | `29092` | kafka broker port |
+| `MQ_2_TYPE` | `consumer` | kafka consumer adapter type |
+| `MQ_2_GROUP_ID` | `kharazmi_group` | consumer group id |
+
+`Note`: current code reads `APP_SECRET_SALT_KEY`, but `.env.example` defines `APP_SECRET_SALT`.
+
+---
+
 ## 📂 Directory Structure
 
 ```txt
@@ -129,7 +201,7 @@ end
 
 subgraph Adapters [Adapters]
 PostgresRepo["PostgresOrderRepository"]
-RedisRepo["RedisCacheRepository"]
+RistrettoRepo["RistrettoCacheRepository"]
 KafkaPublisher["KafkaEventPublisher"]
 HttpHandler["HTTP Handler"]
 end
@@ -137,6 +209,7 @@ end
 subgraph Infrastructure [Infrastructure]
 Registry["Registry / Wiring"]
 DB[(Postgres DB)]
+Cache[(Ristretto In-Memory Cache)]
 MQ[(Kafka Broker)]
 end
 
@@ -147,10 +220,10 @@ UseCase --> DomainServices
 UseCase --> RepoPort
 UseCase --> PublisherPort
 RepoPort -.-> PostgresRepo
-RepoPort -.-> RedisRepo
+RepoPort -.-> RistrettoRepo
 PublisherPort -.-> KafkaPublisher
 PostgresRepo --> DB
-RedisRepo --> DB
+RistrettoRepo --> Cache
 KafkaPublisher --> MQ
 Registry --> UseCase
 ```
@@ -178,12 +251,12 @@ end
 
 subgraph Driven [Driven Adapters :Output]
 PostgresRepo["Postgres Repository"]
-RedisCache["Redis Cache"]
+RistrettoCache["Ristretto Cache"]
 KafkaPub["Kafka Publisher"]
 end
 
 DB[(Postgres DB)]
-Cache[(Redis)]
+Cache[(Ristretto In-Memory Cache)]
 MQ[(Kafka Broker)]
 
 %% Flow
@@ -195,11 +268,11 @@ UseCase --> Entities
 UseCase --> DomainServices
 UseCase --> Ports
 Ports -.-> PostgresRepo
-Ports -.-> RedisCache
+Ports -.-> RistrettoCache
 Ports -.-> KafkaPub
 
 PostgresRepo --> DB
-RedisCache --> Cache
+RistrettoCache --> Cache
 KafkaPub --> MQ
 
 ````
@@ -278,6 +351,51 @@ sequenceDiagram
 
 ---
 
+## 🧪 API Quick Check (curl)
+
+### Health Check
+
+```bash
+curl -s http://localhost:2010/api/hc
+```
+
+### Create Game
+
+```bash
+curl -X POST http://localhost:2010/api/v1/admin/game/ \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Champions League 2026",
+    "default_league_id": 1,
+    "start_date": "2026-01-10T00:00:00Z",
+    "end_date": "2026-06-10T00:00:00Z",
+    "status": "ACTIVE"
+  }'
+```
+
+### Get Game By ID
+
+```bash
+curl -s "http://localhost:2010/api/v1/admin/game/?id=1"
+```
+
+### Update Game
+
+```bash
+curl -X PATCH http://localhost:2010/api/v1/admin/game/ \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": 1,
+    "name": "Updated Name",
+    "default_league_id": 2,
+    "start_date": "2026-01-12T00:00:00Z",
+    "end_date": "2026-06-12T00:00:00Z",
+    "status": "ACTIVE"
+  }'
+```
+
+---
+
 ## Migration Driver
 
 ````mermaid
@@ -329,7 +447,7 @@ flowchart TD
         B2["NewHTTPServerRegistry(handler=gin.Engine)"]
     end
 
-    subgraph Registry [infrastructure/registry/http.go]
+    subgraph Registry [infrastructure/registry/registry_http.go]
         R1["NewHTTPServerRegistry(handler)"]
         R2["Create & store httpserver.ServerHTTP"]
         R3["Hold reference to handler (gin.Engine)"]
@@ -342,13 +460,13 @@ flowchart TD
         S4["Stop(ctx): Graceful Shutdown"]
     end
 
-    subgraph Router [internal/adapters/driving/http/router.go]
+    subgraph Router [internal/adapters/driving/http/http_handler.go]
         G1["GinAdapter.New()"]
         G2["Setup Gin engine + swagger + routes"]
     end
 
     subgraph API [internal/adapters/driving/http/api]
-        A1["BoilerAPIHandler.RegisterRoutes()"]
+        A1["HCHandler + GameAdminHandler RegisterRoutes()"]
         A2["WebAPIHandler.RegisterRoutes()"]
     end
 
@@ -388,6 +506,16 @@ If all pass → commit succeeds.
 
 If not → fix issues and re-commit.
 
+
+---
+
+## Troubleshooting
+
+- `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
+- `connection refused` on `/api/hc`: check app process (`go run main.go`) and `APP_PORT` in `.env`.
+- `swagger page is empty`: regenerate docs with `make swag` and restart app.
+- `migrate command not found`: install golang-migrate CLI first.
+- `Kafka consumer not receiving`: verify `MQ_2_GROUP_ID`, broker port, and kafka container health.
 
 ---
 
