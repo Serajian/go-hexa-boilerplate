@@ -509,6 +509,25 @@ If not → fix issues and re-commit.
 
 ---
 
+## 📜 View Logs (Grafana + Loki)
+
+برای دیدن لاگ‌ها:
+
+1. پورت Grafana را از فایل `deployment/docker/.env` چک کن (`PORT_GRAFANA`).
+2. Grafana را باز کن: `http://localhost:<PORT_GRAFANA>` (مثال فعلی: `http://localhost:1010`)
+3. Login کن با `admin / mypass`
+4. از منو برو به: `Configuration` -> `Data Sources` -> `New data source`
+5. نوع datasource را انتخاب کن: `Loki`
+6. URL را بزن: `http://loki:3100`
+7. `Save & test` را بزن
+8. برو به `Explore` و تب `Logs` را انتخاب کن
+
+نکته:
+- اگر `BASE_PORT=1000` باشد، معمولا `PORT_GRAFANA=1010` و `PORT_LOKI=1011` می‌شود.
+- داخل Grafana، URL دیتاسورس Loki همچنان باید `http://loki:3100` باشد.
+
+---
+
 ## Troubleshooting
 
 - `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
