@@ -1,10 +1,11 @@
 package cache
 
 import (
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/logger"
 	"context"
 	"time"
+
+	"boilerplate/infrastructure"
+	"boilerplate/pkg/logger"
 
 	"github.com/dgraph-io/ristretto/v2"
 )
