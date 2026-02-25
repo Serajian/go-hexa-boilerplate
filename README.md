@@ -39,13 +39,16 @@
 │   │       ├── 0000_create_general.up.sql  # مایگریشن پایه
 │   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
 │   ├── dependencies.go               # سازنده‌ها/پکیج‌های کمکی برای ساخت dependencyهای infra
+│   ├── cache                         # پیاده‌سازی cache engine
+│   │   └── ristretto.go              # in-memory cache با policy و cost-based eviction
 │   ├── httpserver                    # setup سرور HTTP در سطح infra
 │   │   └── http_server.go            # start/stop/graceful server wiring
 │   ├── messaging                     # آداپترهای messaging (Kafka)
 │   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
 │   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)
 │   ├── metrics                       # متریک‌ها و instrumentation (Prometheus و ...)
-│   └── registry                      # رجیستری lifecycle منابع (db/http/messaging)
+│   └── registry                      # رجیستری lifecycle منابع (db/cache/http/messaging)
+│       ├── registry_cache.go         # مدیریت cache shared در کل اپ
 │       ├── registry_db.go            # مدیریت چرخه عمر DBها
 │       ├── registry_http.go          # مدیریت چرخه عمر HTTP server
 │       └── registry_messaging.go     # مدیریت چرخه عمر consumer/producerها
@@ -89,7 +92,8 @@
 │   ├── logger                        # لاگر مشترک
 │   ├── scheduler                     # زمان‌بند jobها
 │   ├── stepdebug                     # step-based debugging/tracing
-│   └── traceid                       # تولید و حمل trace_id
+│   ├── traceid                       # تولید و حمل trace_id
+│   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache
 ├── go.mod                            # تعریف module و dependencyها
 ├── go.sum                            # checksum dependencyها
 ├── public                            # assetهای عمومی (static/templates)
@@ -235,6 +239,42 @@ sequenceDiagram
 - they call CORE. like: http,cli,grpc,...
 - Driven Adapters = خروجی‌ها (DB, MQ, Cache) → توسط Core صدا زده می‌شن.
 - they called by CORE. like: DB,mq,...
+
+---
+
+## Cache (وضعیت فعلی پروژه)
+
+- Cache اصلی پروژه از نوع **in-memory** و مبتنی بر **Ristretto** است (نه Redis).
+- Redis در این پروژه به عنوان Database adapter هم وجود دارد، ولی cache لایه repository فعلا روی `Ristretto` قرار دارد.
+- Cache در bootstrap یک‌بار initialize می‌شود و به repositoryها inject می‌شود.
+
+### Cache Config فعلی (Ristretto)
+
+- `NumCounters = 5,000,000`
+- `MaxCost = 100MB`
+- `BufferItems = 64`
+- `TtlTickerDurationInSec = 5`
+- `Cost(value) = len(value)` (بر اساس سایز بایت)
+
+### Key Strategy
+
+- الگوی کلید cache:
+- `cache:{namespace}:{queryID}:{id}`
+- نمونه:
+- `cache:game:read_by_id:10`
+
+### JSON Helpers
+
+- فایل: `pkg/cacheutil/json.go`
+- `GetJSON[T]`: داده را از cache خوانده و unmarshal می‌کند (اگر JSON خراب باشد، همان کلید حذف می‌شود).
+- `SetJSON[T]`: مقدار را JSON کرده و بدون TTL در cache می‌گذارد.
+- `SetJSONWithTTL[T]`: مقدار را JSON کرده و با TTL ذخیره می‌کند.
+
+### Current Usage در Repository
+
+- `internal/adapters/driven/repository/game_repo.go`
+- متد `ReadByID` ابتدا cache را با namespace=`game` و queryID=`read_by_id` چک می‌کند.
+- در cache-miss، از Postgres می‌خواند و نتیجه را دوباره در cache ذخیره می‌کند.
 
 ---
 
@@ -408,4 +448,3 @@ If not → fix issues and re-commit.
 - ✅ `gc-pause-total` کم → GC سالم و سبک
 - ⚠️ `gc-pause-total` زیاد → GC می‌تواند latency ایجاد کند
 ---
-
