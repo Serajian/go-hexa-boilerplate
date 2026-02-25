@@ -24,15 +24,9 @@ func NewHTTPServerRegistry(handler http.Handler, cfg *config.HTTPServerConfig) *
 }
 
 func (s *HTTPServerRegistry) Start(ctx context.Context) error {
-	if err := s.server.Start(ctx, s.handler, s.cfg); err != nil {
-		return err
-	}
-	return nil
+	return s.server.Start(ctx, s.handler, s.cfg)
 }
 
 func (s *HTTPServerRegistry) Stop(ctx context.Context) error {
-	if err := s.server.Stop(ctx, s.cfg); err != nil {
-		return err
-	}
-	return nil
+	return s.server.Stop(ctx, s.cfg)
 }

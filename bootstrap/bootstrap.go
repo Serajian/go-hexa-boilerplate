@@ -27,6 +27,7 @@ type App struct {
 	driven     *driven.Container
 	driving    *driving.Container
 	db         *registry.DBRegistry
+	cache      *registry.CacheRegistry
 	httpServer *registry.HTTPServerRegistry
 	messaging  *registry.MessagingRegistry
 	scheduler  *scheduler.Scheduler
@@ -44,6 +45,13 @@ func Initialize(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 	app.db = dbRegistry
+
+	// 1) initialize cache
+	cacheRegistry, err := registry.NewCacheRegistry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	app.cache = cacheRegistry
 
 	// 2) initialize message queue
 	handler := receiver.NewConsumerHandler()
@@ -78,7 +86,7 @@ func (app *App) initDrivenAdapters(ctx context.Context) *driven.Container {
 	hcMessaging := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
 	gamePublisher := publisher.NewAdapter(app.messaging)
 	hcRepo := repository.NewHcAdapter(app.db)
-	gameRepo := repository.NewGameRepository(app.db)
+	gameRepo := repository.NewGameRepository(app.db, app.cache)
 
 	logger.From(ctx).Info("driven adapters initialized")
 
@@ -129,6 +137,10 @@ func (app *App) Stop(ctx context.Context) {
 		if err := app.db.CloseAll(ctx); err != nil {
 			logger.From(ctx).Error("close databases", "error", err.Error())
 		}
+	}
+
+	if app.cache != nil {
+		app.cache.Close(ctx)
 	}
 
 	if app.messaging != nil {
