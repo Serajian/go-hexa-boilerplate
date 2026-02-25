@@ -1,13 +1,14 @@
 package registry
 
 import (
-	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/cache"
-	"boilerplate/pkg/logger"
 	"context"
 	"fmt"
 	"sync"
 	"time"
+
+	"boilerplate/infrastructure"
+	"boilerplate/infrastructure/cache"
+	"boilerplate/pkg/logger"
 
 	"github.com/dgraph-io/ristretto/v2"
 )
@@ -75,12 +76,18 @@ func (r *CacheRegistry) Set(ctx context.Context, namespace, queryID string, id i
 
 	key := r.generateKey(namespace, queryID, id)
 	if ok := c.Set(key, value, 0); !ok {
-		logger.From(ctx).Error("cache set rejected", "namespace", namespace, "queryID", queryID, "id", id)
+		logger.From(ctx).
+			Error("cache set rejected", "namespace", namespace, "queryID", queryID, "id", id)
 	}
-
 }
 
-func (r *CacheRegistry) SetWithTTL(ctx context.Context, namespace, queryID string, id int, value []byte, ttl time.Duration) {
+func (r *CacheRegistry) SetWithTTL(
+	ctx context.Context,
+	namespace, queryID string,
+	id int,
+	value []byte,
+	ttl time.Duration,
+) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -93,7 +100,8 @@ func (r *CacheRegistry) SetWithTTL(ctx context.Context, namespace, queryID strin
 	key := r.generateKey(namespace, queryID, id)
 
 	if ok := c.SetWithTTL(key, value, 0, ttl); !ok {
-		logger.From(ctx).Error("cache set rejected", "namespace", namespace, "queryID", queryID, "id", id)
+		logger.From(ctx).
+			Error("cache set rejected", "namespace", namespace, "queryID", queryID, "id", id)
 	}
 }
 
