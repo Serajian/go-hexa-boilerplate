@@ -99,7 +99,7 @@ WHERE id = $1 AND d_at IS NULL
 	return nil
 }
 
-var _ game.Repository = (*GameRepository)(nil)
+var _ game.DrivenRepository = (*GameRepository)(nil)
 
 func scanGame(row dbscanner.Scanner) (*game.Entity, error) {
 	var g game.Entity

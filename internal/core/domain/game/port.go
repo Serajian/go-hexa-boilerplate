@@ -11,15 +11,15 @@ type Driving interface {
 	RemoveByID(ctx context.Context, id int) error
 }
 
-// Interfaces for Repository Adapters
+// Interfaces for DrivenRepository Adapters
 
-type Repository interface {
+type DrivenRepository interface {
 	Create(ctx context.Context, entity *Entity) error
 	ReadByID(ctx context.Context, id int) (*Entity, error)
 	UpdateByID(ctx context.Context, game *Entity) (*Entity, error)
 	DeleteByID(ctx context.Context, id int) error
 }
 
-type Publisher interface {
+type DrivenPublisher interface {
 	ProduceTest(ctx context.Context, topic, key string, msg interface{}) error
 }

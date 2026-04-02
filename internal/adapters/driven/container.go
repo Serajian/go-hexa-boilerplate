@@ -8,6 +8,6 @@ import (
 type Container struct {
 	HcMessaging   hc.Driven
 	HcRepo        hc.Driven
-	GameRepo      game.Repository
-	GamePublisher game.Publisher
+	GameRepo      game.DrivenRepository
+	GamePublisher game.DrivenPublisher
 }

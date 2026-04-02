@@ -19,4 +19,4 @@ func (a *GameAdapter) ProduceTest(ctx context.Context, topic, key string, msg in
 	return a.mq.GetKafkaProducer().Produce(ctx, topic, key, msg)
 }
 
-var _ game.Publisher = (*GameAdapter)(nil)
+var _ game.DrivenPublisher = (*GameAdapter)(nil)
