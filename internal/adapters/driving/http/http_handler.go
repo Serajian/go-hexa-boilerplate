@@ -53,11 +53,11 @@ func ginEngin() *gin.Engine {
 
 func (g *GinAdapter) handleRoutes() {
 	apiLayer := g.Engin.Group("/api")
-	apiLayer.Use(middleware.TraceIDGenerator())
+	apiLayer.Use(middleware.MetricsHTTP(g.services.DiagnosticsSRV), middleware.TraceIDGenerator())
 	apiLayer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	api.NewWebAPIHandler().RegisterRoutes(apiLayer)
-	api.NewHCHandler(g.services.HealthCheckSRV).RegisterRoutes(apiLayer)
+	api.NewDiagnosticsHandler(g.services.DiagnosticsSRV).RegisterRoutes(apiLayer)
 
 	v1Layer := apiLayer.Group("/v1")
 	v1Layer.Use(middleware.LocalRateLimiter(g.localRateLimiter))

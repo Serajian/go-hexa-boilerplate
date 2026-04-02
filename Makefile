@@ -83,10 +83,10 @@ setup-dev: ## [Setup] Install dev tools (gofumpt, gci, golangci-lint, misspell, 
 
 .PHONY: deps
 deps: ## [Setup] Tidy and download Go modules
-	@echo "📦 Downloading and cleaning dependencies..."
+	@echo " 📦 Downloading and cleaning dependencies..."
 	@go mod tidy
 	@go mod download
-	@echo "✅ Dependencies are up to date."
+	@echo " ✅ Dependencies are up to date."
 
 # ==================================================================================== #
 # BUILD
