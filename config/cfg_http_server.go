@@ -19,7 +19,7 @@ type timeout struct {
 }
 
 func (s *HTTPServerConfig) Address() string {
-	port := App().Port()
+	port := App().Port
 	return ":" + strconv.Itoa(port)
 }
 

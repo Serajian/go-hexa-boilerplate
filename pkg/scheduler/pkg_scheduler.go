@@ -127,7 +127,7 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) {
 
 // registerTasks defines and registers default scheduled tasks for the app.
 func (s *Scheduler) registerTasks() {
-	if !config.App().IsMaster() {
+	if !config.App().IsMaster {
 		return
 	}
 

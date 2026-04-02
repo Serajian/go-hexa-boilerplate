@@ -29,7 +29,7 @@ func NewGinAdapter(services *driving.Container) *GinAdapter {
 }
 
 func ginEngin() *gin.Engine {
-	isDebug := config.App().Debug()
+	isDebug := config.App().Debug
 
 	gin.SetMode(selectMode(isDebug))
 

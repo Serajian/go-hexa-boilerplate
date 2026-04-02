@@ -20,7 +20,7 @@ func init() {
 	}
 
 	app := initAppCFG()
-	jwt := initJWTConfig(app.Name())
+	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
 	mq := initMessageQueueCFG()
