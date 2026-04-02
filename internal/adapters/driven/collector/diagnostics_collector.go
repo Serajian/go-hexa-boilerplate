@@ -17,18 +17,18 @@ func NewDiagnosticsMetricCollector(c *registry.MetricsRegistry) *DiagnosticsMetr
 }
 
 func (c *DiagnosticsMetricCollector) ActiveConnectionsInc() {
-	c.collector.Collection().ActiveConnections.Inc()
+	c.collector.Metrics().System.IncActiveConnections()
 }
 
 func (c *DiagnosticsMetricCollector) ActiveConnectionsDec() {
-	c.collector.Collection().ActiveConnections.Dec()
+	c.collector.Metrics().System.DecActiveConnections()
 }
 
 func (c *DiagnosticsMetricCollector) TrackRequest(method, path, status string, start time.Time) {
-	duration := time.Since(start).Seconds()
+	duration := time.Since(start)
 
-	c.collector.Collection().RequestCounter.WithLabelValues(method, path, status).Inc()
-	c.collector.Collection().RequestDuration.WithLabelValues(method, path).Observe(duration)
+	c.collector.Metrics().HTTP.IncRequestsTotal(method, path, status)
+	c.collector.Metrics().HTTP.ObserveRequestDuration(method, path, duration)
 }
 
 func (c *DiagnosticsMetricCollector) HttpHandler() http.Handler {
