@@ -7,8 +7,6 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/model"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/cacheutil"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/dbscanner"
 )
 
@@ -46,13 +44,6 @@ ON CONFLICT (name, start_date, end_date) DO NOTHING
 }
 
 func (g *GameRepository) ReadByID(ctx context.Context, id int) (*game.Entity, error) {
-	const queryID string = "read_by_id"
-	namespace := model.GameNs.String()
-
-	if cached, ok := cacheutil.GetJSON[game.Entity](ctx, g.cache, namespace, queryID, id); ok {
-		return cached, nil
-	}
-
 	const query string = `
 SELECT id,name,default_league_id,start_date,end_date,game_status,i_at,u_at,d_at
 FROM games
@@ -65,8 +56,6 @@ WHERE id = $1 AND d_at IS NULL
 	if err != nil {
 		return nil, err
 	}
-
-	cacheutil.SetJSON[game.Entity](ctx, g.cache, namespace, queryID, id, gameData)
 
 	return gameData, nil
 }
