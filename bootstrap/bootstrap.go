@@ -137,7 +137,11 @@ func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.M
 }
 
 func (app *App) initPorts(ctx context.Context) *driving.Container {
-	diagnosticsService := diagnostics.NewService(app.repo.Diagnostics, app.publisher.Diagnostics, app.collector.Diagnostics)
+	diagnosticsService := diagnostics.NewService(
+		app.repo.Diagnostics,
+		app.publisher.Diagnostics,
+		app.collector.Diagnostics,
+	)
 
 	gameService := game.NewService(app.repo.Game)
 
