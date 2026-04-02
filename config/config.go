@@ -20,6 +20,7 @@ func init() {
 	}
 
 	app := initAppCFG()
+	keys := initKeys()
 	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
@@ -27,6 +28,7 @@ func init() {
 
 	instance = &Config{
 		app:        app,
+		keys:       keys,
 		Stage:      stage,
 		jwt:        jwt,
 		httpServer: httpServer,
@@ -83,6 +85,7 @@ var instance *Config
 // Config holds the configuration values
 type Config struct {
 	app        *AppConfig
+	keys       *KeysConst
 	Stage      *StageENV
 	jwt        *JWTConfig
 	httpServer *HTTPServerConfig
