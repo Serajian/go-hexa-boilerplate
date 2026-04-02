@@ -10,13 +10,14 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/config"
 	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/receiver"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/scheduler"
 )
@@ -24,8 +25,10 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
+	metric      *registry.MetricsRegistry
 	repo        *driven.Repository
 	publisher   *driven.Publisher
+	collector   *driven.MetricCollector
 	driving     *driving.Container
 	db          *registry.DBRegistry
 	cache       *registry.CacheRegistry
@@ -40,6 +43,10 @@ func Initialize(ctx context.Context) (*App, error) {
 	var err error
 
 	app := &App{}
+
+	// 0) initialize metrics
+	met := registry.NewMetricsRegistry(ctx)
+	app.metric = met
 
 	// 1) initialize databases
 	dbRegistry, err := registry.NewDBRegistry(ctx)
@@ -71,20 +78,24 @@ func Initialize(ctx context.Context) (*App, error) {
 	pub := app.initDrivenPublisherAdapters(ctx)
 	app.publisher = pub
 
-	// 6) initialize ports
+	// 6) initialize driven metric collector adapters
+	coll := app.initDrivenMetricCollectorAdapters(ctx)
+	app.collector = coll
+
+	// 7) initialize ports
 	srvContainer := app.initPorts(ctx)
 	app.driving = srvContainer
 
-	// 7) initialize rate limiter
+	// 8) initialize rate limiter
 	rl := registry.NewRateLimiterRegistry(ctx, app.db.GetRedisClient())
 	app.rateLimiter = rl
 
-	// 8) initialize httpserver server
+	// 9) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.driving, app.rateLimiter.Local)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
-	// 9) initialize scheduler
+	// 10) initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 
 	logger.From(ctx).Info("finish initializing app")
@@ -93,38 +104,51 @@ func Initialize(ctx context.Context) (*App, error) {
 }
 
 func (app *App) initDrivenRepositoryAdapters(ctx context.Context) *driven.Repository {
-	hcAdapter := repository.NewHcAdapter(app.db)
+	diagnosticsAdapter := repository.NewHcAdapter(app.db)
 	gameAdapter := repository.NewGameRepository(app.db, app.cache)
 
 	logger.From(ctx).Info("driven repository adapters initialized")
 
 	return &driven.Repository{
-		Hc:   hcAdapter,
-		Game: gameAdapter,
+		Diagnostics: diagnosticsAdapter,
+		Game:        gameAdapter,
 	}
 }
 
 func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publisher {
-	hcAdapter := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
+	diagnosticsAdapter := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
 	gameAdapter := publisher.NewAdapter(app.messaging)
 
 	logger.From(ctx).Info("driven publisher adapters initialized")
 
 	return &driven.Publisher{
-		Hc:   hcAdapter,
-		Game: gameAdapter,
+		Diagnostics: diagnosticsAdapter,
+		Game:        gameAdapter,
+	}
+}
+
+func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.MetricCollector {
+	diagMC := collector.NewDiagnosticsMetricCollector(app.metric)
+
+	logger.From(ctx).Info("driven metric collector adapters initialized")
+	return &driven.MetricCollector{
+		Diagnostics: diagMC,
 	}
 }
 
 func (app *App) initPorts(ctx context.Context) *driving.Container {
-	hcService := hc.NewService(app.repo.Hc, app.publisher.Hc)
+	diagnosticsService := diagnostics.NewService(
+		app.repo.Diagnostics,
+		app.publisher.Diagnostics,
+		app.collector.Diagnostics,
+	)
 
 	gameService := game.NewService(app.repo.Game)
 
 	logger.From(ctx).Info("ports initialized")
 
 	return &driving.Container{
-		HealthCheckSRV: hcService,
+		DiagnosticsSRV: diagnosticsService,
 		GameSRV:        gameService,
 	}
 }

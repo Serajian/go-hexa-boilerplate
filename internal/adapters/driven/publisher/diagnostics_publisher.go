@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/model"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 )
@@ -30,4 +30,4 @@ func (p *HcAdapter) Check(ctx context.Context) error {
 	return p.producer.Produce(ctx, hcTopic.String(), traceid.Get(ctx), jsonMSG)
 }
 
-var _ hc.DrivenRepository = (*HcAdapter)(nil)
+var _ diagnostics.DrivenRepository = (*HcAdapter)(nil)
