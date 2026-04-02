@@ -1,8 +1,8 @@
 package driven
 
 import (
-	"boilerplate/internal/core/domain/game"
-	"boilerplate/internal/core/domain/hc"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
 )
 
 type Container struct {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
 )

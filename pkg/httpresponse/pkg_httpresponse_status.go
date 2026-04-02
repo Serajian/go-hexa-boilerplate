@@ -3,7 +3,7 @@ package httpresponse
 import (
 	"net/http"
 
-	"boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 )
 
 // HTTPStatus maps app errors to HTTP status codes

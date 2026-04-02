@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"boilerplate/config"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 
 	"github.com/golang-jwt/jwt/v5"
 )

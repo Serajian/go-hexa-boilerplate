@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"errors"
 
-	"boilerplate/infrastructure/registry"
-	"boilerplate/internal/core/domain/game"
-	"boilerplate/internal/core/shared/model"
-	"boilerplate/pkg/cacheutil"
-	"boilerplate/pkg/dbscanner"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/model"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/cacheutil"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/dbscanner"
 )
 
 type GameRepository struct {

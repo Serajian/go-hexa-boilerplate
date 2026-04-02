@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"boilerplate/infrastructure/registry"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 )
 
 type HcAdapter struct {

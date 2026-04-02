@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"boilerplate/pkg/httpclient"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/httpclient"
 
 	"github.com/stretchr/testify/assert"
 )

@@ -3,7 +3,7 @@ package dto
 import (
 	"time"
 
-	"boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 )
 
 type CreateGameRequest struct {

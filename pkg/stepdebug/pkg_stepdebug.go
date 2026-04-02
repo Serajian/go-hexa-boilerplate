@@ -3,8 +3,8 @@ package stepdebug
 import (
 	"context"
 
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 )
 
 type Step struct {

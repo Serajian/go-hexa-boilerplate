@@ -3,7 +3,7 @@ package httpresponse
 import (
 	"net/http"
 
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 
 	"github.com/gin-gonic/gin"
 )

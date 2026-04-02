@@ -4,11 +4,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"boilerplate/config"
-	_ "boilerplate/docs"
-	"boilerplate/internal/adapters/driving"
-	"boilerplate/internal/adapters/driving/http/api"
-	"boilerplate/internal/adapters/driving/http/middleware"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	_ "github.com/Serajian/go-hexa-boilerplate/docs"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/api"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"

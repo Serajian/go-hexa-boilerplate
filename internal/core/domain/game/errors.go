@@ -1,7 +1,7 @@
 package game
 
 import (
-	"boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 )
 
 var (

@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"boilerplate/config"
-	"boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // TODO: fix this

@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/config"
 )
 
 // Database defines the interface for dbPO operations.

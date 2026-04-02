@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/httpserver"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/httpserver"
 )
 
 type HTTPServerRegistry struct {

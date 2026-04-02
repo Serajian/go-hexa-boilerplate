@@ -1,8 +1,8 @@
 package receiver
 
 import (
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 
 	"github.com/IBM/sarama"
 )

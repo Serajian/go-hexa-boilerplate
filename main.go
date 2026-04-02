@@ -6,10 +6,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"boilerplate/bootstrap"
-	"boilerplate/config"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 )
 
 // @title BOILER API

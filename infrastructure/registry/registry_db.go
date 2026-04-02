@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/database"
-	"boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/database"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 
 	"github.com/go-redis/redis/v8"
 )
