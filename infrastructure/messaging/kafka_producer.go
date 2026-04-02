@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/config"
 	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
-
-	"github.com/IBM/sarama"
 )
 
 // KafkaProducerConfig holds configuration settings for the Kafka producer.

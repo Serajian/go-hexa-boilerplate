@@ -1,10 +1,9 @@
 package receiver
 
 import (
+	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
-
-	"github.com/IBM/sarama"
 )
 
 // ConsumerHandler for handling consume message

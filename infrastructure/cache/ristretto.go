@@ -6,7 +6,6 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
-
 	"github.com/dgraph-io/ristretto/v2"
 )
 

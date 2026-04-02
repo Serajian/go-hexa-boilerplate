@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
-
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/zerolog/log"
 )

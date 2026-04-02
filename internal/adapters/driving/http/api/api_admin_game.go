@@ -8,7 +8,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/httpresponse"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/stepdebug"
-
 	"github.com/gin-gonic/gin"
 )
 

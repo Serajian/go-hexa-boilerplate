@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/pkg/httpclient"
-
 	"github.com/stretchr/testify/assert"
 )
 

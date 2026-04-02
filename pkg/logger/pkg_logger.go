@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 
 	"github.com/Serajian/go-hexa-boilerplate/config"
-
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )

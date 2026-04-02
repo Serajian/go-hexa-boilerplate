@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
-
 	"github.com/gin-gonic/gin"
 )
 

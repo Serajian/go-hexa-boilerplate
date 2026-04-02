@@ -2,7 +2,6 @@ package api
 
 import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
-
 	"github.com/gin-gonic/gin"
 )
 

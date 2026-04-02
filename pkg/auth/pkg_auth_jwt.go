@@ -9,7 +9,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
-
 	"github.com/golang-jwt/jwt/v5"
 )
 
