@@ -67,10 +67,6 @@ help: ## [Help] Show this help
 # SETUP & DEPENDENCIES
 # ==================================================================================== #
 
-# ==================================================================================== #
-# SETUP
-# ==================================================================================== #
-
 .PHONY: at-first
 at-first: setup-dev deps git-precommit ## [Setup] First-time setup (tools + deps + git hook)
 
@@ -102,6 +98,20 @@ build: ## [Build] Build the app binary into ./build
 	@mkdir -p $(BUILD_DIR)
 	@go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
 	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
+
+# ==================================================================================== #
+# RUN
+# ==================================================================================== #
+
+.PHONY: run
+run: ## [Run] Run the app locally
+	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
+	@go run $(MAIN)
+
+.PHONY: brun
+brun: build ## [Run] Build and run the binary
+	@echo "$(COLOR_YELLOW)🚀 Running built app...$(COLOR_RESET)"
+	@./$(BUILD_DIR)/$(APP_NAME)
 
 # ==================================================================================== #
 # DOC
