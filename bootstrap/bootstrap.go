@@ -24,13 +24,14 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	driven     *driven.Container
-	driving    *driving.Container
-	db         *registry.DBRegistry
-	cache      *registry.CacheRegistry
-	httpServer *registry.HTTPServerRegistry
-	messaging  *registry.MessagingRegistry
-	scheduler  *scheduler.Scheduler
+	driven      *driven.Container
+	driving     *driving.Container
+	db          *registry.DBRegistry
+	cache       *registry.CacheRegistry
+	httpServer  *registry.HTTPServerRegistry
+	rateLimiter *registry.RateLimiterRegistry
+	messaging   *registry.MessagingRegistry
+	scheduler   *scheduler.Scheduler
 }
 
 // Initialize sets up the application's core services.
@@ -69,12 +70,16 @@ func Initialize(ctx context.Context) (*App, error) {
 	srvContainer := app.initPorts(ctx, app.driven)
 	app.driving = srvContainer
 
-	// 5) initialize httpserver server
+	// 5) initialize rate limiter
+	rl := registry.NewRateLimiterRegistry(ctx, app.db.GetRedisClient())
+	app.rateLimiter = rl
+
+	// 6) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.driving)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
-	// 6) initialize scheduler
+	// 7) initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 
 	logger.From(ctx).Info("finish initializing app")
