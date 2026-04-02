@@ -75,7 +75,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.rateLimiter = rl
 
 	// 6) initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.driving)
+	handlerHTTP := http.NewGinAdapter(app.driving, app.rateLimiter.Local)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
