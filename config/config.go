@@ -24,6 +24,7 @@ func init() {
 	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
+	cache := initCacheConfig()
 	mq := initMessageQueueCFG()
 
 	instance = &Config{
@@ -33,6 +34,7 @@ func init() {
 		jwt:        jwt,
 		httpServer: httpServer,
 		databases:  databases,
+		cache:      cache,
 		mq:         mq,
 	}
 
@@ -43,6 +45,12 @@ func App() *AppConfig {
 	checkInstance()
 
 	return instance.app
+}
+
+func Keys() *KeysConst {
+	checkInstance()
+
+	return instance.keys
 }
 
 func Stage() *StageENV {
@@ -65,6 +73,12 @@ func Databases() []DatabaseConfig {
 	dst := make([]DatabaseConfig, len(instance.databases))
 	copy(dst, instance.databases)
 	return dst
+}
+
+func Cache() *CacheConfig {
+	checkInstance()
+
+	return instance.cache
 }
 
 func MQ() []MQConfig {
@@ -90,6 +104,7 @@ type Config struct {
 	jwt        *JWTConfig
 	httpServer *HTTPServerConfig
 	databases  []DatabaseConfig
+	cache      *CacheConfig
 	mq         []MQConfig
 }
 
