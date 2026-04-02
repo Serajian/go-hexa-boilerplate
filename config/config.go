@@ -26,16 +26,17 @@ func init() {
 	databases := initDatabasesCFG()
 	cache := initCacheConfig()
 	mq := initMessageQueueCFG()
-
+	rateLimiter := initRateLimiterCfg()
 	instance = &Config{
-		app:        app,
-		keys:       keys,
-		Stage:      stage,
-		jwt:        jwt,
-		httpServer: httpServer,
-		databases:  databases,
-		cache:      cache,
-		mq:         mq,
+		app:         app,
+		keys:        keys,
+		Stage:       stage,
+		jwt:         jwt,
+		httpServer:  httpServer,
+		databases:   databases,
+		cache:       cache,
+		mq:          mq,
+		rateLimiter: rateLimiter,
 	}
 
 	log.Println("initialized successfully")
@@ -94,18 +95,25 @@ func MQ() []MQConfig {
 	return dst
 }
 
+func RateLimiter() *RateLimiterConfig {
+	checkInstance()
+
+	return instance.rateLimiter
+}
+
 var instance *Config
 
 // Config holds the configuration values
 type Config struct {
-	app        *AppConfig
-	keys       *KeysConst
-	Stage      *StageENV
-	jwt        *JWTConfig
-	httpServer *HTTPServerConfig
-	databases  []DatabaseConfig
-	cache      *CacheConfig
-	mq         []MQConfig
+	app         *AppConfig
+	keys        *KeysConst
+	Stage       *StageENV
+	jwt         *JWTConfig
+	httpServer  *HTTPServerConfig
+	databases   []DatabaseConfig
+	cache       *CacheConfig
+	mq          []MQConfig
+	rateLimiter *RateLimiterConfig
 }
 
 func checkInstance() {
