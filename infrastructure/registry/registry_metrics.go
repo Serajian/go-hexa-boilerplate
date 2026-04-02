@@ -15,18 +15,14 @@ type MetricsRegistry struct {
 }
 
 func NewMetricsRegistry(ctx context.Context) *MetricsRegistry {
-	c := &metrics.Prometheus{}
+	prom := metrics.NewPrometheus()
 
-	c.SetRegistry()
-
-	c.RegisterCollectors()
-
-	hh := c.HttpHandler()
+	hh := prom.HTTPHandler()
 
 	logger.From(ctx).Info("Metrics registry initialized")
 
 	return &MetricsRegistry{
-		collector:   c,
+		collector:   prom,
 		httpHandler: hh,
 	}
 }
@@ -35,6 +31,6 @@ func (r *MetricsRegistry) HttpHandler() http.Handler {
 	return r.httpHandler
 }
 
-func (r *MetricsRegistry) Collection() *metrics.Collectors {
-	return &r.collector.(*metrics.Prometheus).Collectors
+func (r *MetricsRegistry) Metrics() *metrics.Metrics {
+	return &r.collector.(*metrics.Prometheus).Metrics
 }
