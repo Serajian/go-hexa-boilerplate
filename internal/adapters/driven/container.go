@@ -5,9 +5,14 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
 )
 
-type Container struct {
-	HcMessaging   hc.Driven
-	HcRepo        hc.Driven
-	GameRepo      game.DrivenRepository
-	GamePublisher game.DrivenPublisher
+type Repository struct {
+	Hc   hc.DrivenRepository
+	Game game.DrivenRepository
 }
+
+type Publisher struct {
+	Hc   hc.DrivenPublisher
+	Game game.DrivenPublisher
+}
+
+type MetricCollector struct{}

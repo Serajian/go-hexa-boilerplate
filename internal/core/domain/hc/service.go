@@ -3,11 +3,11 @@ package hc
 import "context"
 
 type Service struct {
-	repo      Driven
-	messaging Driven
+	repo      DrivenRepository
+	messaging DrivenPublisher
 }
 
-func NewService(r, m Driven) *Service {
+func NewService(r DrivenRepository, m DrivenPublisher) *Service {
 	return &Service{
 		repo:      r,
 		messaging: m,

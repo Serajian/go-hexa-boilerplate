@@ -30,4 +30,4 @@ func (p *HcAdapter) Check(ctx context.Context) error {
 	return p.producer.Produce(ctx, hcTopic.String(), traceid.Get(ctx), jsonMSG)
 }
 
-var _ hc.Driven = (*HcAdapter)(nil)
+var _ hc.DrivenRepository = (*HcAdapter)(nil)
