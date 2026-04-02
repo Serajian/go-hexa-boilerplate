@@ -3,8 +3,8 @@ package publisher
 import (
 	"context"
 
-	"boilerplate/infrastructure/registry"
-	"boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 )
 
 type GameAdapter struct {
@@ -19,4 +19,4 @@ func (a *GameAdapter) ProduceTest(ctx context.Context, topic, key string, msg in
 	return a.mq.GetKafkaProducer().Produce(ctx, topic, key, msg)
 }
 
-var _ game.Publisher = (*GameAdapter)(nil)
+var _ game.DrivenPublisher = (*GameAdapter)(nil)

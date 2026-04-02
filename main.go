@@ -6,10 +6,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"boilerplate/bootstrap"
-	"boilerplate/config"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 )
 
 // @title BOILER API
@@ -27,8 +27,8 @@ func main() {
 	defer cancel()
 
 	logger.Init(logger.Config{
-		Level:            config.App().LogLevel(),
-		CallerSkipFrames: config.App().LogCallerSkip(),
+		Level:            config.App().LogLevel,
+		CallerSkipFrames: config.App().LogCallerSkip,
 		TraceIDGetter:    func(ctx context.Context) string { return traceid.Get(ctx) },
 	})
 	logger.From(ctx).Info("init logger")

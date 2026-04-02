@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
-
 	"github.com/IBM/sarama"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 )
 
 // KafkaProducerConfig holds configuration settings for the Kafka producer.
@@ -98,7 +97,7 @@ func (p *KafkaProducer) Produce(
 			},
 		},
 		Metadata: map[string]string{
-			"source": config.App().Name(),
+			"source": config.App().Name,
 		},
 		Partition: -1,
 	}

@@ -7,30 +7,32 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure/registry"
-	"boilerplate/internal/adapters/driven"
-	"boilerplate/internal/adapters/driven/publisher"
-	"boilerplate/internal/adapters/driven/repository"
-	"boilerplate/internal/adapters/driving"
-	"boilerplate/internal/adapters/driving/http"
-	"boilerplate/internal/adapters/driving/receiver"
-	"boilerplate/internal/core/domain/game"
-	"boilerplate/internal/core/domain/hc"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/scheduler"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/receiver"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/hc"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/scheduler"
 )
 
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	driven     *driven.Container
-	driving    *driving.Container
-	db         *registry.DBRegistry
-	cache      *registry.CacheRegistry
-	httpServer *registry.HTTPServerRegistry
-	messaging  *registry.MessagingRegistry
-	scheduler  *scheduler.Scheduler
+	repo        *driven.Repository
+	publisher   *driven.Publisher
+	driving     *driving.Container
+	db          *registry.DBRegistry
+	cache       *registry.CacheRegistry
+	httpServer  *registry.HTTPServerRegistry
+	rateLimiter *registry.RateLimiterRegistry
+	messaging   *registry.MessagingRegistry
+	scheduler   *scheduler.Scheduler
 }
 
 // Initialize sets up the application's core services.
@@ -46,14 +48,14 @@ func Initialize(ctx context.Context) (*App, error) {
 	}
 	app.db = dbRegistry
 
-	// 1) initialize cache
+	// 2) initialize cache
 	cacheRegistry, err := registry.NewCacheRegistry(ctx)
 	if err != nil {
 		return nil, err
 	}
 	app.cache = cacheRegistry
 
-	// 2) initialize message queue
+	// 3) initialize message queue
 	handler := receiver.NewConsumerHandler()
 	mRegistry, err := registry.NewMessagingRegistry(ctx, handler)
 	if err != nil {
@@ -61,20 +63,28 @@ func Initialize(ctx context.Context) (*App, error) {
 	}
 	app.messaging = mRegistry
 
-	// 3) initialize driven adapters
-	adapters := app.initDrivenAdapters(ctx)
-	app.driven = adapters
+	// 4) initialize driven repository adapters
+	repo := app.initDrivenRepositoryAdapters(ctx)
+	app.repo = repo
 
-	// 4) initialize ports
-	srvContainer := app.initPorts(ctx, app.driven)
+	// 5) initialize driven publisher adapters
+	pub := app.initDrivenPublisherAdapters(ctx)
+	app.publisher = pub
+
+	// 6) initialize ports
+	srvContainer := app.initPorts(ctx)
 	app.driving = srvContainer
 
-	// 5) initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.driving)
+	// 7) initialize rate limiter
+	rl := registry.NewRateLimiterRegistry(ctx, app.db.GetRedisClient())
+	app.rateLimiter = rl
+
+	// 8) initialize httpserver server
+	handlerHTTP := http.NewGinAdapter(app.driving, app.rateLimiter.Local)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
 	app.httpServer = httpRegistry
 
-	// 6) initialize scheduler
+	// 9) initialize scheduler
 	app.scheduler = scheduler.NewScheduler(ctx)
 
 	logger.From(ctx).Info("finish initializing app")
@@ -82,26 +92,34 @@ func Initialize(ctx context.Context) (*App, error) {
 	return app, err
 }
 
-func (app *App) initDrivenAdapters(ctx context.Context) *driven.Container {
-	hcMessaging := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
-	gamePublisher := publisher.NewAdapter(app.messaging)
-	hcRepo := repository.NewHcAdapter(app.db)
-	gameRepo := repository.NewGameRepository(app.db, app.cache)
+func (app *App) initDrivenRepositoryAdapters(ctx context.Context) *driven.Repository {
+	hcAdapter := repository.NewHcAdapter(app.db)
+	gameAdapter := repository.NewGameRepository(app.db, app.cache)
 
-	logger.From(ctx).Info("driven adapters initialized")
+	logger.From(ctx).Info("driven repository adapters initialized")
 
-	return &driven.Container{
-		HcMessaging:   hcMessaging,
-		HcRepo:        hcRepo,
-		GameRepo:      gameRepo,
-		GamePublisher: gamePublisher,
+	return &driven.Repository{
+		Hc:   hcAdapter,
+		Game: gameAdapter,
 	}
 }
 
-func (app *App) initPorts(ctx context.Context, adapters *driven.Container) *driving.Container {
-	hcService := hc.NewService(adapters.HcRepo, adapters.HcMessaging)
+func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publisher {
+	hcAdapter := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
+	gameAdapter := publisher.NewAdapter(app.messaging)
 
-	gameService := game.NewService(adapters.GameRepo)
+	logger.From(ctx).Info("driven publisher adapters initialized")
+
+	return &driven.Publisher{
+		Hc:   hcAdapter,
+		Game: gameAdapter,
+	}
+}
+
+func (app *App) initPorts(ctx context.Context) *driving.Container {
+	hcService := hc.NewService(app.repo.Hc, app.publisher.Hc)
+
+	gameService := game.NewService(app.repo.Game)
 
 	logger.From(ctx).Info("ports initialized")
 

@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/logger"
-
-	"github.com/go-redis/redis/v8"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/redis/go-redis/v9"
 )
 
 // RedisConfig holds configuration settings for a Redis connection.

@@ -4,33 +4,35 @@ import (
 	"os"
 	"path/filepath"
 
-	"boilerplate/config"
-	_ "boilerplate/docs"
-	"boilerplate/internal/adapters/driving"
-	"boilerplate/internal/adapters/driving/http/api"
-	"boilerplate/internal/adapters/driving/http/middleware"
-
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	_ "github.com/Serajian/go-hexa-boilerplate/docs"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/api"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type GinAdapter struct {
-	services *driving.Container
-	Engin    *gin.Engine
+	Engin            *gin.Engine
+	services         *driving.Container
+	localRateLimiter infrastructure.LocalRateLimiter
 }
 
-func NewGinAdapter(services *driving.Container) *GinAdapter {
+func NewGinAdapter(services *driving.Container, lr infrastructure.LocalRateLimiter) *GinAdapter {
 	adapter := &GinAdapter{
-		services: services,
-		Engin:    ginEngin(),
+		Engin:            ginEngin(),
+		services:         services,
+		localRateLimiter: lr,
 	}
 	adapter.handleRoutes()
 	return adapter
 }
 
 func ginEngin() *gin.Engine {
-	isDebug := config.App().Debug()
+	isDebug := config.App().Debug
 
 	gin.SetMode(selectMode(isDebug))
 
@@ -58,6 +60,7 @@ func (g *GinAdapter) handleRoutes() {
 	api.NewHCHandler(g.services.HealthCheckSRV).RegisterRoutes(apiLayer)
 
 	v1Layer := apiLayer.Group("/v1")
+	v1Layer.Use(middleware.LocalRateLimiter(g.localRateLimiter))
 
 	api.NewGameAdminHandler(g.services.GameSRV).RegisterRoutes(v1Layer.Group("admin/game"))
 }

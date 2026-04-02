@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 type ServerHTTP struct {

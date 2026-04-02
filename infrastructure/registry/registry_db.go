@@ -5,12 +5,11 @@ import (
 	"database/sql"
 	"fmt"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/database"
-	"boilerplate/pkg/logger"
-
-	"github.com/go-redis/redis/v8"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/database"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/redis/go-redis/v9"
 )
 
 // DBRegistry manages a collection of database adapters and their connections.
@@ -30,41 +29,41 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 	// Register all databases from config
 	for _, dbCFG := range config.Databases() {
 		var db infrastructure.Database
-		switch dbCFG.Type() {
+		switch dbCFG.Typ {
 		case "postgres":
 			db = &database.Postgres{
 				Config: &database.PostgresConfig{
-					Host:     dbCFG.Host(),
-					Port:     dbCFG.Port(),
-					User:     dbCFG.User(),
-					Password: dbCFG.Password(),
-					Name:     dbCFG.Name(),
-					SSL:      dbCFG.SSL(),
+					Host:     dbCFG.Host,
+					Port:     dbCFG.Port,
+					User:     dbCFG.User,
+					Password: dbCFG.Password,
+					Name:     dbCFG.Name,
+					SSL:      dbCFG.SSL,
 				},
 			}
 		case "redis":
 			db = &database.Redis{
 				Config: &database.RedisConfig{
-					Host:     dbCFG.Host(),
-					Port:     dbCFG.Port(),
-					Password: dbCFG.Password(),
+					Host:     dbCFG.Host,
+					Port:     dbCFG.Port,
+					Password: dbCFG.Password,
 				},
 			}
 		default:
-			return nil, fmt.Errorf("unsupported database type: %s", dbCFG.Type())
+			return nil, fmt.Errorf("unsupported database type: %s", dbCFG.Typ)
 		}
 		// Connect to the dbPO
 		if err := db.Connect(ctx); err != nil {
-			return nil, fmt.Errorf("failed to connect database: %s : %w", dbCFG.Type(), err)
+			return nil, fmt.Errorf("failed to connect database: %s : %w", dbCFG.Typ, err)
 		}
 		if err := db.RunMigrations(ctx); err != nil {
 			return nil, fmt.Errorf("failed to run database migrations: %w", err)
 		}
 		if err := db.Ping(ctx); err != nil {
-			return nil, fmt.Errorf("failed to ping database: %s : %w", dbCFG.Type(), err)
+			return nil, fmt.Errorf("failed to ping database: %s : %w", dbCFG.Typ, err)
 		}
-		dbRegistry.databases[dbCFG.Type()] = db
-		logger.From(ctx).Info("db registered successfully", "type", dbCFG.Type())
+		dbRegistry.databases[dbCFG.Typ] = db
+		logger.From(ctx).Info("db registered successfully", "type", dbCFG.Typ)
 	}
 
 	logger.From(ctx).Info("all db initialized")

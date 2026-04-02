@@ -12,7 +12,7 @@ func init() {
 	log.SetPrefix("[config] ")
 
 	stage := initStage()
-	if os.Getenv(stage.Key()) == stage.Local() {
+	if os.Getenv(stage.Key) == stage.Local {
 		if err := godotenv.Load(); err != nil {
 			log.Panic("error loading .env file")
 		}
@@ -20,18 +20,23 @@ func init() {
 	}
 
 	app := initAppCFG()
-	jwt := initJWTConfig(app.Name())
+	keys := initKeys()
+	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
+	cache := initCacheConfig()
 	mq := initMessageQueueCFG()
-
+	rateLimiter := initRateLimiterCfg()
 	instance = &Config{
-		app:        app,
-		Stage:      stage,
-		jwt:        jwt,
-		httpServer: httpServer,
-		databases:  databases,
-		mq:         mq,
+		app:         app,
+		keys:        keys,
+		Stage:       stage,
+		jwt:         jwt,
+		httpServer:  httpServer,
+		databases:   databases,
+		cache:       cache,
+		mq:          mq,
+		rateLimiter: rateLimiter,
 	}
 
 	log.Println("initialized successfully")
@@ -41,6 +46,12 @@ func App() *AppConfig {
 	checkInstance()
 
 	return instance.app
+}
+
+func Keys() *KeysConst {
+	checkInstance()
+
+	return instance.keys
 }
 
 func Stage() *StageENV {
@@ -65,6 +76,12 @@ func Databases() []DatabaseConfig {
 	return dst
 }
 
+func Cache() *CacheConfig {
+	checkInstance()
+
+	return instance.cache
+}
+
 func MQ() []MQConfig {
 	checkInstance()
 
@@ -78,16 +95,25 @@ func MQ() []MQConfig {
 	return dst
 }
 
+func RateLimiter() *RateLimiterConfig {
+	checkInstance()
+
+	return instance.rateLimiter
+}
+
 var instance *Config
 
 // Config holds the configuration values
 type Config struct {
-	app        *AppConfig
-	Stage      *StageENV
-	jwt        *JWTConfig
-	httpServer *HTTPServerConfig
-	databases  []DatabaseConfig
-	mq         []MQConfig
+	app         *AppConfig
+	keys        *KeysConst
+	Stage       *StageENV
+	jwt         *JWTConfig
+	httpServer  *HTTPServerConfig
+	databases   []DatabaseConfig
+	cache       *CacheConfig
+	mq          []MQConfig
+	rateLimiter *RateLimiterConfig
 }
 
 func checkInstance() {

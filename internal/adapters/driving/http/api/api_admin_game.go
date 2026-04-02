@@ -3,12 +3,11 @@ package api
 import (
 	"strconv"
 
-	"boilerplate/internal/adapters/driving/http/dto"
-	"boilerplate/internal/core/domain/game"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/httpresponse"
-	"boilerplate/pkg/stepdebug"
-
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/dto"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/httpresponse"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/stepdebug"
 	"github.com/gin-gonic/gin"
 )
 

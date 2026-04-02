@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"boilerplate/infrastructure"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/logger"
-
 	"github.com/IBM/sarama"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // KafkaConsumerConfig holds the configuration for a Kafka consumer instance.

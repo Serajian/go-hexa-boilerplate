@@ -67,10 +67,6 @@ help: ## [Help] Show this help
 # SETUP & DEPENDENCIES
 # ==================================================================================== #
 
-# ==================================================================================== #
-# SETUP
-# ==================================================================================== #
-
 .PHONY: at-first
 at-first: setup-dev deps git-precommit ## [Setup] First-time setup (tools + deps + git hook)
 
@@ -102,6 +98,20 @@ build: ## [Build] Build the app binary into ./build
 	@mkdir -p $(BUILD_DIR)
 	@go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
 	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
+
+# ==================================================================================== #
+# RUN
+# ==================================================================================== #
+
+.PHONY: run
+run: ## [Run] Run the app locally
+	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
+	@go run $(MAIN)
+
+.PHONY: brun
+brun: build ## [Run] Build and run the binary
+	@echo "$(COLOR_YELLOW)🚀 Running built app...$(COLOR_RESET)"
+	@./$(BUILD_DIR)/$(APP_NAME)
 
 # ==================================================================================== #
 # DOC
@@ -209,8 +219,6 @@ docker-build: ## [Docker] Build Docker image
 	@docker build -t $(APP_NAME):latest -f $(DOCKER_DIR)/Dockerfile .
 	@echo "$(COLOR_GREEN)✅ Docker image built.$(COLOR_RESET)"
 
-DOCKER_ENV_FILE := $(DOCKER_DIR)/.env
-
 .PHONY: gen-ports
 gen-ports: ## [Docker] Generate docker env file (ports + app name)
 	@chmod +x scripts/gen-ports-env.sh
@@ -218,25 +226,29 @@ gen-ports: ## [Docker] Generate docker env file (ports + app name)
 
 .PHONY: docker-up
 docker-up: gen-ports ## [Docker] Start docker-compose
-	@echo "$(COLOR_YELLOW)📦 Starting docker-compose...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🐳📦 Starting docker-compose...$(COLOR_RESET)"
 	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) up -d
 	@echo "$(COLOR_GREEN)✅ Docker services up.$(COLOR_RESET)"
 
 .PHONY: docker-down
 docker-down: gen-ports ## [Docker] Stop docker-compose
-	@echo "$(COLOR_YELLOW)🛑 Stopping docker-compose...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🐳🛑 Stopping docker-compose...$(COLOR_RESET)"
 	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) down
 	@echo "$(COLOR_GREEN)✅ Docker services down.$(COLOR_RESET)"
 
 .PHONY: del-volumes
 del-volumes: docker-down ## [Docker] Remove docker volumes + init folders
-	@echo "$(COLOR_YELLOW)🗑️ Removing volumes and init folders...$(COLOR_RESET)"
+	@echo "$(COLOR_YELLOW)🐳🗑️ Removing volumes and init folders...$(COLOR_RESET)"
 	@rm -rf $(VOLUMES_DIR) $(INIT_DIR)
 	@echo "$(COLOR_GREEN)✅ Volumes and init folders removed.$(COLOR_RESET)"
 
+.PHONY: docker-hard-down
+docker-hard-down: docker-down del-volumes ## [Docker] Stop docker-compose + del-volumes
+	@echo "$(COLOR_GREEN)🐳 Docker Hard Down Completed.$(COLOR_RESET)"
+
 .PHONY: reset-docker
 reset-docker: del-volumes docker-up ## [Docker] Reset docker environment (down -> delete -> up)
-	@echo "$(COLOR_GREEN)♻️ Docker environment reset complete.$(COLOR_RESET)"
+	@echo "$(COLOR_GREEN)🐳♻️ Docker environment reset complete.$(COLOR_RESET)"
 
 # ==================================================================================== #
 # MIGRATIONS

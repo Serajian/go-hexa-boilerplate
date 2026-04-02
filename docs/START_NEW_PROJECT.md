@@ -11,13 +11,13 @@
 کار:
 
 1. مقدار `module boilerplate` را با module جدید جایگزین کن.
-2. تمام importهایی که با `boilerplate/...` شروع می‌شوند را به module جدید (`<your-module>/...`) تغییر بده.
+2. تمام importهایی که با `github.com/Serajian/go-hexa-boilerplate/...` شروع می‌شوند را به module جدید (`<your-module>/...`) تغییر بده.
 
 نمونه دستور (macOS):
 
 ```bash
 go mod edit -module github.com/your-org/payments
-rg -l '"boilerplate/' | xargs sed -i '' 's|"boilerplate/|"github.com/your-org/payments/|g'
+rg -l '"github.com/Serajian/go-hexa-boilerplate/' | xargs sed -i '' 's|"github.com/Serajian/go-hexa-boilerplate/|"github.com/your-org/payments/|g'
 go mod tidy
 ```
 

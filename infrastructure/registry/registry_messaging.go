@@ -4,13 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"boilerplate/config"
-	"boilerplate/infrastructure"
-	"boilerplate/infrastructure/messaging"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/logger"
-
 	"github.com/IBM/sarama"
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/infrastructure/messaging"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 type MessagingRegistry struct {

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 )
 
 type StatusType string

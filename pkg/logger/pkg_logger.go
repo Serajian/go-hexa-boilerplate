@@ -12,8 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"boilerplate/config"
-
+	"github.com/Serajian/go-hexa-boilerplate/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -41,7 +40,7 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{
-		EnvKeys:          []string{config.Stage().Key(), "APP_ENV", "STAGE"},
+		EnvKeys:          []string{config.Stage().Key, "APP_ENV", "STAGE"},
 		Level:            "",
 		CallerSkipFrames: 4,
 		TraceIDGetter:    nil,
@@ -195,7 +194,7 @@ func newCore(cfg Config) *core {
 }
 
 func buildWriter(env string) io.Writer {
-	if env == config.Stage().Local() {
+	if env == config.Stage().Local {
 		return zerolog.ConsoleWriter{
 			Out:           os.Stdout,
 			PartsOrder:    []string{"level", "message", "caller"},
@@ -222,16 +221,16 @@ func detectEnv(keys []string) string {
 		}
 		switch v {
 		case "local":
-			return config.Stage().Local()
+			return config.Stage().Local
 		case "dev", "development":
-			return config.Stage().Dev()
+			return config.Stage().Dev
 		case "prod", "production":
-			return config.Stage().Prod()
+			return config.Stage().Prod
 		default:
-			return config.Stage().Prod()
+			return config.Stage().Prod
 		}
 	}
-	return config.Stage().Prod()
+	return config.Stage().Prod
 }
 
 func detectLevel(env, override string) zerolog.Level {
@@ -241,7 +240,7 @@ func detectLevel(env, override string) zerolog.Level {
 		}
 	}
 
-	if env == config.Stage().Local() {
+	if env == config.Stage().Local {
 		return zerolog.TraceLevel
 	}
 	return zerolog.InfoLevel

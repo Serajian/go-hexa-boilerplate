@@ -1,15 +1,14 @@
-package auth
+package myjwt
 
 import (
 	"context"
 	"strings"
 	"time"
 
-	"boilerplate/config"
-	"boilerplate/pkg/errs"
-	"boilerplate/pkg/logger"
-	"boilerplate/pkg/traceid"
-
+	"github.com/Serajian/go-hexa-boilerplate/config"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/traceid"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -26,8 +25,8 @@ func GenerateJWT[T any](ctx context.Context, data T) (string, string, error) {
 	claims := jwtClaim[T]{
 		Data: data,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    jwtCfg.Issuer(),
-			Subject:   jwtCfg.AccessToken(),
+			Issuer:    jwtCfg.Issuer,
+			Subject:   jwtCfg.AccessKey,
 			Audience:  nil,
 			ExpiresAt: jwt.NewNumericDate(now.Add(jwtCfg.ValidDuration())),
 			NotBefore: jwt.NewNumericDate(now),
@@ -38,7 +37,7 @@ func GenerateJWT[T any](ctx context.Context, data T) (string, string, error) {
 
 	token := jwt.NewWithClaims(jwtCfg.SigningMethod(), claims)
 
-	signed, err := token.SignedString(jwtCfg.Signature())
+	signed, err := token.SignedString(jwtCfg.Signature)
 	if err != nil {
 		logger.From(ctx).Error(err.Error())
 		return "", "failed to sign token", errs.InternalErr("failed to sign jwt")
@@ -67,35 +66,36 @@ func ExtractDataFromValidBearerToken[T any](
 	tokenString := fields[1]
 	claims := &jwtClaim[T]{}
 
+	invalidTokenStr := "invalid token"
 	_, err := config.JWT().ParserWithClaims(tokenString, claims)
 	if err != nil {
 		logger.From(ctx).Error(err.Error())
-		return nil, "Invalid token", errs.UnauthorizedErr("invalid token")
+		return nil, invalidTokenStr, errs.UnauthorizedErr(invalidTokenStr)
 	}
 
-	if claims.Issuer != config.JWT().Issuer() {
+	if claims.Issuer != config.JWT().Issuer {
 		logger.From(ctx).Error("invalid issuer")
-		return nil, "Invalid token", errs.UnauthorizedErr("invalid token")
+		return nil, invalidTokenStr, errs.UnauthorizedErr(invalidTokenStr)
 	}
 
-	if claims.Subject != config.JWT().AccessToken() {
+	if claims.Subject != config.JWT().AccessKey {
 		logger.From(ctx).Error("Invalid token subject")
-		return nil, "Invalid token", errs.UnauthorizedErr("invalid token")
+		return nil, invalidTokenStr, errs.UnauthorizedErr(invalidTokenStr)
 	}
 
 	if claims.IssuedAt == nil {
 		logger.From(ctx).Error("issued_at in token is nil")
-		return nil, "Invalid token", errs.UnauthorizedErr("invalid token")
+		return nil, invalidTokenStr, errs.UnauthorizedErr(invalidTokenStr)
 	}
 
 	now := time.Now().UTC()
 	iat := claims.IssuedAt.Time
 
 	if iat.After(now.Add(config.JWT().Leeway())) {
-		return nil, "Token issued in the future", errs.UnauthorizedErr("invalid token")
+		return nil, "Token issued in the future", errs.UnauthorizedErr(invalidTokenStr)
 	}
 	if now.Sub(iat) > config.JWT().ValidDuration() {
-		return nil, "Token is too old", errs.UnauthorizedErr("invalid token")
+		return nil, "Token is too old", errs.UnauthorizedErr(invalidTokenStr)
 	}
 
 	return &claims.Data, "", nil
