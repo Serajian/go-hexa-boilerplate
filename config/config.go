@@ -12,7 +12,7 @@ func init() {
 	log.SetPrefix("[config] ")
 
 	stage := initStage()
-	if os.Getenv(stage.Key) == stage.Local {
+	if stage.IsLocal() {
 		if err := godotenv.Load(); err != nil {
 			log.Panic("error loading .env file")
 		}
