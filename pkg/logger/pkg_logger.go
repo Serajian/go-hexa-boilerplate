@@ -24,9 +24,6 @@ type ShortStringer interface {
 type TraceIDGetter func(ctx context.Context) string
 
 type Config struct {
-	// Env keys (optional). If empty, defaults are used.
-	EnvKeys []string // e.g. []string{"BART_ENV","APP_ENV","GO_ENV","STAGE"}
-
 	// Level override (string): "trace|debug|info|warn|error|fatal|panic"
 	// If empty, reads from LOG_LEVEL/APP_LOG_LEVEL, then defaults by env.
 	Level string
@@ -40,7 +37,6 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{
-		EnvKeys:          []string{config.Stage().Key, "APP_ENV", "STAGE"},
 		Level:            "",
 		CallerSkipFrames: 4,
 		TraceIDGetter:    nil,
@@ -50,7 +46,6 @@ func DefaultConfig() Config {
 type core struct {
 	base zerolog.Logger // used by package-level logger.Info(...)
 	ctx  zerolog.Logger // used by From(ctx).Info(...) => +1 frame
-	env  string
 	getT TraceIDGetter
 }
 
@@ -151,19 +146,15 @@ func (l *CtxLogger) emit(event *zerolog.Event, msg string, keyVals ...any) {
 // ---------------------------
 
 func newCore(cfg Config) *core {
-	if len(cfg.EnvKeys) == 0 {
-		cfg.EnvKeys = DefaultConfig().EnvKeys
-	}
-
-	env := detectEnv(cfg.EnvKeys)
-	level := detectLevel(env, cfg.Level)
+	// env := detectEnv()
+	level := detectLevel(cfg.Level)
 
 	skip := cfg.CallerSkipFrames
 	if skip <= 0 {
 		skip = 4
 	}
 
-	w := buildWriter(env)
+	w := buildWriter()
 
 	// base logger: for package-level wrappers
 	base := zerolog.New(w).
@@ -188,13 +179,12 @@ func newCore(cfg Config) *core {
 	return &core{
 		base: base,
 		ctx:  ctx,
-		env:  env,
 		getT: cfg.TraceIDGetter,
 	}
 }
 
-func buildWriter(env string) io.Writer {
-	if env == config.Stage().Local {
+func buildWriter() io.Writer {
+	if config.Stage().IsLocal() {
 		return zerolog.ConsoleWriter{
 			Out:           os.Stdout,
 			PartsOrder:    []string{"level", "message", "caller"},
@@ -213,34 +203,14 @@ func buildWriter(env string) io.Writer {
 	return os.Stdout
 }
 
-func detectEnv(keys []string) string {
-	for _, k := range keys {
-		v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
-		if v == "" {
-			continue
-		}
-		switch v {
-		case "local":
-			return config.Stage().Local
-		case "dev", "development":
-			return config.Stage().Dev
-		case "prod", "production":
-			return config.Stage().Prod
-		default:
-			return config.Stage().Prod
-		}
-	}
-	return config.Stage().Prod
-}
-
-func detectLevel(env, override string) zerolog.Level {
+func detectLevel(override string) zerolog.Level {
 	if override != "" {
 		if lvl, err := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(override))); err == nil {
 			return lvl
 		}
 	}
 
-	if env == config.Stage().Local {
+	if config.Stage().IsLocal() {
 		return zerolog.TraceLevel
 	}
 	return zerolog.InfoLevel

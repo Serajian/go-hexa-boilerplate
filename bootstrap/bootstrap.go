@@ -92,7 +92,7 @@ func Initialize(ctx context.Context) (*App, error) {
 
 	// 9) initialize httpserver server
 	handlerHTTP := http.NewGinAdapter(app.driving, app.rateLimiter.Local)
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engin, config.HTTPServer())
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, config.HTTPServer())
 	app.httpServer = httpRegistry
 
 	// 10) initialize scheduler

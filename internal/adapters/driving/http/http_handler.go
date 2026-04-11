@@ -10,20 +10,21 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/api"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 type GinAdapter struct {
-	Engin            *gin.Engine
+	Engine           *gin.Engine
 	services         *driving.Container
 	localRateLimiter infrastructure.LocalRateLimiter
 }
 
 func NewGinAdapter(services *driving.Container, lr infrastructure.LocalRateLimiter) *GinAdapter {
 	adapter := &GinAdapter{
-		Engin:            ginEngin(),
+		Engine:           ginEngine(),
 		services:         services,
 		localRateLimiter: lr,
 	}
@@ -31,43 +32,73 @@ func NewGinAdapter(services *driving.Container, lr infrastructure.LocalRateLimit
 	return adapter
 }
 
-func ginEngin() *gin.Engine {
+func ginEngine() *gin.Engine {
 	isDebug := config.App().Debug
 
-	gin.SetMode(selectMode(isDebug))
+	mode := gin.ReleaseMode
+	if isDebug {
+		mode = gin.DebugMode
+	}
+
+	gin.SetMode(mode)
 
 	router := gin.New()
+	router.Use(gin.Recovery())
 
 	if isDebug {
 		router.Use(gin.Logger())
 	}
-	cwd, _ := os.Getwd()
-	router.LoadHTMLGlob(filepath.Join(
-		cwd,
-		"public/templates",
-		"*.html"),
-	)
+	cwd, err := os.Getwd()
+	if err != nil {
+		logger.Panic("get cwd", "err", err.Error())
+	}
+
+	templatesPattern := filepath.Join(cwd, "public/templates", "*.html")
+
+	router.LoadHTMLGlob(templatesPattern)
 
 	return router
 }
 
 func (g *GinAdapter) handleRoutes() {
-	apiLayer := g.Engin.Group("/api")
-	apiLayer.Use(middleware.MetricsHTTP(g.services.DiagnosticsSRV), middleware.TraceIDGenerator())
-	apiLayer.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	apiGroup := g.newApiGroup()
 
-	api.NewWebAPIHandler().RegisterRoutes(apiLayer)
-	api.NewDiagnosticsHandler(g.services.DiagnosticsSRV).RegisterRoutes(apiLayer)
+	g.registerDocRoutes(apiGroup)
+	g.registerPublicRoutes(apiGroup)
+	g.registerV1Routes(apiGroup)
+}
 
-	v1Layer := apiLayer.Group("/v1")
+func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
+	apiLayer := g.Engine.Group("/api")
+	apiLayer.Use(
+		middleware.MetricsHTTP(g.services.DiagnosticsSRV),
+		middleware.TraceIDGenerator(),
+	)
+
+	return apiLayer
+}
+
+func (g *GinAdapter) registerDocRoutes(apiGroup *gin.RouterGroup) {
+	if config.Stage().IsProd() {
+		return
+	}
+
+	swaggerGroup := apiGroup.Group(
+		"/swagger",
+		gin.BasicAuth(gin.Accounts{"admin": config.App().AdminToken}),
+	)
+
+	swaggerGroup.GET("/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+}
+
+func (g *GinAdapter) registerPublicRoutes(apiGroup *gin.RouterGroup) {
+	api.NewWebAPIHandler().RegisterRoutes(apiGroup)
+	api.NewDiagnosticsHandler(g.services.DiagnosticsSRV).RegisterRoutes(apiGroup)
+}
+
+func (g *GinAdapter) registerV1Routes(apiGroup *gin.RouterGroup) {
+	v1Layer := apiGroup.Group("/v1")
 	v1Layer.Use(middleware.LocalRateLimiter(g.localRateLimiter))
 
 	api.NewGameAdminHandler(g.services.GameSRV).RegisterRoutes(v1Layer.Group("admin/game"))
-}
-
-func selectMode(debug bool) string {
-	if debug {
-		return gin.DebugMode
-	}
-	return gin.ReleaseMode
 }
