@@ -32,7 +32,7 @@ func init() {
 	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
-	cache := initCacheConfig()
+	cacheCfg := initCacheConfig()
 	mq := initMessageQueueCFG()
 	rateLimiter := initRateLimiterCfg()
 	instance = &Config{
@@ -42,7 +42,7 @@ func init() {
 		jwt:         jwt,
 		httpServer:  httpServer,
 		databases:   databases,
-		cache:       cache,
+		cache:       cacheCfg,
 		mq:          mq,
 		rateLimiter: rateLimiter,
 	}
