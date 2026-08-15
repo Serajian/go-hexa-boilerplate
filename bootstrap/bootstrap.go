@@ -56,7 +56,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.db = dbRegistry
 
 	// 2) initialize cache
-	cacheRegistry, err := registry.NewCacheRegistry(ctx)
+	cacheRegistry, err := registry.NewCacheRegistry(ctx, dbRegistry.GetRedisClient())
 	if err != nil {
 		return nil, err
 	}
