@@ -26,7 +26,7 @@ type TraceIDGetter func(ctx context.Context) string
 type Config struct {
 	// Level override (string): "trace|debug|info|warn|error|fatal|panic"
 	// If empty, reads from LOG_LEVEL/APP_LOG_LEVEL, then defaults by env.
-	Level string
+	Level int
 
 	// CallerSkipFrames for package-level functions (logger.Info/Debug/...)
 	// Default: 4
@@ -37,7 +37,7 @@ type Config struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Level:            "",
+		Level:            1,
 		CallerSkipFrames: 4,
 		TraceIDGetter:    nil,
 	}
@@ -203,17 +203,32 @@ func buildWriter() io.Writer {
 	return os.Stdout
 }
 
-func detectLevel(override string) zerolog.Level {
-	if override != "" {
-		if lvl, err := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(override))); err == nil {
-			return lvl
-		}
-	}
-
-	if config.Stage().IsLocal() {
+func detectLevel(override int) zerolog.Level {
+	switch override {
+	case -1:
 		return zerolog.TraceLevel
+	case 0:
+		return zerolog.DebugLevel
+	case 1:
+		return zerolog.InfoLevel
+	case 2:
+		return zerolog.WarnLevel
+	case 3:
+		return zerolog.ErrorLevel
+	case 4:
+		return zerolog.FatalLevel
+	case 5:
+		return zerolog.PanicLevel
+	case 6:
+		return zerolog.NoLevel
+	case 7:
+		return zerolog.Disabled
+	default:
+		if config.Stage().IsLocal() {
+			return zerolog.TraceLevel
+		}
+		return zerolog.InfoLevel
 	}
-	return zerolog.InfoLevel
 }
 
 // ---------------------------
