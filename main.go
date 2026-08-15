@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
 	"github.com/Serajian/go-hexa-boilerplate/config"
@@ -17,23 +18,43 @@ import (
 // @description BOILER API documentation
 // @BasePath /api
 func main() {
-	ctxRaw := context.Background()
+	// Pin process clock to UTC so times round-trip cleanly through no-tz TIMESTAMP columns.
+	time.Local = time.UTC
 
+	ctxRoot := context.Background()
+
+	// Generate Main TraceID for APP
 	traceID := traceid.Generate()
 
-	ctxWithValue := traceid.Set(ctxRaw, traceID)
+	// Bootstrap the application context
+	ctxWithValue := traceid.Set(ctxRoot, traceID)
 
 	ctx, cancel := context.WithCancel(ctxWithValue)
 	defer cancel()
 
+	appCfg := config.App()
+	stageCfg := config.Stage()
+
 	logger.Init(logger.Config{
-		Level:            config.App().LogLevel,
+		Level:            appCfg.LogLevel,
 		CallerSkipFrames: config.App().LogCallerSkip,
 		TraceIDGetter:    func(ctx context.Context) string { return traceid.Get(ctx) },
 	})
-	logger.From(ctx).Info("init logger")
 
-	logger.From(ctx).Info("main")
+	logger.From(ctxRoot).Info(
+		"init logger",
+		"log_level", appCfg.LogLevel,
+		"log_caller_skip", appCfg.LogCallerSkip,
+	)
+
+	logger.From(ctx).Info(
+		appCfg.Name+"_main",
+		"name", appCfg.Name,
+		"is_master", appCfg.IsMaster,
+		"debug", appCfg.Debug,
+		"env_key", stageCfg.Key(),
+		"env_value", stageCfg.Value(),
+	)
 
 	// Initialize the bootstrap struct
 	appInstance, err := bootstrap.Initialize(ctx)

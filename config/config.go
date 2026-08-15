@@ -3,18 +3,26 @@ package config
 import (
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 
+	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 	"github.com/joho/godotenv"
 )
 
 func init() {
 	log.SetPrefix("[config] ")
 
-	stage := initStage()
+	stage, err := initStage()
+	if err != nil {
+		log.Fatal("stage has error:", err)
+	}
+	log.Println("env_key:", stage.Key())
+	log.Println("env_value:", stage.Value())
+
 	if stage.IsLocal() {
-		if err := godotenv.Load(); err != nil {
-			log.Panic("error loading .env file")
+		if err = loadDotEnv(); err != nil {
+			log.Fatal(err)
 		}
 		log.Println(".env file loaded")
 	}
@@ -24,7 +32,7 @@ func init() {
 	jwt := initJWTConfig(app.Name)
 	httpServer := initHTTPServerCFG()
 	databases := initDatabasesCFG()
-	cache := initCacheConfig()
+	cacheCfg := initCacheConfig()
 	mq := initMessageQueueCFG()
 	rateLimiter := initRateLimiterCfg()
 	instance = &Config{
@@ -34,57 +42,45 @@ func init() {
 		jwt:         jwt,
 		httpServer:  httpServer,
 		databases:   databases,
-		cache:       cache,
+		cache:       cacheCfg,
 		mq:          mq,
 		rateLimiter: rateLimiter,
 	}
+
+	checkInstance()
 
 	log.Println("initialized successfully")
 }
 
 func App() *AppConfig {
-	checkInstance()
-
 	return instance.app
 }
 
 func Keys() *KeysConst {
-	checkInstance()
-
 	return instance.keys
 }
 
 func Stage() *StageENV {
-	checkInstance()
-
 	return instance.Stage
 }
 
 func JWT() *JWTConfig { return instance.jwt }
 
 func HTTPServer() *HTTPServerConfig {
-	checkInstance()
-
 	return instance.httpServer
 }
 
 func Databases() []DatabaseConfig {
-	checkInstance()
-
 	dst := make([]DatabaseConfig, len(instance.databases))
 	copy(dst, instance.databases)
 	return dst
 }
 
 func Cache() *CacheConfig {
-	checkInstance()
-
 	return instance.cache
 }
 
 func MQ() []MQConfig {
-	checkInstance()
-
 	dst := make([]MQConfig, len(instance.mq))
 	for i := range instance.mq {
 		dst[i] = instance.mq[i]
@@ -96,8 +92,6 @@ func MQ() []MQConfig {
 }
 
 func RateLimiter() *RateLimiterConfig {
-	checkInstance()
-
 	return instance.rateLimiter
 }
 
@@ -153,4 +147,31 @@ func getEnvAsBool(key string, defaultValue bool) bool {
 		return defaultValue
 	}
 	return value
+}
+
+func loadDotEnv() error {
+	if err := godotenv.Load(); err == nil {
+		return nil
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		return errs.InternalErr("get working directory").WithErr(err)
+	}
+
+	for dir := wd; ; dir = filepath.Dir(dir) {
+		envPath := filepath.Join(dir, ".env")
+		if _, statErr := os.Stat(envPath); statErr == nil {
+			if loadErr := godotenv.Load(envPath); loadErr == nil {
+				return nil
+			}
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+	}
+
+	return errs.InternalErr("error loading .env file")
 }

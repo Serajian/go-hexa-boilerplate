@@ -1,6 +1,10 @@
 package config
 
+import "strings"
+
 func initKeys() *KeysConst {
+	separator := ":"
+
 	return &KeysConst{
 		Api: ApiConstKeys{
 			UserData: "user_data",
@@ -10,17 +14,17 @@ func initKeys() *KeysConst {
 			Sender:   "sender",
 			Receiver: "receiver",
 		},
-		Cache: CacheConstKeys{
-			Invalidation: "cache:invalidation",
-			Separator:    ":",
-			Prefix:       "cache",
+		Cache: cache{
+			InvalidationKey: joinKey(separator, "CACHE", "INVALIDATION_KEY"),
+			ClearSignal:     joinKey(separator, "CACHE", "CLEAR_ALL_SIGNAL"),
+			DataKeyPattern:  "CACHE" + separator + "*",
 		},
 	}
 }
 
 type KeysConst struct {
 	Api   ApiConstKeys
-	Cache CacheConstKeys
+	Cache cache
 }
 
 type ApiConstKeys struct {
@@ -32,8 +36,12 @@ type ApiConstKeys struct {
 	Receiver string
 }
 
-type CacheConstKeys struct {
-	Invalidation string
-	Separator    string
-	Prefix       string
+type cache struct {
+	InvalidationKey string
+	ClearSignal     string
+	DataKeyPattern  string
+}
+
+func joinKey(separator string, parts ...string) string {
+	return strings.Join(parts, separator)
 }

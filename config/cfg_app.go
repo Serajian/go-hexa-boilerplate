@@ -4,7 +4,7 @@ type AppConfig struct {
 	Name          string
 	IsMaster      bool
 	Debug         bool
-	LogLevel      string
+	LogLevel      int
 	LogCallerSkip int
 	Port          int
 	SecretSalt    string
@@ -16,7 +16,7 @@ func initAppCFG() *AppConfig {
 		Name:          getEnv(envAppName, "Mohsen"),
 		IsMaster:      getEnvAsBool(envAppIsMaster, false),
 		Debug:         getEnvAsBool(envAppDebug, false),
-		LogLevel:      getEnv(envAppLogLevel, "trace"),
+		LogLevel:      getEnvAsInt(envAppLogLevel, 0),
 		LogCallerSkip: getEnvAsInt(envAppLogCallerSkip, 3),
 		Port:          getEnvAsInt(envAppPort, 2020),
 		SecretSalt:    getEnv(envAppSecretSalt, ""),

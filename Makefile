@@ -66,7 +66,6 @@ help: ## [Help] Show this help
 # ==================================================================================== #
 # SETUP & DEPENDENCIES
 # ==================================================================================== #
-
 .PHONY: at-first
 at-first: setup-dev deps git-precommit ## [Setup] First-time setup (tools + deps + git hook)
 
@@ -91,7 +90,6 @@ deps: ## [Setup] Tidy and download Go modules
 # ==================================================================================== #
 # BUILD
 # ==================================================================================== #
-
 .PHONY: build
 build: ## [Build] Build the app binary into ./build
 	@echo "$(COLOR_YELLOW)🔨 Building app...$(COLOR_RESET)"
@@ -102,7 +100,6 @@ build: ## [Build] Build the app binary into ./build
 # ==================================================================================== #
 # RUN
 # ==================================================================================== #
-
 .PHONY: run
 run: ## [Run] Run the app locally
 	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
@@ -116,7 +113,6 @@ brun: build ## [Run] Build and run the binary
 # ==================================================================================== #
 # DOC
 # ==================================================================================== #
-
 .PHONY: swag
 swag: ## [Doc] Generate doc for api by swagger
 	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
@@ -127,7 +123,6 @@ swag: ## [Doc] Generate doc for api by swagger
 # ==================================================================================== #
 # FORMAT & BASIC CHECKS
 # ==================================================================================== #
-
 .PHONY: format
 format: gofumpt gci golines misspell govet ineffassign ## [Format] Format code + run basic checks
 	@echo "$(COLOR_GREEN)✅ Code formatted & checked successfully.$(COLOR_RESET)"
@@ -175,7 +170,6 @@ ineffassign: ## [Format] Detect ineffectual assignments
 # ==================================================================================== #
 # LINT
 # ==================================================================================== #
-
 .PHONY: lint
 lint: ## [Lint] Run golangci-lint
 	@echo "$(COLOR_YELLOW)🧹 Running golangci-lint...$(COLOR_RESET)"
@@ -194,7 +188,6 @@ precommit: deps format lint ## [Lint] Pre-commit pipeline (deps + format + lint)
 # ==================================================================================== #
 # GIT
 # ==================================================================================== #
-
 .PHONY: git-precommit
 git-precommit: ## [Git] Configure git hooks path and enable pre-commit hook
 	@echo "$(COLOR_YELLOW)🔗 Setting up git hooks...$(COLOR_RESET)"
@@ -209,10 +202,41 @@ clean-branches: ## [Git] Delete all local branches except master,main and dev
 	@git fetch --prune
 	@echo "$(COLOR_GREEN)✅ Local branches cleaned.$(COLOR_RESET)"
 
+.PHONY: dev
+dev: ## [Git] Go to dev, sync it with the remote, drop local branches already merged there
+	@if [ -n "$$(git status --porcelain --untracked-files=no)" ]; then \
+		echo "$(COLOR_RED)✋ You have uncommitted changes.$(COLOR_RESET)"; \
+		git status --short --untracked-files=no; \
+		echo "$(COLOR_RED)   Checking out dev would carry them onto dev, which is exactly what we never do.$(COLOR_RESET)"; \
+		echo "$(COLOR_RED)   Commit them on your branch, or stash them, then run make dev again.$(COLOR_RESET)"; \
+		exit 1; \
+	fi
+	@echo "$(COLOR_YELLOW)🔀 Switching to dev...$(COLOR_RESET)"
+	@git checkout dev
+	@echo "$(COLOR_YELLOW)📡 Fetching every remote (pruning branches deleted upstream)...$(COLOR_RESET)"
+	@git fetch --all --prune
+	@echo "$(COLOR_YELLOW)⬇️  Pulling dev...$(COLOR_RESET)"
+	@git pull --ff-only
+	@echo "$(COLOR_YELLOW)🗑️  Deleting local branches already merged into origin/dev...$(COLOR_RESET)"
+	@merged=$$(git branch --merged origin/dev --format='%(refname:short)' \
+		| grep -vE '^(dev|main|master)$$' || true); \
+	if [ -z "$$merged" ]; then \
+		echo "   nothing to delete"; \
+	else \
+		echo "$$merged" | xargs -n1 git branch -d; \
+	fi
+	@stale=$$(git branch -vv | grep ': gone\]' | sed -E 's/^\*? *([^ ]+).*/\1/' \
+		| grep -vE '^(dev|main|master)$$' || true); \
+	if [ -n "$$stale" ]; then \
+		echo "$(COLOR_YELLOW)⚠️  Gone upstream but NOT merged into origin/dev — squashed, or genuinely unmerged work.$(COLOR_RESET)"; \
+		echo "$(COLOR_YELLOW)   Left alone on purpose. Check, then delete by hand:$(COLOR_RESET)"; \
+		echo "$$stale" | sed 's/^/   git branch -D /'; \
+	fi
+	@echo "$(COLOR_GREEN)✅ dev is up to date.$(COLOR_RESET)"
+
 # ==================================================================================== #
 # DOCKER
 # ==================================================================================== #
-
 .PHONY: docker-build
 docker-build: ## [Docker] Build Docker image
 	@echo "$(COLOR_YELLOW)🐳 Building Docker image...$(COLOR_RESET)"

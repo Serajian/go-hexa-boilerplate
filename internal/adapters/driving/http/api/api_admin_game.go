@@ -6,7 +6,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/dto"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/httpresponse"
+	"github.com/Serajian/go-hexa-boilerplate/pkg/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/stepdebug"
 	"github.com/gin-gonic/gin"
 )
@@ -33,9 +33,9 @@ func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 // @Accept json
 // @Produce json
 // @Param body body dto.CreateGameRequest true "Create game payload"
-// @Success 201 {object} httpresponse.SuccessResponse{data=dto.CreateGameResponse}
-// @Failure 400 {object} httpresponse.ErrorResponse
-// @Failure 500 {object} httpresponse.ErrorResponse
+// @Success 201 {object} httpres.SuccessResponse{data=dto.CreateGameResponse}
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [post]
 func (gah *GameAdminHandler) create(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -46,7 +46,7 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 	var reqData dto.CreateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request json", err)
-		httpresponse.Err(
+		httpres.Err(
 			c,
 			errs.BadRequestErr("invalid request body"),
 			err.Error(),
@@ -66,13 +66,13 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 	err := gah.srv.Make(ctx, newGame)
 	if err != nil {
 		tracker.FailStep("execute srv", err)
-		httpresponse.Err(c, err, "could not create game")
+		httpres.Err(c, err, "could not create game")
 		return
 	}
 	tracker.Step("execute srv")
 
 	resp := &dto.CreateGameResponse{Message: "success"}
-	httpresponse.Created(c, resp, "created game")
+	httpres.Created(c, resp, "created game")
 }
 
 // @Summary Get game by id
@@ -80,9 +80,9 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 // @Tags Admin_Game
 // @Produce json
 // @Param id query int true "Game ID"
-// @Success 200 {object} httpresponse.SuccessResponse{data=dto.GetGameResponse}
-// @Failure 400 {object} httpresponse.ErrorResponse
-// @Failure 500 {object} httpresponse.ErrorResponse
+// @Success 200 {object} httpres.SuccessResponse{data=dto.GetGameResponse}
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [get]
 func (gah *GameAdminHandler) get(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -94,7 +94,7 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 
 	if gameID == "" {
 		tracker.FailStep("check params", errs.BadRequestErr("game_id is empty"))
-		httpresponse.Err(c, errs.BadRequestErr("game_id is empty"), "you must provide a game_id")
+		httpres.Err(c, errs.BadRequestErr("game_id is empty"), "you must provide a game_id")
 		return
 	}
 	tracker.Step("check params")
@@ -103,7 +103,7 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
 		tracker.FailStep("parse id", err)
-		httpresponse.Err(
+		httpres.Err(
 			c,
 			errs.BadRequestErr("invalid game_id"),
 			"",
@@ -114,13 +114,13 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 	g, err := gah.srv.GetByID(ctx, id)
 	if err != nil {
 		tracker.FailStep("execute srv", err)
-		httpresponse.Err(c, err, "could not get game")
+		httpres.Err(c, err, "could not get game")
 		return
 	}
 	tracker.Step("execute srv")
 
 	resp := &dto.GetGameResponse{Game: g.Public()}
-	httpresponse.OK(c, resp, "game found")
+	httpres.OK(c, resp, "game found")
 }
 
 // @Summary Update game
@@ -129,9 +129,9 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param body body dto.UpdateGameRequest true "Update game payload"
-// @Success 200 {object} httpresponse.SuccessResponse{data=dto.UpdateGameResponse}
-// @Failure 400 {object} httpresponse.ErrorResponse
-// @Failure 500 {object} httpresponse.ErrorResponse
+// @Success 200 {object} httpres.SuccessResponse{data=dto.UpdateGameResponse}
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [patch]
 func (gah *GameAdminHandler) update(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -142,7 +142,7 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 	var reqData dto.UpdateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
 		tracker.FailStep("parsed request json", err)
-		httpresponse.Err(
+		httpres.Err(
 			c,
 			errs.BadRequestErr("invalid request body"),
 			err.Error(),
@@ -162,7 +162,7 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 	g, err := gah.srv.EditByID(ctx, editData)
 	if err != nil {
 		tracker.FailStep("execute srv", err)
-		httpresponse.Err(c, err, "could not update game")
+		httpres.Err(c, err, "could not update game")
 		return
 	}
 	tracker.Step("execute srv")
@@ -171,5 +171,5 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		Message: "success",
 		Game:    g,
 	}
-	httpresponse.OK(c, resp, "game updated")
+	httpres.OK(c, resp, "game updated")
 }
