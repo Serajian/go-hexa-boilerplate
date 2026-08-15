@@ -31,3 +31,13 @@ func Get(ctx context.Context) string {
 
 	return ""
 }
+
+func NewCTX(ctx context.Context) context.Context {
+	traceID := Get(ctx)
+
+	rawCtx := context.Background()
+
+	newCtxWithTraceID := Set(rawCtx, traceID)
+
+	return newCtxWithTraceID
+}
