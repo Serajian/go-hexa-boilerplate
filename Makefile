@@ -24,7 +24,8 @@ COLOR_BLUE=\033[34m
 TEST_TIMEOUT=10m
 INTEGRATION_TEST_TIMEOUT=15m
 
-GOLANGCI_LINT := /opt/homebrew/bin/golangci-lint
+# on PATH (e.g. Homebrew), else where `make setup-dev` installs it
+GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $$(go env GOPATH)/bin/golangci-lint)
 
 # Default target
 .DEFAULT_GOAL := help
@@ -140,7 +141,7 @@ gci: ## [Format] Sort/group imports using gci
 		-s "prefix($(APP_NAME))" \
 		-s default \
 		--custom-order \
-		.
+		$$(go list -f '{{.Dir}}' ./...)
 
 .PHONY: golines
 golines: ## [Format] Wrap long lines using golines (max 100)
