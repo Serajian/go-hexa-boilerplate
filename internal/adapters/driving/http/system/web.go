@@ -1,4 +1,4 @@
-package api
+package system
 
 import (
 	"net/http"
@@ -8,13 +8,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type WebAPIHandler struct{}
+type WebHandler struct{}
 
-func NewWebAPIHandler() *WebAPIHandler {
-	return &WebAPIHandler{}
+func NewWebHandler() *WebHandler {
+	return &WebHandler{}
 }
 
-func (w *WebAPIHandler) RegisterRoutes(router *gin.RouterGroup) {
+func (w *WebHandler) RegisterRoutes(router *gin.RouterGroup) {
 	cwd, _ := os.Getwd()
 
 	group := router.Group("/web")
@@ -23,7 +23,7 @@ func (w *WebAPIHandler) RegisterRoutes(router *gin.RouterGroup) {
 	group.GET("/a", w.Welcome)
 }
 
-func (w *WebAPIHandler) Welcome(c *gin.Context) {
+func (w *WebHandler) Welcome(c *gin.Context) {
 	c.HTML(http.StatusOK, "index.html", gin.H{
 		"title":   "Welcome",
 		"message": "Welcome to the web API",

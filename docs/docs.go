@@ -17,31 +17,89 @@ const docTemplate = `{
     "paths": {
         "/hc": {
             "get": {
-                "description": "Health check",
+                "description": "Readiness check (reports whether the app is ready to receive traffic)",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Devops"
                 ],
-                "summary": "HC",
+                "summary": "Readiness",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/api.HcResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/system.HcResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/healthz": {
+            "get": {
+                "description": "Liveness check (process is alive)",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Devops"
+                ],
+                "summary": "Liveness",
+                "responses": {
+                    "200": {
+                        "description": "ALIVE",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/startupz": {
+            "get": {
+                "description": "Startup check (reports whether the app has completed startup sequence)",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Devops"
+                ],
+                "summary": "Startup",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "starting up",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 }
@@ -72,7 +130,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
@@ -88,13 +146,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
@@ -128,7 +186,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
@@ -144,13 +202,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
@@ -184,7 +242,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
@@ -200,13 +258,13 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
@@ -214,10 +272,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "api.HcResponse": {
-            "type": "object",
-            "additionalProperties": true
-        },
         "dto.CreateGameRequest": {
             "type": "object",
             "required": [
@@ -241,7 +295,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.StatusType"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE"
+                    ]
                 }
             }
         },
@@ -253,11 +311,34 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.Game": {
+            "type": "object",
+            "properties": {
+                "default_league_id": {
+                    "type": "integer"
+                },
+                "end_date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "start_date": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.GetGameResponse": {
             "type": "object",
             "properties": {
                 "game": {
-                    "$ref": "#/definitions/game.Entity"
+                    "$ref": "#/definitions/dto.Game"
                 }
             }
         },
@@ -283,7 +364,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.StatusType"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE"
+                    ]
                 }
             }
         },
@@ -291,111 +376,86 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "game": {
-                    "$ref": "#/definitions/game.Entity"
+                    "$ref": "#/definitions/dto.Game"
                 },
                 "message": {
                     "type": "string"
                 }
             }
         },
-        "game.Entity": {
+        "httpres.ErrorBody": {
             "type": "object",
             "properties": {
-                "d_at": {
+                "code": {
+                    "description": "stable code clients branch on, e.g. \"game.not_found\"",
                     "type": "string"
                 },
-                "default_league_id": {
-                    "type": "integer"
-                },
-                "end_date": {
-                    "type": "string"
-                },
-                "i_at": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "start_date": {
-                    "type": "string"
-                },
-                "status": {
-                    "$ref": "#/definitions/game.StatusType"
-                },
-                "u_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "game.StatusType": {
-            "type": "string",
-            "enum": [
-                "ACTIVE",
-                "INACTIVE"
-            ],
-            "x-enum-varnames": [
-                "ActiveGame",
-                "InactiveGame"
-            ]
-        },
-        "httpresponse.Error": {
-            "type": "object",
-            "properties": {
                 "message": {
-                    "description": "Human-readable error message",
+                    "description": "safe to show to a user",
                     "type": "string"
                 },
                 "reason": {
-                    "description": "Technical reason (usually the error message)",
+                    "description": "the error's category, e.g. \"not_found\"",
                     "type": "string"
                 }
             }
         },
-        "httpresponse.ErrorResponse": {
+        "httpres.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
-                    "description": "Structured error object",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/httpresponse.Error"
-                        }
-                    ]
+                    "$ref": "#/definitions/httpres.ErrorBody"
                 },
                 "metadata": {
-                    "$ref": "#/definitions/httpresponse.Metadata"
+                    "$ref": "#/definitions/httpres.Metadata"
                 }
             }
         },
-        "httpresponse.Metadata": {
+        "httpres.Metadata": {
             "type": "object",
             "properties": {
+                "duration_ms": {
+                    "description": "0 when the start was not stamped",
+                    "type": "number"
+                },
                 "message": {
+                    "type": "string"
+                },
+                "request_time": {
+                    "description": "empty when the start was not stamped",
+                    "type": "string"
+                },
+                "response_time": {
                     "type": "string"
                 },
                 "status_code": {
                     "type": "integer"
                 },
-                "timestamp": {
-                    "type": "string"
-                },
                 "trace_id": {
-                    "description": "Correlation/Trace ID for debugging and logging",
                     "type": "string"
                 }
             }
         },
-        "httpresponse.SuccessResponse": {
+        "httpres.SuccessResponse": {
             "type": "object",
             "properties": {
-                "data": {
-                    "description": "The actual response payload"
-                },
+                "data": {},
                 "metadata": {
-                    "$ref": "#/definitions/httpresponse.Metadata"
+                    "$ref": "#/definitions/httpres.Metadata"
+                }
+            }
+        },
+        "system.HcResponse": {
+            "type": "object",
+            "properties": {
+                "isHealthy": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 }
             }
         }

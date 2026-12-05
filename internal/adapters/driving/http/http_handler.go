@@ -4,12 +4,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Serajian/go-hexa-boilerplate/config"
 	_ "github.com/Serajian/go-hexa-boilerplate/docs"
-	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/api"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
+	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -17,16 +17,14 @@ import (
 )
 
 type GinAdapter struct {
-	Engine           *gin.Engine
-	services         *driving.Container
-	localRateLimiter infrastructure.LocalRateLimiter
+	Engine   *gin.Engine
+	usecases *driving.Container
 }
 
-func NewGinAdapter(services *driving.Container, lr infrastructure.LocalRateLimiter) *GinAdapter {
+func NewGinAdapter(usecases *driving.Container) *GinAdapter {
 	adapter := &GinAdapter{
-		Engine:           ginEngine(),
-		services:         services,
-		localRateLimiter: lr,
+		Engine:   ginEngine(),
+		usecases: usecases,
 	}
 	adapter.handleRoutes()
 	return adapter
@@ -71,15 +69,15 @@ func (g *GinAdapter) handleRoutes() {
 func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 	apiLayer := g.Engine.Group("/api")
 	apiLayer.Use(
-		middleware.MetricsHTTP(g.services.DiagnosticsSRV),
-		middleware.TraceIDGenerator(),
+		middleware.MetricsHTTP(g.usecases.Monitoring),
+		middleware.TraceID(),
 	)
 
 	return apiLayer
 }
 
 func (g *GinAdapter) registerDocRoutes(apiGroup *gin.RouterGroup) {
-	if config.Stage().IsProd() {
+	if config.App().Stage.IsProd() {
 		return
 	}
 
@@ -92,13 +90,13 @@ func (g *GinAdapter) registerDocRoutes(apiGroup *gin.RouterGroup) {
 }
 
 func (g *GinAdapter) registerPublicRoutes(apiGroup *gin.RouterGroup) {
-	api.NewWebAPIHandler().RegisterRoutes(apiGroup)
-	api.NewDiagnosticsHandler(g.services.DiagnosticsSRV).RegisterRoutes(apiGroup)
+	system.NewWebHandler().RegisterRoutes(apiGroup)
+	system.NewBoilerplateHandler(g.usecases.Health, g.usecases.Monitoring).RegisterRoutes(apiGroup)
 }
 
 func (g *GinAdapter) registerV1Routes(apiGroup *gin.RouterGroup) {
 	v1Layer := apiGroup.Group("/v1")
-	v1Layer.Use(middleware.LocalRateLimiter(g.localRateLimiter))
+	v1Layer.Use(middleware.RateLimit(g.usecases.RateLimit))
 
-	api.NewGameAdminHandler(g.services.GameSRV).RegisterRoutes(v1Layer.Group("admin/game"))
+	api.NewGameAdminHandler(g.usecases.GameAdmin).RegisterRoutes(v1Layer.Group("admin/game"))
 }

@@ -1,22 +1,39 @@
 package api
 
 import (
+	"context"
 	"strconv"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/dto"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/httpres"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/stepdebug"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/dto"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/gin-gonic/gin"
 )
 
-type GameAdminHandler struct {
-	srv game.Driving
+// gameAdmin is what this handler needs from the game administration use cases.
+type gameAdmin interface {
+	CreateGame(ctx context.Context, in gameadmin.CreateGameInput) error
+	GetGame(ctx context.Context, id int) (*gameadmin.Game, error)
+	UpdateGame(ctx context.Context, in gameadmin.UpdateGameInput) (*gameadmin.Game, error)
 }
 
-func NewGameAdminHandler(s game.Driving) *GameAdminHandler {
-	return &GameAdminHandler{srv: s}
+type GameAdminHandler struct {
+	uc gameAdmin
+}
+
+func NewGameAdminHandler(uc gameAdmin) *GameAdminHandler {
+	return &GameAdminHandler{uc: uc}
+}
+
+func toGameDTO(g *gameadmin.Game) *dto.Game {
+	return &dto.Game{
+		ID:              g.ID,
+		Name:            g.Name,
+		DefaultLeagueID: g.DefaultLeagueID,
+		StartDate:       g.StartDate,
+		EndDate:         g.EndDate,
+		Status:          g.Status,
+	}
 }
 
 func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
@@ -40,36 +57,23 @@ func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 func (gah *GameAdminHandler) create(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tracker := stepdebug.NewTracker(ctx, "handler create game", 2)
-	defer tracker.Done()
-
 	var reqData dto.CreateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
-		tracker.FailStep("parsed request json", err)
-		httpres.Err(
-			c,
-			errs.BadRequestErr("invalid request body"),
-			err.Error(),
-		)
+		httpres.Err(c, errInvalidBody.Wrap(err))
 		return
 	}
-	tracker.Step("parsed request json")
 
-	newGame := &game.Entity{
+	err := gah.uc.CreateGame(ctx, gameadmin.CreateGameInput{
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
 		StartDate:       reqData.StartDate,
 		EndDate:         reqData.EndDate,
 		Status:          reqData.Status,
-	}
-
-	err := gah.srv.Make(ctx, newGame)
+	})
 	if err != nil {
-		tracker.FailStep("execute srv", err)
-		httpres.Err(c, err, "could not create game")
+		httpres.Err(c, err)
 		return
 	}
-	tracker.Step("execute srv")
 
 	resp := &dto.CreateGameResponse{Message: "success"}
 	httpres.Created(c, resp, "created game")
@@ -87,39 +91,27 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 func (gah *GameAdminHandler) get(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tracker := stepdebug.NewTracker(ctx, "handler get game", 2)
-	defer tracker.Done()
-
 	gameID := c.Query("id")
 
 	if gameID == "" {
-		tracker.FailStep("check params", errs.BadRequestErr("game_id is empty"))
-		httpres.Err(c, errs.BadRequestErr("game_id is empty"), "you must provide a game_id")
+		httpres.Err(c, errMissingID)
 		return
 	}
-	tracker.Step("check params")
 
 	// Otherwise, use id
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
-		tracker.FailStep("parse id", err)
-		httpres.Err(
-			c,
-			errs.BadRequestErr("invalid game_id"),
-			"",
-		)
+		httpres.Err(c, errInvalidID.Wrap(err))
 		return
 	}
 
-	g, err := gah.srv.GetByID(ctx, id)
+	g, err := gah.uc.GetGame(ctx, id)
 	if err != nil {
-		tracker.FailStep("execute srv", err)
-		httpres.Err(c, err, "could not get game")
+		httpres.Err(c, err)
 		return
 	}
-	tracker.Step("execute srv")
 
-	resp := &dto.GetGameResponse{Game: g.Public()}
+	resp := &dto.GetGameResponse{Game: toGameDTO(g)}
 	httpres.OK(c, resp, "game found")
 }
 
@@ -136,40 +128,28 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 func (gah *GameAdminHandler) update(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	tracker := stepdebug.NewTracker(ctx, "handler update game", 2)
-	defer tracker.Done()
-
 	var reqData dto.UpdateGameRequest
 	if err := c.ShouldBindJSON(&reqData); err != nil {
-		tracker.FailStep("parsed request json", err)
-		httpres.Err(
-			c,
-			errs.BadRequestErr("invalid request body"),
-			err.Error(),
-		)
+		httpres.Err(c, errInvalidBody.Wrap(err))
 		return
 	}
-	tracker.Step("parsed request json")
 
-	editData := &game.Entity{
+	g, err := gah.uc.UpdateGame(ctx, gameadmin.UpdateGameInput{
 		ID:              reqData.ID,
-		Name:            *reqData.Name,
-		DefaultLeagueID: *reqData.DefaultLeagueID,
-		StartDate:       *reqData.StartDate,
-		EndDate:         *reqData.EndDate,
-		Status:          *reqData.Status,
-	}
-	g, err := gah.srv.EditByID(ctx, editData)
+		Name:            reqData.Name,
+		DefaultLeagueID: reqData.DefaultLeagueID,
+		StartDate:       reqData.StartDate,
+		EndDate:         reqData.EndDate,
+		Status:          reqData.Status,
+	})
 	if err != nil {
-		tracker.FailStep("execute srv", err)
-		httpres.Err(c, err, "could not update game")
+		httpres.Err(c, err)
 		return
 	}
-	tracker.Step("execute srv")
 
 	resp := &dto.UpdateGameResponse{
 		Message: "success",
-		Game:    g,
+		Game:    toGameDTO(g),
 	}
 	httpres.OK(c, resp, "game updated")
 }

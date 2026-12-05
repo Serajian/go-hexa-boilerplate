@@ -1,18 +1,28 @@
-package api
+package system
 
 import (
+	"context"
 	"net/http"
 	"sync/atomic"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/httpres"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/gin-gonic/gin"
 )
 
-type DiagnosticsHandler struct {
-	srv         diagnostics.Driving
+// healthChecker is what this handler needs from the health use case.
+type healthChecker interface {
+	Check(ctx context.Context) (bool, map[string]string)
+}
+
+// metricsExposer is what this handler needs from the monitoring use case.
+type metricsExposer interface {
+	MetricsHandler() http.Handler
+}
+
+type BoilerplateHandler struct {
+	health      healthChecker
+	metricsSrc  metricsExposer
 	startupDone atomic.Bool // startupDone indicates the app has completed its startup sequence.
 }
 
@@ -21,11 +31,11 @@ type HcResponse struct {
 	Status    map[string]string
 }
 
-func NewDiagnosticsHandler(srv diagnostics.Driving) *DiagnosticsHandler {
-	return &DiagnosticsHandler{srv: srv}
+func NewBoilerplateHandler(health healthChecker, metrics metricsExposer) *BoilerplateHandler {
+	return &BoilerplateHandler{health: health, metricsSrc: metrics}
 }
 
-func (h *DiagnosticsHandler) RegisterRoutes(router *gin.RouterGroup) {
+func (h *BoilerplateHandler) RegisterRoutes(router *gin.RouterGroup) {
 	router.GET("/metrics", h.metrics)
 	// Probes
 	router.GET("/hc", h.readinessCheck) // optional (human/debug)
@@ -42,9 +52,9 @@ func (h *DiagnosticsHandler) RegisterRoutes(router *gin.RouterGroup) {
 // @Failure 500 {object} httpres.ErrorResponse
 // @Failure 503 {object} httpres.ErrorResponse
 // @Router /hc [get]
-func (h *DiagnosticsHandler) readinessCheck(c *gin.Context) {
+func (h *BoilerplateHandler) readinessCheck(c *gin.Context) {
 	ctx := c.Request.Context()
-	isHealthy, st := h.srv.HC(ctx)
+	isHealthy, st := h.health.Check(ctx)
 
 	resp := &HcResponse{
 		IsHealthy: isHealthy,
@@ -52,7 +62,7 @@ func (h *DiagnosticsHandler) readinessCheck(c *gin.Context) {
 	}
 
 	if !isHealthy {
-		httpres.Err(c, errs.UnavailableErr("UNHEALTHY"), "check dependencies")
+		httpres.Err(c, errUnhealthy)
 		return
 	}
 
@@ -69,7 +79,7 @@ func (h *DiagnosticsHandler) readinessCheck(c *gin.Context) {
 // @Produce plain
 // @Success 200 {string} string "ALIVE"
 // @Router /healthz [get]
-func (h *DiagnosticsHandler) livenessCheck(c *gin.Context) {
+func (h *BoilerplateHandler) livenessCheck(c *gin.Context) {
 	c.String(http.StatusOK, "ALIVE")
 }
 
@@ -80,10 +90,10 @@ func (h *DiagnosticsHandler) livenessCheck(c *gin.Context) {
 // @Success 200 {string} string "OK"
 // @Failure 503 {string} string "starting up"
 // @Router /startupz [get]
-func (h *DiagnosticsHandler) startupCheck(c *gin.Context) {
+func (h *BoilerplateHandler) startupCheck(c *gin.Context) {
 	c.String(http.StatusOK, "OK")
 }
 
-func (h *DiagnosticsHandler) metrics(c *gin.Context) {
-	h.srv.HttpHandler().ServeHTTP(c.Writer, c.Request)
+func (h *BoilerplateHandler) metrics(c *gin.Context) {
+	h.metricsSrc.MetricsHandler().ServeHTTP(c.Writer, c.Request)
 }

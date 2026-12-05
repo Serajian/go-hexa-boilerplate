@@ -1,8 +1,5 @@
 basePath: /api
 definitions:
-  api.HcResponse:
-    additionalProperties: true
-    type: object
   dto.CreateGameRequest:
     properties:
       default_league_id:
@@ -14,7 +11,10 @@ definitions:
       start_date:
         type: string
       status:
-        $ref: '#/definitions/game.StatusType'
+        enum:
+        - ACTIVE
+        - INACTIVE
+        type: string
     required:
     - default_league_id
     - end_date
@@ -27,10 +27,25 @@ definitions:
       message:
         type: string
     type: object
+  dto.Game:
+    properties:
+      default_league_id:
+        type: integer
+      end_date:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
+        type: string
+    type: object
   dto.GetGameResponse:
     properties:
       game:
-        $ref: '#/definitions/game.Entity'
+        $ref: '#/definitions/dto.Game'
     type: object
   dto.UpdateGameRequest:
     properties:
@@ -45,82 +60,70 @@ definitions:
       start_date:
         type: string
       status:
-        $ref: '#/definitions/game.StatusType'
+        enum:
+        - ACTIVE
+        - INACTIVE
+        type: string
     required:
     - id
     type: object
   dto.UpdateGameResponse:
     properties:
       game:
-        $ref: '#/definitions/game.Entity'
+        $ref: '#/definitions/dto.Game'
       message:
         type: string
     type: object
-  game.Entity:
+  httpres.ErrorBody:
     properties:
-      d_at:
+      code:
+        description: stable code clients branch on, e.g. "game.not_found"
         type: string
-      default_league_id:
-        type: integer
-      end_date:
-        type: string
-      i_at:
-        type: string
-      id:
-        type: integer
-      name:
-        type: string
-      start_date:
-        type: string
-      status:
-        $ref: '#/definitions/game.StatusType'
-      u_at:
-        type: string
-    type: object
-  game.StatusType:
-    enum:
-    - ACTIVE
-    - INACTIVE
-    type: string
-    x-enum-varnames:
-    - ActiveGame
-    - InactiveGame
-  httpresponse.Error:
-    properties:
       message:
-        description: Human-readable error message
+        description: safe to show to a user
         type: string
       reason:
-        description: Technical reason (usually the error message)
+        description: the error's category, e.g. "not_found"
         type: string
     type: object
-  httpresponse.ErrorResponse:
+  httpres.ErrorResponse:
     properties:
       error:
-        allOf:
-        - $ref: '#/definitions/httpresponse.Error'
-        description: Structured error object
+        $ref: '#/definitions/httpres.ErrorBody'
       metadata:
-        $ref: '#/definitions/httpresponse.Metadata'
+        $ref: '#/definitions/httpres.Metadata'
     type: object
-  httpresponse.Metadata:
+  httpres.Metadata:
     properties:
+      duration_ms:
+        description: 0 when the start was not stamped
+        type: number
       message:
+        type: string
+      request_time:
+        description: empty when the start was not stamped
+        type: string
+      response_time:
         type: string
       status_code:
         type: integer
-      timestamp:
-        type: string
       trace_id:
-        description: Correlation/Trace ID for debugging and logging
         type: string
     type: object
-  httpresponse.SuccessResponse:
+  httpres.SuccessResponse:
     properties:
-      data:
-        description: The actual response payload
+      data: {}
       metadata:
-        $ref: '#/definitions/httpresponse.Metadata'
+        $ref: '#/definitions/httpres.Metadata'
+    type: object
+  system.HcResponse:
+    properties:
+      isHealthy:
+        type: boolean
+      status:
+        additionalProperties:
+          type: string
+        type: object
     type: object
 info:
   contact: {}
@@ -130,23 +133,58 @@ info:
 paths:
   /hc:
     get:
-      description: Health check
+      description: Readiness check (reports whether the app is ready to receive traffic)
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/api.HcResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/system.HcResponse'
+              type: object
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
-      summary: HC
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Readiness
+      tags:
+      - Devops
+  /healthz:
+    get:
+      description: Liveness check (process is alive)
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ALIVE
+          schema:
+            type: string
+      summary: Liveness
+      tags:
+      - Devops
+  /startupz:
+    get:
+      description: Startup check (reports whether the app has completed startup sequence)
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "503":
+          description: starting up
+          schema:
+            type: string
+      summary: Startup
       tags:
       - Devops
   /v1/admin/game/:
@@ -165,7 +203,7 @@ paths:
           description: OK
           schema:
             allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - $ref: '#/definitions/httpres.SuccessResponse'
             - properties:
                 data:
                   $ref: '#/definitions/dto.GetGameResponse'
@@ -173,11 +211,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
       summary: Get game by id
       tags:
       - Admin_Game
@@ -199,7 +237,7 @@ paths:
           description: OK
           schema:
             allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - $ref: '#/definitions/httpres.SuccessResponse'
             - properties:
                 data:
                   $ref: '#/definitions/dto.UpdateGameResponse'
@@ -207,11 +245,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
       summary: Update game
       tags:
       - Admin_Game
@@ -233,7 +271,7 @@ paths:
           description: Created
           schema:
             allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - $ref: '#/definitions/httpres.SuccessResponse'
             - properties:
                 data:
                   $ref: '#/definitions/dto.CreateGameResponse'
@@ -241,11 +279,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
       summary: Create game
       tags:
       - Admin_Game
