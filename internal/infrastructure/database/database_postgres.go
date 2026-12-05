@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file" // justifying it

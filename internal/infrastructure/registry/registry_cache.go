@@ -8,8 +8,8 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/cacher"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/cacheutil"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 	"github.com/redis/go-redis/v9"
 )
 

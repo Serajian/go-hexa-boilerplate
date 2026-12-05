@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -48,7 +49,7 @@ func ginEngine() *gin.Engine {
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		logger.Panic("get cwd", "err", err.Error())
+		logger.From(context.Background()).Panic("get cwd", "err", err.Error())
 	}
 
 	templatesPattern := filepath.Join(cwd, "public/templates", "*.html")

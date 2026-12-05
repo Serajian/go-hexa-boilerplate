@@ -160,7 +160,6 @@ curl -s http://localhost:2010/api/hc
 │   ├── dbscanner                     # helperهای اسکن نتیجه DB
 │   ├── errs                          # error utilities مشترک
 │   ├── httpresponse                  # استاندارد responseها
-│   ├── logger                        # لاگر مشترک
 │   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache
 ├── go.mod                            # تعریف module و dependencyها
 ├── go.sum                            # checksum dependencyها

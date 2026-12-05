@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/dgraph-io/ristretto/v2"
 )
 

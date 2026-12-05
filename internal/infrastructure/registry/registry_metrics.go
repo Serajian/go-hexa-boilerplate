@@ -6,7 +6,7 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
 type MetricsRegistry struct {

@@ -2,19 +2,9 @@ package cacheutil
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
-
-// TestMain initializes the zerolog singleton; the Get type-mismatch path calls
-// logger.From(ctx).Warn and panics without it.
-func TestMain(m *testing.M) {
-	logger.Init(logger.DefaultConfig())
-	os.Exit(m.Run())
-}
 
 // fakeCacher is a minimal in-memory Cacher stub recording the arguments it
 // receives so tests can assert the generic wrappers forward correctly.

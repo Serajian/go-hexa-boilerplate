@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/gin-gonic/gin"
 )
 

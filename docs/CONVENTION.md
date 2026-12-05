@@ -13,8 +13,8 @@ driving adapters ──► use cases ──► core domains ◄── driven ada
  (http, jobs,       (internal/      (services,       (repository, publisher,  (postgres, redis,
   messageconsumer)   usecase)        driven ports)    collector, limiter)      kafka, cache, …)
 bootstrap wires everything; nothing imports bootstrap. Any layer may use pkg.
-internal/observability (trace id) is used by adapters, infrastructure, bootstrap
-and main — never by core or use cases.
+internal/observability (logger, trace id) is used by adapters, infrastructure,
+bootstrap and main — never by core or use cases.
 ```
 
 **Every technology follows one path.** Its implementation lives in
@@ -359,8 +359,17 @@ A migration that is merged is never edited; a change is a new migration.
 
 ## 11. Logging and context
 
-- Log through `pkg/logger` with the request context: `logger.From(ctx).Info(...)`,
-  key/value pairs, lowercase messages.
+- Log through `internal/observability/logger`, always with a context:
+  `logger.From(ctx).Info("order placed", "order_id", id)` — key/value pairs,
+  lowercase messages; the line carries the context's trace id. Code without a
+  request context passes `context.Background()`.
+- The logger works before `Init` (JSON, info level, stdout), so tests need no
+  set-up; `main` calls `logger.Init` once with `APP_LOG_LEVEL` (`trace` … `error`,
+  empty: trace on local, info elsewhere) and the stage.
+- The core and use cases do not log: they return errors, and the adapter that
+  receives one (`httpres.Err`, the consumer, the scheduler) logs it once.
+- Log only what answers a question about the program's behaviour; counts belong
+  in metrics.
 - `ctx` is passed down every call; never store it in a struct.
 - The trace id lives in `internal/observability/traceid`: `Set` puts it in the
   context, `Get` reads it. Every entry point sets one before anything else runs:

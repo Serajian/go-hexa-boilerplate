@@ -8,8 +8,8 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // KafkaProducerConfig holds configuration settings for the Kafka producer.

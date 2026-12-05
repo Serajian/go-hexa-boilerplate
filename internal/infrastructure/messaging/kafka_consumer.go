@@ -8,7 +8,7 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
 // KafkaConsumerConfig holds the configuration for a Kafka consumer instance.

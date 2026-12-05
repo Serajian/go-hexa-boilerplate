@@ -4,16 +4,15 @@ import "errors"
 
 // AppConfig is the configuration of the app itself, stage included.
 type AppConfig struct {
-	Name          string
-	Stage         Stage
-	IsMaster      bool
-	Debug         bool
-	LogLevel      int
-	LogCallerSkip int
-	Port          int
-	SecretSalt    string
-	AdminToken    string // basic-auth password of the Swagger UI outside local
-	Timezone      string // IANA name; scheduled jobs run in it
+	Name       string
+	Stage      Stage
+	IsMaster   bool
+	Debug      bool
+	LogLevel   string // trace, debug, info, warn, error; empty: by stage
+	Port       int
+	SecretSalt string
+	AdminToken string // basic-auth password of the Swagger UI outside local
+	Timezone   string // IANA name; scheduled jobs run in it
 }
 
 // Stage is the deployment stage, read from APP_ENV.
@@ -49,15 +48,14 @@ func initStage() (Stage, error) {
 
 func initAppCFG(stage Stage) *AppConfig {
 	return &AppConfig{
-		Name:          getEnv(envAppName, "boilerplate"),
-		Stage:         stage,
-		IsMaster:      getEnvAsBool(envAppIsMaster, false),
-		Debug:         getEnvAsBool(envAppDebug, false),
-		LogLevel:      getEnvAsInt(envAppLogLevel, 0),
-		LogCallerSkip: getEnvAsInt(envAppLogCallerSkip, 3),
-		Port:          getEnvAsInt(envAppPort, 2020),
-		SecretSalt:    getEnv(envAppSecretSalt, ""),
-		AdminToken:    getEnv(envAppAdminToken, ""),
-		Timezone:      getEnv(envAppTimezone, "Asia/Tehran"),
+		Name:       getEnv(envAppName, "boilerplate"),
+		Stage:      stage,
+		IsMaster:   getEnvAsBool(envAppIsMaster, false),
+		Debug:      getEnvAsBool(envAppDebug, false),
+		LogLevel:   getEnv(envAppLogLevel, ""),
+		Port:       getEnvAsInt(envAppPort, 2020),
+		SecretSalt: getEnv(envAppSecretSalt, ""),
+		AdminToken: getEnv(envAppAdminToken, ""),
+		Timezone:   getEnv(envAppTimezone, "Asia/Tehran"),
 	}
 }

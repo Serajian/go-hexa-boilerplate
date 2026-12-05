@@ -8,7 +8,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/database"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -75,7 +75,7 @@ func NewDBRegistry(ctx context.Context) (*DBRegistry, error) {
 func (r *DBRegistry) GetPostgres() *sql.DB {
 	db, err := r.getDB("postgres")
 	if err != nil {
-		logger.Fatal("get postgres", "err", err)
+		logger.From(context.Background()).Fatal("get postgres", "err", err)
 	}
 
 	return db.(*database.Postgres).DB
@@ -85,7 +85,7 @@ func (r *DBRegistry) GetPostgres() *sql.DB {
 func (r *DBRegistry) GetRedisClient() *redis.Client {
 	db, err := r.getDB("redis")
 	if err != nil {
-		logger.Fatal("get redis", "err", err)
+		logger.From(context.Background()).Fatal("get redis", "err", err)
 	}
 	return db.(*database.Redis).Client
 }

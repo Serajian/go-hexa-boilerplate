@@ -202,7 +202,6 @@ services:
 #      APP_PORT: 8080
 #      APP_DEBUG: false
 #      APP_LOG_LEVEL: info # fix on prod
-#      APP_LOG_CALLER_SKIP: 3
 #      APP_IS_MASTER: false # fix on prod
 #      APP_SECRET_SALT_KEY: my_salt # fix on prod
 #

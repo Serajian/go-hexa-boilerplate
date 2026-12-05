@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )

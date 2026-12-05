@@ -9,7 +9,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
 type MessagingRegistry struct {
@@ -70,7 +70,7 @@ func NewMessagingRegistry(
 func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
 	kafka, err := r.getPublisher("kafka-producer")
 	if err != nil {
-		logger.Fatal("get Kafka producer", "err", err)
+		logger.From(context.Background()).Fatal("get Kafka producer", "err", err)
 	}
 	return kafka.(*messaging.KafkaProducer)
 }
@@ -78,7 +78,7 @@ func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
 func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
 	kafka, err := r.getReceiver("kafka-consumer")
 	if err != nil {
-		logger.Fatal("get Kafka consumer", "err", err)
+		logger.From(context.Background()).Fatal("get Kafka consumer", "err", err)
 	}
 	return kafka.(*messaging.KafkaConsumer)
 }

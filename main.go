@@ -9,8 +9,8 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // @title BOILER API
@@ -34,18 +34,12 @@ func main() {
 
 	appCfg := config.App()
 
-	logger.Init(logger.Config{
-		Level:            appCfg.LogLevel,
-		CallerSkipFrames: config.App().LogCallerSkip,
-		TraceIDGetter:    func(ctx context.Context) string { return traceid.Get(ctx) },
-		Local:            appCfg.Stage.IsLocal(),
-	})
-
-	logger.From(ctxRoot).Info(
-		"init logger",
-		"log_level", appCfg.LogLevel,
-		"log_caller_skip", appCfg.LogCallerSkip,
-	)
+	if err := logger.Init(logger.Config{
+		Level: appCfg.LogLevel,
+		Local: appCfg.Stage.IsLocal(),
+	}); err != nil {
+		logger.From(ctx).Fatal("init logger", "error", err)
+	}
 
 	logger.From(ctx).Info(
 		appCfg.Name+"_main",

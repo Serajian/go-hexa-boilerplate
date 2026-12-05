@@ -21,11 +21,11 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // App encapsulates the application's core services.

@@ -35,8 +35,8 @@ internal/adapters/
                    message consumer; scheduled jobs
   driven/          outbound: repository, publisher, collector, limiter, gateway
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
-internal/observability/  cross-cutting: traceid (set at every entry point)
-pkg/               reusable helpers (logger, ...)
+internal/observability/  cross-cutting: logger, traceid (set at every entry point)
+pkg/               reusable helpers
 deployment/docker/ local stack (postgres, redis, kafka, prometheus, ...)
 docs/              conventions, workflow, roadmap, generated swagger
 ```

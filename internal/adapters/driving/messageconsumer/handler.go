@@ -2,8 +2,8 @@ package messageconsumer
 
 import (
 	"github.com/IBM/sarama"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 
 // Handler turns consumed messages into use case calls.
@@ -13,13 +13,13 @@ func NewHandler() *Handler {
 	return &Handler{}
 }
 
-func (h *Handler) Setup(sarama.ConsumerGroupSession) error {
-	logger.Info("setup consumer")
+func (h *Handler) Setup(session sarama.ConsumerGroupSession) error {
+	logger.From(session.Context()).Info("setup consumer")
 	return nil
 }
 
-func (h *Handler) Cleanup(sarama.ConsumerGroupSession) error {
-	logger.Warn("cleanup consumer")
+func (h *Handler) Cleanup(session sarama.ConsumerGroupSession) error {
+	logger.From(session.Context()).Warn("cleanup consumer")
 	return nil
 }
 

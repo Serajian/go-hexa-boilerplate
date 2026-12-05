@@ -11,7 +11,7 @@ import (
 	_ "time/tzdata" // LoadLocation must work in images without a zoneinfo database
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
 )
@@ -47,10 +47,12 @@ func newScheduler(loc *time.Location, enabled bool) (*Scheduler, error) {
 			gocron.WithSingletonMode(gocron.LimitModeReschedule),
 			gocron.WithEventListeners(
 				gocron.AfterJobRunsWithError(func(_ uuid.UUID, name string, err error) {
-					logger.Error("scheduled job failed", "job", name, "error", err.Error())
+					logger.From(context.Background()).
+						Error("scheduled job failed", "job", name, "error", err.Error())
 				}),
 				gocron.AfterJobRunsWithPanic(func(_ uuid.UUID, name string, recovered any) {
-					logger.Error("scheduled job panicked", "job", name, "recover", recovered)
+					logger.From(context.Background()).
+						Error("scheduled job panicked", "job", name, "recover", recovered)
 				}),
 			),
 		),
