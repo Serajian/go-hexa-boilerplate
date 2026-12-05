@@ -30,7 +30,8 @@ internal/core/     domain: entities, driven ports, services — no framework, no
 internal/usecase/  one package per capability; the only way out of the core
 internal/adapters/
   driving/         inbound: http (gin) — versioned handlers and dto under http/v<n>/,
-                   middleware; message consumer; scheduled jobs
+                   middleware, httpres, reqctx (request-scoped values);
+                   message consumer; scheduled jobs
   driven/          outbound: repository, publisher, collector
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
 internal/observability/  cross-cutting: traceid (set at every entry point)

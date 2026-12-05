@@ -165,6 +165,7 @@ http/
     dto/         its request and response types
   middleware/    shared by every version
   httpres/       the response envelope
+  reqctx/        values worked out once per request and kept on its context
   http_handler.go  registers /api and each /api/v<n>
 ```
 
@@ -198,6 +199,21 @@ http/
 - Every handler method has Swagger annotations (`@Summary`, `@Tags`, `@Param`,
   `@Success`, `@Failure`, `@Router`). After changing them run `make swag`.
 - Middleware lives in `middleware/<name>_middleware.go`.
+- **Request-scoped values — `reqctx/`.** A value the HTTP layer works out once per
+  request (when it arrived, later the authenticated user) is put on the request
+  context by a middleware and read back by later middleware, handlers and
+  `httpres` — never worked out twice. Each value gets a `Set<Name>`/`<Name>` pair
+  over the package's unexported key type; no other package touches the context
+  keys. Rules:
+  - only the HTTP layer imports `reqctx`; use cases and the core never do;
+  - a stored value is a `reqctx` type, never a domain entity (§4);
+  - a value only decorates the request (timing, logging). A value that drives
+    logic — who the user is — is read by the handler and passed in the use case's
+    input, never fetched from the context further down;
+  - `reqctx` is not a utilities package: helpers that do not live on the context
+    get their own package, named after what they do.
+- Middleware order on `/api`: `RequestTime` first (so the duration covers the
+  whole chain), then `MetricsHTTP`, then `TraceID`.
 
 ### Kafka — `internal/adapters/driving/messageconsumer/`
 

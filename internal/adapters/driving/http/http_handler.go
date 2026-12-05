@@ -69,6 +69,7 @@ func (g *GinAdapter) handleRoutes() {
 func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 	apiLayer := g.Engine.Group("/api")
 	apiLayer.Use(
+		middleware.RequestTime(),
 		middleware.MetricsHTTP(g.usecases.Monitoring),
 		middleware.TraceID(),
 	)

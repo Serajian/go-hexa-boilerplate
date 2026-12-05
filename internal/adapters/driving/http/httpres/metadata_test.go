@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/pkg/reqtime"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,14 +27,14 @@ func decodeMeta(t *testing.T, body []byte) respMeta {
 	return r
 }
 
-// With the request-start time stamped (as RequestStart middleware does), the metadata
+// With the request-start time stamped (as middleware.RequestTime does), the metadata
 // carries request_time, response_time, and a non-empty request→response duration.
-func TestMetadataTiming_WithRequestStart(t *testing.T) {
+func TestMetadataTiming_WithReceivedAt(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/x", nil)
 	c.Request = c.Request.WithContext(
-		reqtime.Set(c.Request.Context(), time.Now().Add(-30*time.Millisecond)),
+		reqctx.SetReceivedAt(c.Request.Context(), time.Now().Add(-30*time.Millisecond)),
 	)
 
 	OK(c, map[string]int{"a": 1}, "ok")
@@ -47,7 +47,7 @@ func TestMetadataTiming_WithRequestStart(t *testing.T) {
 
 // Without a stamped start time, response_time is still set but request_time and
 // duration are empty (graceful, not a wrong value).
-func TestMetadataTiming_WithoutRequestStart(t *testing.T) {
+func TestMetadataTiming_WithoutReceivedAt(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/x", nil)

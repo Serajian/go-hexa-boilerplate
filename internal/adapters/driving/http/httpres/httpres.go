@@ -12,10 +12,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/reqtime"
 	"github.com/gin-gonic/gin"
 )
 
@@ -113,7 +113,7 @@ func errText(err error) string {
 
 func meta(c *gin.Context, status int, message string) Metadata {
 	ctx := c.Request.Context()
-	start, _ := reqtime.Get(ctx)
+	start, _ := reqctx.ReceivedAt(ctx)
 	now := time.Now()
 	m := Metadata{
 		TraceID:      traceid.Get(ctx),
