@@ -4,13 +4,6 @@ import (
 	"context"
 )
 
-type Driving interface {
-	Make(ctx context.Context, gameData *Entity) error
-	GetByID(ctx context.Context, id int) (*Entity, error)
-	EditByID(ctx context.Context, editData *Entity) (*Entity, error)
-	RemoveByID(ctx context.Context, id int) error
-}
-
 // Interfaces for DrivenRepository Adapters
 
 type DrivenRepository interface {

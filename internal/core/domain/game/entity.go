@@ -17,6 +17,38 @@ type Entity struct {
 	DAT             *time.Time `json:"d_at,omitempty"`
 }
 
+// Changes lists the fields of a game to update; a nil field keeps its value.
+type Changes struct {
+	Name            *string
+	DefaultLeagueID *int
+	StartDate       *time.Time
+	EndDate         *time.Time
+	Status          *StatusType
+}
+
+// apply validates the changes and writes them onto e; on error e is untouched.
+func (e *Entity) apply(c Changes) error {
+	if c.Status != nil {
+		if err := c.Status.Validate(); err != nil {
+			return err
+		}
+		e.Status = *c.Status
+	}
+	if c.Name != nil {
+		e.Name = *c.Name
+	}
+	if c.DefaultLeagueID != nil {
+		e.DefaultLeagueID = *c.DefaultLeagueID
+	}
+	if c.StartDate != nil {
+		e.StartDate = *c.StartDate
+	}
+	if c.EndDate != nil {
+		e.EndDate = *c.EndDate
+	}
+	return nil
+}
+
 func (e *Entity) Public() *Entity {
 	e.IAT = nil
 	e.UAT = nil
