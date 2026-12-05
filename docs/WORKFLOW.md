@@ -145,6 +145,20 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    answering through `httpres`, Swagger annotations; route in its `RegisterRoutes`.
 6. `make swag`, then the definition of done.
 
+### C2. A list endpoint (paginated)
+
+1. Domain: `List(ctx, page.Request) (page.Result[*Entity], error)` — or, for an
+   endless feed, `ListAfter(ctx, page.CursorRequest) (page.CursorResult[*Entity], error)` —
+   on `DrivenRepository` and the service; the service passes `req.Normalize()`.
+   A cursor list adds `ErrInvalidCursor` to `errors.go`.
+2. Repository: by number, `sqlscan.Page(ctx, db, countQuery, query, req.Size,
+   req.Offset(), scan<Entity>, args...)`; by cursor, decode `req.After` into an
+   unexported cursor struct (the sort key), call `sqlscan.After`, and encode the
+   last row's key as `Next` when there are more rows. Queries carry a stable
+   `ORDER BY` and no `LIMIT` (CONVENTION §6).
+3. Use case, DTO and handler as in C: the page number/size or cursor come from
+   the query string; the response carries the items and `total` or `next`.
+
 ## D. Add a migration
 
 1. Next number in `migrations/`:

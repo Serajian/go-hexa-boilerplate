@@ -37,7 +37,7 @@ jobs) into them.
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
 | `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/{logger,traceid}`, `pkg/*`, `internal/config` | `internal/core/...`, `internal/observability/metrics`, driven adapters, `internal/infrastructure/...` |
-| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/observability/*`, `pkg/*` | driving adapters |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/observability/*`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config`, `internal/observability/{logger,traceid}`, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
@@ -122,8 +122,8 @@ prevent duplication between domains.
 - `shared` is part of the core: it imports only the standard library, and never a
   domain, an adapter, `config` or `infrastructure`. Domains may import it; it
   imports no domain.
-- Group by concept, one package per concept (e.g. `shared/money`), not a
-  catch-all like `shared/model` or `shared/common`.
+- Group by concept, one package per concept (e.g. `shared/page` for pagination,
+  `shared/money`), not a catch-all like `shared/model` or `shared/common`.
 - Technical concerns (Kafka topic names, cache keys, table names) are not shared
   domain concepts; they belong to the adapter or config that uses them.
 
@@ -252,7 +252,18 @@ are the only layer that uses `internal/infrastructure`.
 - Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
 - SQL is written inline as `const query string`, with `$n` placeholders and
   `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`.
-- Row scanning goes through a local `scan<Entity>(row dbscanner.Scanner)`.
+- Reads go through `internal/infrastructure/database/sqlscan`, with one
+  `scan<Entity>(row sqlscan.Row) (*<d>.Entity, error)` per entity, written once
+  and passed to every helper: `One` (a single row), `All` (a whole list), `Page`
+  (a page by number: count query + list query, returns the total) and `After` (a
+  page by cursor). The helpers close the rows and check `rows.Err`.
+- List queries never write `LIMIT`/`OFFSET`: `Page` and `After` append them. They
+  need a stable `ORDER BY` (end it with the primary key). A cursor is the sort key
+  of the last row, encoded with `sqlscan.EncodeCursor`; a cursor that does not
+  decode is the domain's `ErrInvalidCursor`.
+- List methods take and return the types of `internal/core/shared/page`
+  (`page.Request` → `page.Result[T]`, `page.CursorRequest` → `page.CursorResult[T]`);
+  the domain service normalizes the request before the repository sees it.
 - Storage errors are translated to the domain's errors at the adapter boundary
   (`sql.ErrNoRows` → `ErrNotFound`, zero rows on insert-on-conflict → `ErrDuplicate`,
   anything else → `ErrInternal.Wrap(err)`).

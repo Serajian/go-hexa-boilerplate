@@ -155,7 +155,6 @@ curl -s http://localhost:2010/api/hc
 │       └── shared                    # مدل‌ها/تایپ‌های مشترک بین دامنه‌ها
 │           └── model
 ├── pkg                               # ابزارهای عمومی/فنی (cross-cutting)
-│   ├── dbscanner                     # helperهای اسکن نتیجه DB
 │   ├── errs                          # error utilities مشترک
 │   ├── httpresponse                  # استاندارد responseها
 │   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache

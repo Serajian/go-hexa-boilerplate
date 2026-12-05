@@ -7,11 +7,27 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 )
 
-// fakeRepo is an in-memory DrivenRepository.
+// fakeRepo is an in-memory DrivenRepository; it records the list requests it gets.
 type fakeRepo struct {
-	games map[int]game.Entity
+	games     map[int]game.Entity
+	pageReq   page.Request
+	cursorReq page.CursorRequest
+}
+
+func (r *fakeRepo) List(_ context.Context, req page.Request) (page.Result[*game.Entity], error) {
+	r.pageReq = req
+	return page.Result[*game.Entity]{Number: req.Number, Size: req.Size}, nil
+}
+
+func (r *fakeRepo) ListAfter(
+	_ context.Context,
+	req page.CursorRequest,
+) (page.CursorResult[*game.Entity], error) {
+	r.cursorReq = req
+	return page.CursorResult[*game.Entity]{}, nil
 }
 
 func (r *fakeRepo) Create(_ context.Context, g *game.Entity) error {
@@ -132,5 +148,24 @@ func TestParseStatusNormalisesCase(t *testing.T) {
 	}
 	if _, err := game.ParseStatus("done"); !errors.Is(err, game.ErrInvalidStatus) {
 		t.Errorf("ParseStatus(\"done\") error = %v, want %v", err, game.ErrInvalidStatus)
+	}
+}
+
+func TestListHandsTheRepositoryANormalizedRequest(t *testing.T) {
+	t.Parallel()
+	repo := &fakeRepo{}
+	svc := game.NewService(repo)
+
+	if _, err := svc.List(context.Background(), page.Request{Number: 0, Size: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ListAfter(context.Background(), page.CursorRequest{After: "c", Size: -1}); err != nil {
+		t.Fatal(err)
+	}
+	if want := (page.Request{Number: 1, Size: page.MaxSize}); repo.pageReq != want {
+		t.Errorf("repository got page request %+v; want %+v", repo.pageReq, want)
+	}
+	if want := (page.CursorRequest{After: "c", Size: page.DefaultSize}); repo.cursorReq != want {
+		t.Errorf("repository got cursor request %+v; want %+v", repo.cursorReq, want)
 	}
 }

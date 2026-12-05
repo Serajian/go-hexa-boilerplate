@@ -6,8 +6,9 @@ import (
 	"errors"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/database/sqlscan"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/dbscanner"
 )
 
 type GameRepository struct {
@@ -50,14 +51,7 @@ FROM games
 WHERE id = $1 AND d_at IS NULL
 `
 
-	row := g.db.GetPostgres().QueryRowContext(ctx, query, id)
-
-	gameData, err := scanGame(row)
-	if err != nil {
-		return nil, err
-	}
-
-	return gameData, nil
+	return readGame(sqlscan.One(ctx, g.db.GetPostgres(), query, scanGame, id))
 }
 
 func (g *GameRepository) UpdateByID(ctx context.Context, game *game.Entity) (*game.Entity, error) {
@@ -72,10 +66,8 @@ SET
 WHERE id = $1 AND d_at IS NULL
 RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, u_at, d_at;
 `
-	row := g.db.GetPostgres().
-		QueryRowContext(ctx, query, game.ID, game.Name, game.DefaultLeagueID, game.StartDate, game.EndDate, game.Status)
-
-	return scanGame(row)
+	return readGame(sqlscan.One(ctx, g.db.GetPostgres(), query, scanGame,
+		game.ID, game.Name, game.DefaultLeagueID, game.StartDate, game.EndDate, game.Status))
 }
 
 func (g *GameRepository) DeleteByID(ctx context.Context, id int) error {
@@ -99,9 +91,79 @@ WHERE id = $1 AND d_at IS NULL
 	return nil
 }
 
+const gameColumns = `id,name,default_league_id,start_date,end_date,game_status,i_at,u_at,d_at`
+
+func (g *GameRepository) List(
+	ctx context.Context,
+	req page.Request,
+) (page.Result[*game.Entity], error) {
+	const count = `SELECT count(*) FROM games WHERE d_at IS NULL`
+	const query = `SELECT ` + gameColumns + ` FROM games WHERE d_at IS NULL ORDER BY id`
+
+	items, total, err := sqlscan.Page(
+		ctx,
+		g.db.GetPostgres(),
+		count,
+		query,
+		req.Size,
+		req.Offset(),
+		scanGame,
+	)
+	if err != nil {
+		return page.Result[*game.Entity]{}, game.ErrInternal.Wrap(err)
+	}
+	return page.Result[*game.Entity]{
+		Items:  items,
+		Total:  total,
+		Number: req.Number,
+		Size:   req.Size,
+	}, nil
+}
+
+// gameCursor is the sort key a ListAfter cursor carries.
+type gameCursor struct {
+	ID int `json:"id"`
+}
+
+func (g *GameRepository) ListAfter(
+	ctx context.Context, req page.CursorRequest,
+) (page.CursorResult[*game.Entity], error) {
+	const query = `SELECT ` + gameColumns + ` FROM games WHERE d_at IS NULL AND id > $1 ORDER BY id`
+
+	var after gameCursor
+	if req.After != "" {
+		if err := sqlscan.DecodeCursor(req.After, &after); err != nil {
+			return page.CursorResult[*game.Entity]{}, game.ErrInvalidCursor.Wrap(err)
+		}
+	}
+	items, more, err := sqlscan.After(ctx, g.db.GetPostgres(), query, req.Size, scanGame, after.ID)
+	if err != nil {
+		return page.CursorResult[*game.Entity]{}, game.ErrInternal.Wrap(err)
+	}
+	out := page.CursorResult[*game.Entity]{Items: items}
+	if more {
+		if out.Next, err = sqlscan.EncodeCursor(gameCursor{ID: items[len(items)-1].ID}); err != nil {
+			return page.CursorResult[*game.Entity]{}, game.ErrInternal.Wrap(err)
+		}
+	}
+	return out, nil
+}
+
 var _ game.DrivenRepository = (*GameRepository)(nil)
 
-func scanGame(row dbscanner.Scanner) (*game.Entity, error) {
+// readGame maps the error of a single-game read to the domain's errors.
+func readGame(g *game.Entity, err error) (*game.Entity, error) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, game.ErrNotFound
+	case err != nil:
+		return nil, game.ErrInternal.Wrap(err)
+	}
+	return g, nil
+}
+
+// scanGame reads one games row, in gameColumns order.
+func scanGame(row sqlscan.Row) (*game.Entity, error) {
 	var g game.Entity
 	err := row.Scan(
 		&g.ID,
@@ -115,9 +177,6 @@ func scanGame(row dbscanner.Scanner) (*game.Entity, error) {
 		&g.DAT,
 	)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, game.ErrNotFound
-		}
 		return nil, err
 	}
 	return &g, nil

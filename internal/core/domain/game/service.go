@@ -2,6 +2,8 @@ package game
 
 import (
 	"context"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 )
 
 type Service struct {
@@ -38,4 +40,17 @@ func (s *Service) EditByID(ctx context.Context, id int, changes Changes) (*Entit
 
 func (s *Service) RemoveByID(ctx context.Context, id int) error {
 	return s.repo.DeleteByID(ctx, id)
+}
+
+// List returns one page of the games; the page size is kept within bounds.
+func (s *Service) List(ctx context.Context, req page.Request) (page.Result[*Entity], error) {
+	return s.repo.List(ctx, req.Normalize())
+}
+
+// ListAfter returns the games after a cursor; the size is kept within bounds.
+func (s *Service) ListAfter(
+	ctx context.Context,
+	req page.CursorRequest,
+) (page.CursorResult[*Entity], error) {
+	return s.repo.ListAfter(ctx, req.Normalize())
 }
