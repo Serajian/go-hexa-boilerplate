@@ -13,7 +13,7 @@ DOCKER_ENV_FILE := $(DOCKER_DIR)/.env
 VOLUMES_DIR := $(DOCKER_DIR)/volumes
 INIT_DIR := $(DOCKER_DIR)/init
 
-MIGRATIONS_DIR := infrastructure/db/migrations
+MIGRATIONS_DIR := migrations
 
 COLOR_RESET=\033[0m
 COLOR_GREEN=\033[32m
@@ -104,7 +104,7 @@ build: ## [Build] Build the app binary into ./build
 .PHONY: run
 run: ## [Run] Run the app locally
 	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
-	@go run $(MAIN)
+	@APP_ENV=$${APP_ENV:-local} go run $(MAIN)
 
 .PHONY: brun
 brun: build ## [Run] Build and run the binary

@@ -3,8 +3,8 @@ package publisher
 import (
 	"context"
 
-	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 )
 
 type GameAdapter struct {

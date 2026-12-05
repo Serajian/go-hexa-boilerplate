@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/infrastructure"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
 )
 

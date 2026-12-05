@@ -31,7 +31,7 @@ RUN addgroup -S nonroot && adduser -S nonroot -G nonroot
 
 WORKDIR /app
 COPY --from=builder /app/app ./app
-COPY --from=builder /app/infrastructure/database/migrations ./infrastructure/database/migrations
+COPY --from=builder /app/migrations ./migrations
 COPY --from=builder /app/public ./public
 
 USER nonroot:nonroot

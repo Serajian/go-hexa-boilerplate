@@ -12,7 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Serajian/go-hexa-boilerplate/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -33,6 +32,10 @@ type Config struct {
 	CallerSkipFrames int
 
 	TraceIDGetter TraceIDGetter
+
+	// Local switches to human-readable console output and, without a level
+	// override, to trace level.
+	Local bool
 }
 
 func DefaultConfig() Config {
@@ -147,14 +150,14 @@ func (l *CtxLogger) emit(event *zerolog.Event, msg string, keyVals ...any) {
 
 func newCore(cfg Config) *core {
 	// env := detectEnv()
-	level := detectLevel(cfg.Level)
+	level := detectLevel(cfg.Level, cfg.Local)
 
 	skip := cfg.CallerSkipFrames
 	if skip <= 0 {
 		skip = 4
 	}
 
-	w := buildWriter()
+	w := buildWriter(cfg.Local)
 
 	// base logger: for package-level wrappers
 	base := zerolog.New(w).
@@ -183,8 +186,8 @@ func newCore(cfg Config) *core {
 	}
 }
 
-func buildWriter() io.Writer {
-	if config.Stage().IsLocal() {
+func buildWriter(local bool) io.Writer {
+	if local {
 		return zerolog.ConsoleWriter{
 			Out:           os.Stdout,
 			PartsOrder:    []string{"level", "message", "caller"},
@@ -203,7 +206,7 @@ func buildWriter() io.Writer {
 	return os.Stdout
 }
 
-func detectLevel(override int) zerolog.Level {
+func detectLevel(override int, local bool) zerolog.Level {
 	switch override {
 	case -1:
 		return zerolog.TraceLevel
@@ -224,7 +227,7 @@ func detectLevel(override int) zerolog.Level {
 	case 7:
 		return zerolog.Disabled
 	default:
-		if config.Stage().IsLocal() {
+		if local {
 			return zerolog.TraceLevel
 		}
 		return zerolog.InfoLevel
@@ -289,7 +292,7 @@ func isNil(i any) bool {
 	}
 	v := reflect.ValueOf(i)
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Slice, reflect.Map, reflect.Func, reflect.Interface, reflect.Chan:
+	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Func, reflect.Interface, reflect.Chan:
 		return v.IsNil()
 	default:
 		return false
