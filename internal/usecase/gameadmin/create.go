@@ -1,0 +1,30 @@
+package gameadmin
+
+import (
+	"context"
+	"time"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+)
+
+type CreateGameInput struct {
+	Name            string
+	DefaultLeagueID int
+	StartDate       time.Time
+	EndDate         time.Time
+	Status          string
+}
+
+func (u *UseCase) CreateGame(ctx context.Context, in CreateGameInput) error {
+	status, err := game.ParseStatus(in.Status)
+	if err != nil {
+		return err
+	}
+	return u.games.Make(ctx, &game.Entity{
+		Name:            in.Name,
+		DefaultLeagueID: in.DefaultLeagueID,
+		StartDate:       in.StartDate,
+		EndDate:         in.EndDate,
+		Status:          status,
+	})
+}

@@ -1,11 +1,16 @@
 package driving
 
 import (
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
 )
 
+// Container holds the use cases driving adapters are allowed to call.
 type Container struct {
-	DiagnosticsSRV diagnostics.Driving
-	GameSRV        game.Driving
+	Health     *health.UseCase
+	Monitoring *monitoring.UseCase
+	GameAdmin  *gameadmin.UseCase
+	RateLimit  *ratelimit.UseCase
 }

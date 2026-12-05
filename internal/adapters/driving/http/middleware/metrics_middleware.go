@@ -4,14 +4,20 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
 	"github.com/gin-gonic/gin"
 )
 
-func MetricsHTTP(srv diagnostics.Driving) gin.HandlerFunc {
+// requestRecorder is what this middleware needs from the monitoring use case.
+type requestRecorder interface {
+	ConnectionOpened()
+	ConnectionClosed()
+	RequestServed(method, path, status string, start time.Time)
+}
+
+func MetricsHTTP(rec requestRecorder) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		srv.IncActiveConn()
-		defer srv.DecActiveConn()
+		rec.ConnectionOpened()
+		defer rec.ConnectionClosed()
 
 		start := time.Now()
 
@@ -20,9 +26,6 @@ func MetricsHTTP(srv diagnostics.Driving) gin.HandlerFunc {
 
 		c.Next()
 
-		st := c.Writer.Status()
-		status := strconv.Itoa(st)
-
-		srv.TrackReq(method, path, status, start)
+		rec.RequestServed(method, path, strconv.Itoa(c.Writer.Status()), start)
 	}
 }
