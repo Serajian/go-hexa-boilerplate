@@ -1,18 +1,10 @@
-package diagnostics
+package boilerplate
 
 import (
 	"context"
 	"net/http"
 	"time"
 )
-
-type Driving interface {
-	HC(ctx context.Context) (bool, map[string]string)
-	IncActiveConn()
-	DecActiveConn()
-	TrackReq(method, path, status string, start time.Time)
-	HttpHandler() http.Handler
-}
 
 type DrivenRepository interface {
 	Name() string
@@ -29,4 +21,10 @@ type DrivenMetricCollector interface {
 	ActiveConnectionsDec()
 	TrackRequest(method, path, status string, start time.Time)
 	HttpHandler() http.Handler
+}
+
+// DrivenRateLimiter decides whether the client behind key may make one more
+// request now.
+type DrivenRateLimiter interface {
+	Allow(ctx context.Context, key string) bool
 }
