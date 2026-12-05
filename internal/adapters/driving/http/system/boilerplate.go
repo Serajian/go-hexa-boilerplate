@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/gin-gonic/gin"
 )
 
@@ -67,8 +66,6 @@ func (h *BoilerplateHandler) readinessCheck(c *gin.Context) {
 	}
 
 	h.startupDone.Store(true)
-
-	logger.From(ctx).Info("hc", "is_healthy", isHealthy)
 
 	httpres.OK(c, resp, "")
 }

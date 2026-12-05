@@ -1,7 +1,7 @@
 package http
 
 import (
-	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -11,7 +11,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -22,16 +21,17 @@ type GinAdapter struct {
 	usecases *driving.Container
 }
 
-func NewGinAdapter(usecases *driving.Container) *GinAdapter {
-	adapter := &GinAdapter{
-		Engine:   ginEngine(),
-		usecases: usecases,
+func NewGinAdapter(usecases *driving.Container) (*GinAdapter, error) {
+	engine, err := ginEngine()
+	if err != nil {
+		return nil, err
 	}
+	adapter := &GinAdapter{Engine: engine, usecases: usecases}
 	adapter.handleRoutes()
-	return adapter
+	return adapter, nil
 }
 
-func ginEngine() *gin.Engine {
+func ginEngine() (*gin.Engine, error) {
 	isDebug := config.App().Debug
 
 	mode := gin.ReleaseMode
@@ -49,14 +49,14 @@ func ginEngine() *gin.Engine {
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		logger.From(context.Background()).Panic("get cwd", "err", err.Error())
+		return nil, fmt.Errorf("http: get working directory: %w", err)
 	}
 
 	templatesPattern := filepath.Join(cwd, "public/templates", "*.html")
 
 	router.LoadHTMLGlob(templatesPattern)
 
-	return router
+	return router, nil
 }
 
 func (g *GinAdapter) handleRoutes() {
@@ -73,6 +73,7 @@ func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 		middleware.RequestTime(),
 		middleware.MetricsHTTP(g.usecases.Monitoring),
 		middleware.TraceID(),
+		middleware.FailureLog(g.usecases.Monitoring),
 	)
 
 	return apiLayer

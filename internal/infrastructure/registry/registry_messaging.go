@@ -7,11 +7,12 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
 type MessagingRegistry struct {
+	log       *logger.Logger
 	publisher map[string]*messaging.KafkaProducer
 	receiver  map[string]*messaging.KafkaConsumer
 }
@@ -19,8 +20,10 @@ type MessagingRegistry struct {
 func NewMessagingRegistry(
 	ctx context.Context,
 	handler sarama.ConsumerGroupHandler,
+	log *logger.Logger,
 ) (*MessagingRegistry, error) {
 	mqRegistry := &MessagingRegistry{
+		log:       log,
 		publisher: make(map[string]*messaging.KafkaProducer),
 		receiver:  make(map[string]*messaging.KafkaConsumer),
 	}
@@ -29,6 +32,7 @@ func NewMessagingRegistry(
 		switch mqCFG.Type() {
 		case "producer":
 			producer := &messaging.KafkaProducer{
+				Log: log,
 				Config: &messaging.KafkaProducerConfig{
 					Name:    mqCFG.Name(),
 					Port:    mqCFG.Port(),
@@ -39,9 +43,10 @@ func NewMessagingRegistry(
 				return nil, err
 			}
 			mqRegistry.publisher[mqCFG.Name()] = producer
-			logger.From(ctx).Info("producer registered")
+			log.Info(ctx, "producer registered")
 		case "consumer":
 			consumer := &messaging.KafkaConsumer{
+				Log: log,
 				Config: &messaging.KafkaConsumerConfig{
 					Name:    mqCFG.Name(),
 					Port:    mqCFG.Port(),
@@ -55,13 +60,13 @@ func NewMessagingRegistry(
 				return nil, err
 			}
 			mqRegistry.receiver[mqCFG.Name()] = consumer
-			logger.From(ctx).Info("consumer registered")
+			log.Info(ctx, "consumer registered")
 		default:
 			return nil, fmt.Errorf(`unknown MQ configuration "%s"`, mqCFG.Name())
 		}
 	}
 
-	logger.From(ctx).Info("MQ initialized")
+	log.Info(ctx, "MQ initialized")
 
 	return mqRegistry, nil
 }
@@ -69,7 +74,7 @@ func NewMessagingRegistry(
 func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
 	kafka, err := r.getPublisher("kafka-producer")
 	if err != nil {
-		logger.From(context.Background()).Fatal("get Kafka producer", "err", err)
+		r.log.Fatal(context.Background(), "get Kafka producer", "err", err)
 	}
 	return kafka
 }
@@ -77,7 +82,7 @@ func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
 func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
 	kafka, err := r.getReceiver("kafka-consumer")
 	if err != nil {
-		logger.From(context.Background()).Fatal("get Kafka consumer", "err", err)
+		r.log.Fatal(context.Background(), "get Kafka consumer", "err", err)
 	}
 	return kafka
 }

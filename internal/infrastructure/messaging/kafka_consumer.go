@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/IBM/sarama"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 )
 
 // KafkaConsumerConfig holds the configuration for a Kafka consumer instance.
@@ -22,6 +22,7 @@ type KafkaConsumerConfig struct {
 // KafkaConsumer implements the ports.MessageQueueConsumer interface
 // using Sarama's ConsumerGroup.
 type KafkaConsumer struct {
+	Log      *logger.Logger
 	Config   *KafkaConsumerConfig // Consumer configuration
 	Consumer sarama.ConsumerGroup // Underlying Sarama consumer group
 	Handler  sarama.ConsumerGroupHandler
@@ -55,7 +56,7 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 
 	c.Consumer = consumer
 
-	logger.From(ctx).Info("connected Kafka Consumer")
+	c.Log.Info(ctx, "connected Kafka Consumer")
 
 	return nil
 }

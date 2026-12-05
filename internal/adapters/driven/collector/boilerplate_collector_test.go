@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/metrics"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 )
 
 func TestBoilerplateCollectorRecordsConnectionsAndRequests(t *testing.T) {

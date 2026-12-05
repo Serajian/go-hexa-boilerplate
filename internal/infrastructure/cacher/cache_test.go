@@ -5,12 +5,14 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 )
 
 // pod builds one instance's cache on bus.
 func pod(t *testing.T, bus *fakeBus) *Cache {
 	t.Helper()
-	c, err := newCache(bus)
+	c, err := newCache(bus, logger.Nop())
 	if err != nil {
 		t.Fatalf("newCache() error = %v", err)
 	}
@@ -128,7 +130,7 @@ func TestListenReturnsWhenItsContextIsCancelled(t *testing.T) {
 
 func TestCloseStopsTheListener(t *testing.T) {
 	bus := newFakeBus()
-	c, err := newCache(bus)
+	c, err := newCache(bus, logger.Nop())
 	if err != nil {
 		t.Fatal(err)
 	}

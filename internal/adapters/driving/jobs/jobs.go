@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 const healthCheckEvery = 5 * time.Minute

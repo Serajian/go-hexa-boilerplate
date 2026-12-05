@@ -15,7 +15,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // Client sends requests to one service. It is safe for concurrent use: nothing

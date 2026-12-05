@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/cacher"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -15,15 +15,19 @@ type CacheRegistry struct {
 	cache *cacher.Cache
 }
 
-func NewCacheRegistry(ctx context.Context, redisClient *redis.Client) (*CacheRegistry, error) {
+func NewCacheRegistry(
+	ctx context.Context,
+	redisClient *redis.Client,
+	log *logger.Logger,
+) (*CacheRegistry, error) {
 	if redisClient == nil {
 		return nil, errors.New("cache registry: redis is nil")
 	}
-	c, err := cacher.New(redisClient)
+	c, err := cacher.New(redisClient, log)
 	if err != nil {
 		return nil, err
 	}
-	logger.From(ctx).Info("cache initialized")
+	log.Info(ctx, "cache initialized")
 	return &CacheRegistry{cache: c}, nil
 }
 

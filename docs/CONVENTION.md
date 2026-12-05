@@ -13,17 +13,17 @@ driving adapters ──► use cases ──► core domains ◄── driven ada
  (http, jobs,       (internal/      (services,       (repository, publisher,  (postgres, redis,
   messageconsumer)   usecase)        driven ports)    collector, limiter)      kafka, cache, …)
 bootstrap wires everything; nothing imports bootstrap. Any layer may use pkg.
-internal/observability: logger and trace id are used by adapters, infrastructure,
-bootstrap and main; metrics only by driven collector adapters. Never by core or
-use cases.
+Logger, trace id and metrics are technologies in internal/infrastructure, injected
+like any other: into infrastructure clients, driven adapters, bootstrap and main.
+Never into driving adapters, use cases or core; a service that logs does it
+through its own DrivenLogger port.
 ```
 
 **Every technology follows one path.** Its implementation lives in
 `internal/infrastructure/<tech>`; a driven adapter imports it and implements a
 domain's driven port with it; the domain service uses the port; a use case calls
 the service; a driving adapter calls the use case. Database, cache, producer,
-metrics, rate limiter, and any technology added later go this way (the metrics
-tool lives in `internal/observability/metrics`, but takes the same path) — even when the
+metrics, logger, rate limiter, and any technology added later go this way — even when the
 caller is a middleware: a middleware is a driving adapter and calls its own use
 case (e.g. `middleware.RateLimit` → `ratelimit` use case → `boilerplate.Admit` →
 `limiter.BoilerplateRateLimiter` → `infrastructure/ratelimiter`).
@@ -36,12 +36,11 @@ jobs) into them.
 | `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
-| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/{logger,traceid}`, `pkg/*`, `internal/config` | `internal/core/...`, `internal/observability/metrics`, driven adapters, `internal/infrastructure/...` |
-| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/observability/*`, `pkg/*` | driving adapters |
-| `internal/infrastructure/...` | `internal/config`, `internal/observability/{logger,traceid}`, `pkg/*` | core, use cases, adapters |
+| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*`, `internal/config` (and, until it moves behind a use case, `internal/infrastructure/traceid`) | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
+| `internal/infrastructure/...` | `internal/config`, other infrastructure packages, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
-| `internal/observability/...` | stdlib, third-party | everything else in the module |
 | `pkg/...` | stdlib, third-party | `internal/...` |
 | `bootstrap` | everything | — |
 
@@ -294,7 +293,7 @@ are the only layer that uses `internal/infrastructure`.
   offers it as a method, a use case calls it. The domain's collector
   (`collector/<domain>_collector.go`) defines the actual metrics — name, labels,
   buckets — with `metrics.Registry.MustCounter`/`MustGauge`/`MustHistogram` and
-  keeps them as fields. `internal/observability/metrics` is only the tool: one
+  keeps them as fields. `internal/infrastructure/metrics` is only the tool: one
   Prometheus registry and its `/metrics` handler; it holds no metric of its own.
   Metric names are `app_<what>_<unit>`, counters end in `_total`, and every label
   has a small, bounded set of values (a route template, never a raw URL or an id).
@@ -379,7 +378,7 @@ Two kinds of value, two places:
   `.env` is loaded — `.env` is loaded only when the stage is `local`.
 - `internal/infrastructure/<x>` reads its env values from `internal/config` and its
   fixed values from its own `const.go`.
-- `pkg/` and `internal/observability` never import `internal/config`; they get
+- `pkg/`, `logger`, `traceid` and `metrics` never import `internal/config`; they get
   their settings as arguments (`logger.Config{Level: …, Local: …}`).
 - Every key read by the code exists in `.env.example`, with the same name.
 - Invalid config fails at start-up, never at first use.
@@ -393,19 +392,32 @@ A migration that is merged is never edited; a change is a new migration.
 
 ## 11. Logging and context
 
-- Log through `internal/observability/logger`, always with a context:
-  `logger.From(ctx).Info("order placed", "order_id", id)` — key/value pairs,
-  lowercase messages; the line carries the context's trace id. Code without a
-  request context passes `context.Background()`.
-- The logger works before `Init` (JSON, info level, stdout), so tests need no
-  set-up; `main` calls `logger.Init` once with `APP_LOG_LEVEL` (`trace` … `error`,
-  empty: trace on local, info elsewhere) and the stage.
-- The core and use cases do not log: they return errors, and the adapter that
-  receives one (`httpres.Err`, the consumer, the scheduler) logs it once.
+- The logger (`internal/infrastructure/logger`) is built once in `main` with
+  `logger.New` (`APP_LOG_LEVEL`: `trace` … `error`, empty: trace on local, info
+  elsewhere) and **injected**: an infrastructure client, a driven adapter or
+  bootstrap receives `*logger.Logger` in its constructor. There is no global
+  logger. Tests pass `logger.Nop()`.
+- Every call takes the context: `c.log.Warn(ctx, "cache set dropped", "key", key)`
+  — key/value pairs, lowercase messages; the line carries the
+  context's trace id. Code without a request context passes `context.Background()`.
+- **Who logs what.**
+  - *Every request*: one access-log line from `infrastructure/httpserver`
+    (method, path, status, duration, trace id).
+  - *A failure returned as an error* (a query, a call that went wrong): the
+    adapter returns `ErrInternal.Wrap(err)` and does **not** log it. `httpres.Err`
+    keeps the error on the gin context; `middleware.FailureLog` reports every 5xx
+    through the `monitoring` use case to `boilerplate.ReportFailure`, which logs
+    it once with its cause and stack. So no adapter has to remember to log.
+  - *A failure that is not returned* (an invalidation message not sent, a dropped
+    cache write): the client or adapter logs it where it happens.
+  - *A business event*: the domain service, through its own `DrivenLogger` port
+    (`Info`, `Error`), implemented by `internal/adapters/driven/logging` (which
+    uses `Logger.Skip(1)` so the line names the service).
+  - Driving adapters and use cases do not log; `httpres` only answers.
 - Log only what answers a question about the program's behaviour; counts belong
   in metrics.
 - `ctx` is passed down every call; never store it in a struct.
-- The trace id lives in `internal/observability/traceid`: `Set` puts it in the
+- The trace id lives in `internal/infrastructure/traceid`: `Set` puts it in the
   context, `Get` reads it. Every entry point sets one before anything else runs:
   - HTTP: `middleware.TraceID` takes the `X-Trace-ID` request header through
     `traceid.FromHeader` (1–128 chars of `[A-Za-z0-9._-]`, otherwise a fresh id)

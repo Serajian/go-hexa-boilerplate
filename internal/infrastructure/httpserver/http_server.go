@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 )
 
 type ServerHTTP struct {
+	Log    *logger.Logger
 	server *http.Server
 }
 
@@ -22,7 +23,7 @@ func (s *ServerHTTP) Start(
 ) error {
 	server := &http.Server{
 		Addr:         cfg.Address(),
-		Handler:      handler,
+		Handler:      accessLog(s.Log, handler),
 		ReadTimeout:  cfg.ReadTimeout(),
 		WriteTimeout: cfg.WriteTimeout(),
 		IdleTimeout:  cfg.IdleTimeout(),
@@ -30,14 +31,14 @@ func (s *ServerHTTP) Start(
 
 	s.server = server
 
-	logger.From(ctx).Info("http server started", "address", cfg.Address())
+	s.Log.Info(ctx, "http server started", "address", cfg.Address())
 
 	return server.ListenAndServe()
 }
 
 // Stop handles the httpserver server in graceful shutdown
 func (s *ServerHTTP) Stop(ctx context.Context, cfg *config.HTTPServerConfig) error {
-	logger.From(ctx).Warn("stop http server")
+	s.Log.Warn(ctx, "stop http server")
 
 	ctxTimeout, cancel := context.WithTimeout(
 		ctx,

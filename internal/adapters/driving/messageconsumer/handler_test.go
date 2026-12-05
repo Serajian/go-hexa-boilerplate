@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/IBM/sarama"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 func TestTraceIDOfTakesTheProducersHeader(t *testing.T) {

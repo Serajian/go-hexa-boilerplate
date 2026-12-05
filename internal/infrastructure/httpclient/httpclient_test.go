@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // newTestClient points a Client at a local TLS server, as production talks TLS.

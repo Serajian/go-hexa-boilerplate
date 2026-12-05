@@ -2,8 +2,7 @@ package messageconsumer
 
 import (
 	"github.com/IBM/sarama"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // Handler turns consumed messages into use case calls.
@@ -13,13 +12,11 @@ func NewHandler() *Handler {
 	return &Handler{}
 }
 
-func (h *Handler) Setup(session sarama.ConsumerGroupSession) error {
-	logger.From(session.Context()).Info("setup consumer")
+func (h *Handler) Setup(sarama.ConsumerGroupSession) error {
 	return nil
 }
 
-func (h *Handler) Cleanup(session sarama.ConsumerGroupSession) error {
-	logger.From(session.Context()).Warn("cleanup consumer")
+func (h *Handler) Cleanup(sarama.ConsumerGroupSession) error {
 	return nil
 }
 
@@ -28,11 +25,7 @@ func (h *Handler) ConsumeClaim(
 	claim sarama.ConsumerGroupClaim,
 ) error {
 	for msg := range claim.Messages() {
-		ctx := traceid.Set(session.Context(), traceIDOf(msg))
-
-		logger.From(ctx).
-			Info("📩 consume claim", "topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "key", string(msg.Key))
-
+		_ = traceid.Set(session.Context(), traceIDOf(msg)) // the ctx a use case call will get
 		session.MarkMessage(msg, "done")
 	}
 	return nil

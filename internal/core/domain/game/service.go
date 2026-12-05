@@ -8,17 +8,22 @@ import (
 
 type Service struct {
 	repo DrivenRepository
+	log  DrivenLogger
 }
 
-func NewService(repo DrivenRepository) *Service {
-	return &Service{repo: repo}
+func NewService(repo DrivenRepository, log DrivenLogger) *Service {
+	return &Service{repo: repo, log: log}
 }
 
 func (s *Service) Make(ctx context.Context, gameData *Entity) error {
 	if err := gameData.Status.Validate(); err != nil {
 		return err
 	}
-	return s.repo.Create(ctx, gameData)
+	if err := s.repo.Create(ctx, gameData); err != nil {
+		return err
+	}
+	s.log.Info(ctx, "game created", "name", gameData.Name)
+	return nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id int) (*Entity, error) {

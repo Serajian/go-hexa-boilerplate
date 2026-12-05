@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -9,8 +10,8 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // @title BOILER API
@@ -34,14 +35,16 @@ func main() {
 
 	appCfg := config.App()
 
-	if err := logger.Init(logger.Config{
+	log, err := logger.New(logger.Config{
 		Level: appCfg.LogLevel,
 		Local: appCfg.Stage.IsLocal(),
-	}); err != nil {
-		logger.From(ctx).Fatal("init logger", "error", err)
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "init logger:", err)
+		os.Exit(1)
 	}
 
-	logger.From(ctx).Info(
+	log.Info(ctx,
 		appCfg.Name+"_main",
 		"name", appCfg.Name,
 		"is_master", appCfg.IsMaster,
@@ -50,10 +53,9 @@ func main() {
 	)
 
 	// Initialize the bootstrap struct
-	appInstance, err := bootstrap.Initialize(ctx)
+	appInstance, err := bootstrap.Initialize(ctx, log)
 	if err != nil {
-		logger.From(ctx).Fatal("bootstrap initialize", "error", err.Error())
-		os.Exit(1)
+		log.Fatal(ctx, "bootstrap initialize", "error", err.Error())
 	}
 
 	// Setup signal handling

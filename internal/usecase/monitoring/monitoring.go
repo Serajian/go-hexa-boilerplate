@@ -2,6 +2,7 @@
 package monitoring
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -12,6 +13,7 @@ type recorder interface {
 	DecActiveConn()
 	TrackReq(method, path, status string, start time.Time)
 	HttpHandler() http.Handler
+	ReportFailure(ctx context.Context, op string, err error)
 }
 
 type UseCase struct {
@@ -28,6 +30,11 @@ func (u *UseCase) ConnectionClosed() { u.app.DecActiveConn() }
 
 func (u *UseCase) RequestServed(method, path, status string, start time.Time) {
 	u.app.TrackReq(method, path, status, start)
+}
+
+// RequestFailed records a request the app failed to serve, with its error.
+func (u *UseCase) RequestFailed(ctx context.Context, op string, err error) {
+	u.app.ReportFailure(ctx, op, err)
 }
 
 // MetricsHandler serves the collected metrics.

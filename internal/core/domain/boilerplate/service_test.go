@@ -20,7 +20,7 @@ func (s *spyLimiter) Allow(_ context.Context, key string) bool {
 }
 
 func newService(l boilerplate.DrivenRateLimiter) *boilerplate.Service {
-	return boilerplate.NewService(nil, nil, nil, l)
+	return boilerplate.NewService(nil, nil, nil, l, nil)
 }
 
 func TestAdmitLetsAClientInWhileTheLimiterAllows(t *testing.T) {
@@ -75,5 +75,50 @@ func TestAdmitDoesNotAskTheLimiterWithoutAClientIP(t *testing.T) {
 
 	if len(spy.keys) != 0 {
 		t.Errorf("limiter asked about %v, want no call", spy.keys)
+	}
+}
+
+// spyLog records the lines the service logs.
+type spyLog struct {
+	errors []logLine
+}
+
+type logLine struct {
+	msg     string
+	keyVals []any
+}
+
+func (l *spyLog) Info(_ context.Context, _ string, _ ...any) {}
+func (l *spyLog) Error(_ context.Context, msg string, keyVals ...any) {
+	l.errors = append(l.errors, logLine{msg, keyVals})
+}
+
+func field(keyVals []any, key string) (any, bool) {
+	for i := 0; i+1 < len(keyVals); i += 2 {
+		if keyVals[i] == key {
+			return keyVals[i+1], true
+		}
+	}
+	return nil, false
+}
+
+func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
+	t.Parallel()
+	log := &spyLog{}
+	cause := errors.New("connection refused")
+	failure := boilerplate.ErrRateLimited.Wrap(cause) // any errs value with a cause
+
+	boilerplate.NewService(nil, nil, nil, nil, log).
+		ReportFailure(context.Background(), "GET /api/v1/games/:id", failure)
+
+	if len(log.errors) != 1 {
+		t.Fatalf("logged %d error lines, want 1", len(log.errors))
+	}
+	line := log.errors[0]
+	if op, _ := field(line.keyVals, "op"); op != "GET /api/v1/games/:id" {
+		t.Errorf("op = %v, want the failed operation", op)
+	}
+	if err, _ := field(line.keyVals, "error"); !errors.Is(err.(error), cause) {
+		t.Errorf("error = %v, want one that carries the cause %v", err, cause)
 	}
 }

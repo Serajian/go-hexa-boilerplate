@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/dgraph-io/ristretto/v2"
 	"github.com/redis/go-redis/v9"
 )
@@ -26,6 +26,7 @@ type bus interface {
 type Cache struct {
 	local *ristretto.Cache[string, any]
 	bus   bus
+	log   *logger.Logger
 
 	mu         sync.Mutex
 	closed     bool
@@ -34,11 +35,11 @@ type Cache struct {
 }
 
 // New builds the cache, invalidating across instances through client.
-func New(client *redis.Client) (*Cache, error) {
-	return newCache(redisBus{client: client})
+func New(client *redis.Client, log *logger.Logger) (*Cache, error) {
+	return newCache(redisBus{client: client}, log)
 }
 
-func newCache(b bus) (*Cache, error) {
+func newCache(b bus, log *logger.Logger) (*Cache, error) {
 	local, err := ristretto.NewCache(&ristretto.Config[string, any]{
 		NumCounters:            numCounters,
 		MaxCost:                maxCost,
@@ -48,7 +49,7 @@ func newCache(b bus) (*Cache, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cacher: %w", err)
 	}
-	return &Cache{local: local, bus: b}, nil
+	return &Cache{local: local, bus: b, log: log}, nil
 }
 
 // Get reads key and returns its value as T. A miss, a nil cache and a value of
@@ -65,7 +66,7 @@ func Get[T any](ctx context.Context, c *Cache, key string) (T, bool) {
 	}
 	typed, ok := value.(T)
 	if !ok {
-		logger.From(ctx).Warn("cache type mismatch", "key", key)
+		c.log.Warn(ctx, "cache type mismatch", "key", key)
 		return zero, false
 	}
 	return typed, true
@@ -76,7 +77,7 @@ func Get[T any](ctx context.Context, c *Cache, key string) (T, bool) {
 // read is a miss.
 func (c *Cache) Set(ctx context.Context, key string, value any, ttl time.Duration) bool {
 	if !c.local.SetWithTTL(key, value, 1, ttl) {
-		logger.From(ctx).Warn("cache set dropped", "key", key)
+		c.log.Warn(ctx, "cache set dropped", "key", key)
 		return false
 	}
 	return true
@@ -98,7 +99,7 @@ func (c *Cache) InvalidateAll(ctx context.Context) {
 
 func (c *Cache) publish(ctx context.Context, msg string) {
 	if err := c.bus.Publish(ctx, msg); err != nil {
-		logger.From(ctx).Error("cache invalidation not sent", "msg", msg, "error", err.Error())
+		c.log.Error(ctx, "cache invalidation not sent", "msg", msg, "error", err.Error())
 	}
 }
 
@@ -123,7 +124,7 @@ func (c *Cache) Listen(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("cacher: subscribe: %w", err)
 	}
-	logger.From(ctx).Info("cache invalidation listener started")
+	c.log.Info(ctx, "cache invalidation listener started")
 
 	for msg := range msgs {
 		if msg == clearAllSignal {

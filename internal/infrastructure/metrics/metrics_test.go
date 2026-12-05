@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/metrics"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 )
 
 // scrape returns what a Prometheus scraper would read from h.

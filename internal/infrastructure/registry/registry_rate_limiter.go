@@ -3,8 +3,8 @@ package registry
 import (
 	"context"
 
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/ratelimiter"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -13,7 +13,11 @@ type RateLimiterRegistry struct {
 	Shared *ratelimiter.SharedRateLimiter
 }
 
-func NewRateLimiterRegistry(ctx context.Context, rdb *redis.Client) *RateLimiterRegistry {
+func NewRateLimiterRegistry(
+	ctx context.Context,
+	rdb *redis.Client,
+	log *logger.Logger,
+) *RateLimiterRegistry {
 	loc := ratelimiter.NewLocalRateLimiter(
 		ctx,
 		ratelimiter.LocalRate,
@@ -24,7 +28,7 @@ func NewRateLimiterRegistry(ctx context.Context, rdb *redis.Client) *RateLimiter
 
 	shared := ratelimiter.NewSharedRateLimiter(rdb)
 
-	logger.From(ctx).Info("rate limiter initialized")
+	log.Info(ctx, "rate limiter initialized")
 
 	return &RateLimiterRegistry{
 		Local:  loc,

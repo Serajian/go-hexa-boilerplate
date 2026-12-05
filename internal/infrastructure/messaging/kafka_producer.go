@@ -7,8 +7,8 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // KafkaProducerConfig holds configuration settings for the Kafka producer.
@@ -20,6 +20,7 @@ type KafkaProducerConfig struct {
 
 // KafkaProducer sends messages to Kafka with Sarama's SyncProducer.
 type KafkaProducer struct {
+	Log      *logger.Logger
 	Config   *KafkaProducerConfig // Producer configuration
 	Producer sarama.SyncProducer  // Sarama synchronous producer instance
 }
@@ -68,7 +69,7 @@ func (p *KafkaProducer) Connect(ctx context.Context) error {
 	// Assign the producer to the adapter
 	p.Producer = producer
 
-	logger.From(ctx).Info("connected Kafka producer")
+	p.Log.Info(ctx, "connected Kafka producer")
 
 	return nil
 }
@@ -108,8 +109,20 @@ func (p *KafkaProducer) Produce(
 	// Send the message synchronously and capture partition/offset
 	partition, offset, err := p.Producer.SendMessage(message)
 	if err != nil {
-		logger.From(ctx).
-			Error("failed produce message", "partition", partition, "offset", offset, "err", err, "topic", topic, "key", key)
+		p.Log.Error(
+			ctx,
+			"failed produce message",
+			"partition",
+			partition,
+			"offset",
+			offset,
+			"err",
+			err,
+			"topic",
+			topic,
+			"key",
+			key,
+		)
 		return fmt.Errorf("failed to produce message: %w", err)
 	}
 

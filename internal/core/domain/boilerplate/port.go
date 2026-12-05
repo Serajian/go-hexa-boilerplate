@@ -28,3 +28,10 @@ type DrivenMetricCollector interface {
 type DrivenRateLimiter interface {
 	Allow(ctx context.Context, key string) bool
 }
+
+// DrivenLogger records what the app reports about itself: requests that failed
+// inside it.
+type DrivenLogger interface {
+	Info(ctx context.Context, msg string, keyVals ...any)
+	Error(ctx context.Context, msg string, keyVals ...any)
+}

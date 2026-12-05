@@ -221,6 +221,20 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 4. **Bootstrap** — pass `app.metrics` to the collector and the collector to the
    service.
 
+## G2b. Log
+
+- **A failure returned as an error**: return `ErrInternal.Wrap(err)` and log
+  nothing — `middleware.FailureLog` logs every 5xx once, with its cause.
+- **A failure that is not returned** (a background step, a best-effort write): the
+  client or adapter takes `*logger.Logger` in its constructor (bootstrap passes
+  `app.log`) and logs it where it happens.
+- **A business event** of a domain: add `DrivenLogger` (`Info`, `Error`) to its
+  `port.go`, take it in `NewService`, log from the service; add
+  `var _ <domain>.DrivenLogger = (*Logger)(nil)` to
+  `internal/adapters/driven/logging/logger.go`; bootstrap passes
+  `logging.New(app.log)`. Test it with a spy that records the messages.
+- Driving adapters and use cases never log.
+
 ## G3. Authenticate requests with JWT
 
 `internal/infrastructure/jwt` signs and verifies tokens (`Signer.Sign`,

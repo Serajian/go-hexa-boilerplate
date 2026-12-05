@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 )
 
 // waitLimit bounds how long a test waits for something that should happen at
@@ -13,7 +15,7 @@ const waitLimit = 5 * time.Second
 
 func newTestScheduler(t *testing.T, enabled bool) *Scheduler {
 	t.Helper()
-	s, err := newScheduler(time.UTC, enabled)
+	s, err := newScheduler(time.UTC, enabled, logger.Nop())
 	if err != nil {
 		t.Fatalf("newScheduler: %v", err)
 	}

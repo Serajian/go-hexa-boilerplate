@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
 )
 
 type Service struct {
@@ -11,6 +13,7 @@ type Service struct {
 	messaging DrivenPublisher
 	metric    DrivenMetricCollector
 	limiter   DrivenRateLimiter
+	log       DrivenLogger
 }
 
 func NewService(
@@ -18,13 +21,27 @@ func NewService(
 	m DrivenPublisher,
 	met DrivenMetricCollector,
 	l DrivenRateLimiter,
+	log DrivenLogger,
 ) *Service {
 	return &Service{
 		repo:      r,
 		messaging: m,
 		metric:    met,
 		limiter:   l,
+		log:       log,
 	}
+}
+
+// ReportFailure records an operation that failed inside the app — a request
+// answered with a server error — once, with the error's cause and, when it has
+// one, its stack. Every failure reaches here, so no adapter has to remember to
+// log the errors it returns.
+func (s *Service) ReportFailure(ctx context.Context, op string, err error) {
+	keyVals := []any{"op", op, "error", err}
+	if e, ok := errs.As(err); ok && e.StackTrace() != "" {
+		keyVals = append(keyVals, "stack", e.StackTrace())
+	}
+	s.log.Error(ctx, "operation failed", keyVals...)
 }
 
 // Admit lets a request from clientIP through, or says why it may not pass.

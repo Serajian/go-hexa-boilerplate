@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/metrics"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

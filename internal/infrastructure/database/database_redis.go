@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -18,6 +18,7 @@ type RedisConfig struct {
 // Redis is an adapter for interacting with a Redis database.
 // It implements the ports.Database interface for Redis-specific operations.
 type Redis struct {
+	Log    *logger.Logger
 	Client *redis.Client
 	Config *RedisConfig
 }
@@ -34,7 +35,7 @@ func (r *Redis) Connect(ctx context.Context) error {
 		return fmt.Errorf("failed to connect to Redis: %w", err)
 	}
 
-	logger.From(ctx).Info("connected redis")
+	r.Log.Info(ctx, "connected redis")
 
 	return nil
 }
@@ -46,14 +47,14 @@ func (r *Redis) RunMigrations(_ context.Context) error {
 
 // Close closes the Redis connection.
 func (r *Redis) Close(ctx context.Context) error {
-	logger.From(ctx).Warn("closing redis connection")
+	r.Log.Warn(ctx, "closing redis connection")
 
 	return r.Client.Close()
 }
 
 // Ping tests the Redis connection.
 func (r *Redis) Ping(ctx context.Context) error {
-	logger.From(ctx).Info("pinging redis")
+	r.Log.Info(ctx, "pinging redis")
 
 	return r.Client.Ping(ctx).Err()
 }

@@ -14,8 +14,7 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 	"github.com/gin-gonic/gin"
 )
 
@@ -76,7 +75,8 @@ func PartialContent(c *gin.Context, data any, message string) {
 func NoContent(c *gin.Context) { c.Writer.WriteHeader(http.StatusNoContent) }
 
 // Err answers with the status, code, reason and message of the first
-// *errs.Error in err's chain. The cause is logged, never sent. Any other error,
+// *errs.Error in err's chain. The cause is never sent; err is kept on the gin
+// context so middleware.FailureLog can report it. Any other error,
 // nil included, is answered as internal with a generic message.
 func Err(c *gin.Context, err error) {
 	body := ErrorBody{Code: "internal", Reason: "internal", Message: genericMessage}
@@ -86,29 +86,11 @@ func Err(c *gin.Context, err error) {
 		body = ErrorBody{Code: string(e.Code()), Reason: kind.String(), Message: e.Message()}
 	}
 	status := kind.HTTPStatus()
+	if err != nil {
+		_ = c.Error(err) // gin panics on nil; it returns err itself otherwise
+	}
 
-	logError(c, status, err)
 	writeJSON(c.Writer, status, ErrorResponse{Metadata: meta(c, status, ""), Error: body})
-}
-
-func logError(c *gin.Context, status int, err error) {
-	keyVals := []any{"status", status, "path", c.FullPath(), "error", errText(err)}
-	if e, ok := errs.As(err); ok && e.StackTrace() != "" {
-		keyVals = append(keyVals, "stack", e.StackTrace())
-	}
-	l := logger.From(c.Request.Context())
-	if status >= http.StatusInternalServerError {
-		l.Error("http request failed", keyVals...)
-		return
-	}
-	l.Warn("http request rejected", keyVals...)
-}
-
-func errText(err error) string {
-	if err == nil {
-		return "<nil>"
-	}
-	return err.Error()
 }
 
 func meta(c *gin.Context, status int, message string) Metadata {

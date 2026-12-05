@@ -10,6 +10,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/limiter"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/logging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
@@ -19,10 +20,10 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
@@ -32,6 +33,7 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
+	log         *logger.Logger
 	metrics     *metrics.Registry
 	repo        *driven.Repository
 	publisher   *driven.Publisher
@@ -47,34 +49,34 @@ type App struct {
 }
 
 // Initialize sets up the application's core services.
-func Initialize(ctx context.Context) (*App, error) {
+func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 	var err error
 
-	app := &App{}
+	app := &App{log: log}
 
 	// 0) initialize metrics
 	app.metrics = metrics.New()
 
 	// 1) initialize databases
-	dbRegistry, err := registry.NewDBRegistry(ctx)
+	dbRegistry, err := registry.NewDBRegistry(ctx, log)
 	if err != nil {
 		return nil, err
 	}
 	app.db = dbRegistry
 
 	// 2) initialize cache
-	cacheRegistry, err := registry.NewCacheRegistry(ctx, dbRegistry.GetRedisClient())
+	cacheRegistry, err := registry.NewCacheRegistry(ctx, dbRegistry.GetRedisClient(), log)
 	if err != nil {
 		return nil, err
 	}
 	app.cache = cacheRegistry
 
 	// 3) initialize rate limiter
-	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, dbRegistry.GetRedisClient())
+	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, dbRegistry.GetRedisClient(), log)
 
 	// 4) initialize message queue
 	handler := messageconsumer.NewHandler()
-	mRegistry, err := registry.NewMessagingRegistry(ctx, handler)
+	mRegistry, err := registry.NewMessagingRegistry(ctx, handler, log)
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +101,15 @@ func Initialize(ctx context.Context) (*App, error) {
 	app.driving = app.initUseCases(ctx)
 
 	// 10) initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.driving)
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, config.HTTPServer())
+	handlerHTTP, err := http.NewGinAdapter(app.driving)
+	if err != nil {
+		return nil, err
+	}
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, config.HTTPServer(), log)
 	app.httpServer = httpRegistry
 
 	// 11) initialize the scheduler and register the jobs on it
-	sched, err := scheduler.New()
+	sched, err := scheduler.New(log)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +118,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	}
 	app.scheduler = sched
 
-	logger.From(ctx).Info("finish initializing app")
+	app.log.Info(ctx, "finish initializing app")
 
 	return app, err
 }
@@ -122,7 +127,7 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) *driven.Reposi
 	boilerplateAdapter := repository.NewBoilerplateRepository(app.db)
 	gameAdapter := repository.NewGameRepository(app.db, app.cache)
 
-	logger.From(ctx).Info("driven repository adapters initialized")
+	app.log.Info(ctx, "driven repository adapters initialized")
 
 	return &driven.Repository{
 		Boilerplate: boilerplateAdapter,
@@ -134,7 +139,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publish
 	boilerplateAdapter := publisher.NewBoilerplateAdapter(app.messaging.GetKafkaProducer())
 	gameAdapter := publisher.NewAdapter(app.messaging)
 
-	logger.From(ctx).Info("driven publisher adapters initialized")
+	app.log.Info(ctx, "driven publisher adapters initialized")
 
 	return &driven.Publisher{
 		Boilerplate: boilerplateAdapter,
@@ -145,7 +150,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publish
 func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.MetricCollector {
 	boilerplateMC := collector.NewBoilerplateMetricCollector(app.metrics)
 
-	logger.From(ctx).Info("driven metric collector adapters initialized")
+	app.log.Info(ctx, "driven metric collector adapters initialized")
 	return &driven.MetricCollector{
 		Boilerplate: boilerplateMC,
 	}
@@ -154,7 +159,7 @@ func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.M
 func (app *App) initDrivenRateLimiterAdapters(ctx context.Context) *driven.RateLimiter {
 	boilerplateRL := limiter.NewBoilerplateRateLimiter(app.rateLimiter)
 
-	logger.From(ctx).Info("driven rate limiter adapters initialized")
+	app.log.Info(ctx, "driven rate limiter adapters initialized")
 	return &driven.RateLimiter{
 		Boilerplate: boilerplateRL,
 	}
@@ -168,10 +173,11 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		app.publisher.Boilerplate,
 		app.collector.Boilerplate,
 		app.limiter.Boilerplate,
+		logging.New(app.log),
 	)
-	gameService := game.NewService(app.repo.Game)
+	gameService := game.NewService(app.repo.Game, logging.New(app.log))
 
-	logger.From(ctx).Info("use cases initialized")
+	app.log.Info(ctx, "use cases initialized")
 
 	return &driving.Container{
 		Health:     health.New(boilerplateService),
@@ -183,41 +189,41 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 
 // Start begins the application's core services.
 func (app *App) Start(ctx context.Context) {
-	logger.From(ctx).Info("starting application")
+	app.log.Info(ctx, "starting application")
 
 	app.Add(4)
 	go app.safeRun(ctx, "httpserver", func() {
 		if err := app.httpServer.Start(ctx); err != nil {
-			logger.From(ctx).Error("failed http server", "error", err.Error())
+			app.log.Error(ctx, "failed http server", "error", err.Error())
 		}
 	})
 	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
 	go app.safeRun(ctx, "cache invalidation", func() {
 		if err := app.cache.Listen(ctx); err != nil {
-			logger.From(ctx).Error("cache invalidation listener", "error", err.Error())
+			app.log.Error(ctx, "cache invalidation listener", "error", err.Error())
 		}
 	})
 	go app.safeRun(ctx, "Kafka consumer", func() {
 		if err := app.messaging.GetKafkaConsumer().Consume(ctx); err != nil {
-			logger.From(ctx).Error("failed Kafka consumer", "error", err.Error())
+			app.log.Error(ctx, "failed Kafka consumer", "error", err.Error())
 		}
 	})
 }
 
 // Stop gracefully shuts down the application's core services.
 func (app *App) Stop(ctx context.Context) {
-	logger.From(ctx).Warn("stopping application")
+	app.log.Warn(ctx, "stopping application")
 
 	// jobs may still use the stores closed below
 	if app.scheduler != nil {
 		if err := app.scheduler.Stop(); err != nil {
-			logger.From(ctx).Error("stop scheduler", "error", err.Error())
+			app.log.Error(ctx, "stop scheduler", "error", err.Error())
 		}
 	}
 
 	if app.db != nil {
 		if err := app.db.CloseAll(ctx); err != nil {
-			logger.From(ctx).Error("close databases", "error", err.Error())
+			app.log.Error(ctx, "close databases", "error", err.Error())
 		}
 	}
 
@@ -227,13 +233,13 @@ func (app *App) Stop(ctx context.Context) {
 
 	if app.messaging != nil {
 		if err := app.messaging.Close(); err != nil {
-			logger.From(ctx).Error("close messaging", "error", err.Error())
+			app.log.Error(ctx, "close messaging", "error", err.Error())
 		}
 	}
 
 	if app.httpServer != nil {
 		if err := app.httpServer.Stop(ctx); err != nil {
-			logger.From(ctx).Error("stop http server", "error", err.Error())
+			app.log.Error(ctx, "stop http server", "error", err.Error())
 		}
 	}
 }
@@ -248,11 +254,11 @@ func (app *App) GracefulShutdown(
 	// wait for os signals
 	<-quitSignal
 
-	logger.From(ctx).Warn("start graceful shutdown")
+	app.log.Warn(ctx, "start graceful shutdown")
 
 	app.Stop(ctx)
 
-	logger.From(ctx).Info("finish graceful shutdown")
+	app.log.Info(ctx, "finish graceful shutdown")
 
 	close(done)
 }
@@ -263,7 +269,7 @@ func (app *App) safeRun(ctx context.Context, component string, fn func()) {
 	defer app.Done()
 	defer func() {
 		if r := recover(); r != nil {
-			logger.From(ctx).Error(
+			app.log.Error(ctx,
 				"Panic recovered",
 				"message", msg,
 				"recover", r,

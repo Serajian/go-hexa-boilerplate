@@ -11,7 +11,7 @@ import (
 	_ "time/tzdata" // LoadLocation must work in images without a zoneinfo database
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
 )
@@ -22,6 +22,7 @@ import (
 type Scheduler struct {
 	cron    gocron.Scheduler
 	enabled bool
+	log     *logger.Logger
 
 	stopped  chan struct{}
 	stopOnce sync.Once
@@ -30,16 +31,16 @@ type Scheduler struct {
 
 // New builds the scheduler from the app config: its timezone, and whether this
 // instance is the master.
-func New() (*Scheduler, error) {
+func New(log *logger.Logger) (*Scheduler, error) {
 	app := config.App()
 	loc, err := time.LoadLocation(app.Timezone)
 	if err != nil {
 		return nil, fmt.Errorf("scheduler: load timezone %q: %w", app.Timezone, err)
 	}
-	return newScheduler(loc, app.IsMaster)
+	return newScheduler(loc, app.IsMaster, log)
 }
 
-func newScheduler(loc *time.Location, enabled bool) (*Scheduler, error) {
+func newScheduler(loc *time.Location, enabled bool, log *logger.Logger) (*Scheduler, error) {
 	cron, err := gocron.NewScheduler(
 		gocron.WithLocation(loc),
 		gocron.WithStopTimeout(stopTimeout),
@@ -47,12 +48,24 @@ func newScheduler(loc *time.Location, enabled bool) (*Scheduler, error) {
 			gocron.WithSingletonMode(gocron.LimitModeReschedule),
 			gocron.WithEventListeners(
 				gocron.AfterJobRunsWithError(func(_ uuid.UUID, name string, err error) {
-					logger.From(context.Background()).
-						Error("scheduled job failed", "job", name, "error", err.Error())
+					log.Error(
+						context.Background(),
+						"scheduled job failed",
+						"job",
+						name,
+						"error",
+						err.Error(),
+					)
 				}),
 				gocron.AfterJobRunsWithPanic(func(_ uuid.UUID, name string, recovered any) {
-					logger.From(context.Background()).
-						Error("scheduled job panicked", "job", name, "recover", recovered)
+					log.Error(
+						context.Background(),
+						"scheduled job panicked",
+						"job",
+						name,
+						"recover",
+						recovered,
+					)
 				}),
 			),
 		),
@@ -60,7 +73,7 @@ func newScheduler(loc *time.Location, enabled bool) (*Scheduler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scheduler: %w", err)
 	}
-	return &Scheduler{cron: cron, enabled: enabled, stopped: make(chan struct{})}, nil
+	return &Scheduler{cron: cron, enabled: enabled, log: log, stopped: make(chan struct{})}, nil
 }
 
 // Every runs the job every interval.
@@ -121,18 +134,18 @@ func (s *Scheduler) add(
 // once without running anything.
 func (s *Scheduler) Start(ctx context.Context) {
 	if !s.enabled {
-		logger.From(ctx).Info("scheduler disabled: not the master instance")
+		s.log.Info(ctx, "scheduler disabled: not the master instance")
 		return
 	}
 	s.cron.Start()
-	logger.From(ctx).Info("scheduler started", "jobs", len(s.cron.Jobs()))
+	s.log.Info(ctx, "scheduler started", "jobs", len(s.cron.Jobs()))
 
 	select {
 	case <-ctx.Done():
 	case <-s.stopped:
 	}
 	if err := s.Stop(); err != nil {
-		logger.From(ctx).Error("scheduler stop", "error", err.Error())
+		s.log.Error(ctx, "scheduler stop", "error", err.Error())
 	}
 }
 

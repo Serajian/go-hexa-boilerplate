@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file" // justifying it
@@ -28,6 +28,7 @@ type PostgresConfig struct {
 // Postgres is an adapter for interacting with a PostgreSQL database.
 // It implements the ports.Database interface for PostgreSQL-specific operations.
 type Postgres struct {
+	Log    *logger.Logger
 	Config *PostgresConfig
 	DB     *sql.DB
 }
@@ -55,14 +56,14 @@ func (p *Postgres) Connect(ctx context.Context) error {
 
 	p.DB = db
 
-	logger.From(ctx).Info("connected postgres")
+	p.Log.Info(ctx, "connected postgres")
 
 	return err
 }
 
 // RunMigrations runs the dbPO migrations.
 func (p *Postgres) RunMigrations(ctx context.Context) error {
-	logger.From(ctx).Info("start postgres migrations up")
+	p.Log.Info(ctx, "start postgres migrations up")
 
 	// initialize driver
 	driver, err := postgres.WithInstance(p.DB, &postgres.Config{})
@@ -88,7 +89,7 @@ func (p *Postgres) RunMigrations(ctx context.Context) error {
 		return fmt.Errorf("failed to read migrations directory: %w", err)
 	}
 	for _, file := range files {
-		logger.From(ctx).Info("run migrations", "migration_file", file.Name())
+		p.Log.Info(ctx, "run migrations", "migration_file", file.Name())
 	}
 
 	// Initialize migration tool with the dbPO instance
@@ -106,14 +107,14 @@ func (p *Postgres) RunMigrations(ctx context.Context) error {
 		return fmt.Errorf("failed to run migration: %w", err)
 	}
 
-	logger.From(ctx).Info("finish sql migrations")
+	p.Log.Info(ctx, "finish sql migrations")
 
 	return nil
 }
 
 // Close closes the PostgresSQL dbPO connection.
 func (p *Postgres) Close(ctx context.Context) error {
-	logger.From(ctx).Warn("closing postgres connection")
+	p.Log.Warn(ctx, "closing postgres connection")
 
 	if p.DB != nil {
 		return p.DB.Close()
@@ -123,7 +124,7 @@ func (p *Postgres) Close(ctx context.Context) error {
 
 // Ping tests the PostgresSQL dbPO connection.
 func (p *Postgres) Ping(ctx context.Context) error {
-	logger.From(ctx).Info("pinging postgres")
+	p.Log.Info(ctx, "pinging postgres")
 
 	return p.DB.PingContext(ctx)
 }

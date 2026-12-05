@@ -1,8 +1,6 @@
-// Package logger writes structured logs. Every line is written through
-// From(ctx), which adds the trace id of the context.
-//
-// It works before Init — JSON at info level on stdout — so tests and early
-// start-up code need no set-up; main calls Init once with the app's settings.
+// Package logger writes structured logs. A Logger is built once in main with
+// New and injected into whatever logs: infrastructure clients, driven adapters
+// and bootstrap. Each call takes the context, whose trace id goes on the line.
 package logger
 
 import (
@@ -14,11 +12,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // ShortStringer is implemented by values that have a compact form for logs.
@@ -37,65 +33,72 @@ type Config struct {
 	Out io.Writer
 }
 
-type core struct {
-	zl zerolog.Logger
-}
-
-// Logger writes lines for one context.
+// Logger is safe for concurrent use.
 type Logger struct {
-	c       *core
-	traceID string
+	zl   zerolog.Logger
+	skip int
 }
 
-// current is replaced as a whole by Init, so readers never see a half-built core.
-var current atomic.Pointer[core]
-
-func init() {
-	c, _ := newCore(Config{}) // the zero Config is always valid
-	current.Store(c)
+// New builds a logger from cfg.
+func New(cfg Config) (*Logger, error) {
+	return newCore(cfg)
 }
 
-// Init replaces the logger with one built from cfg. It also becomes the
-// logger of libraries that log through zerolog/log.
-func Init(cfg Config) error {
-	c, err := newCore(cfg)
-	if err != nil {
-		return err
-	}
-	current.Store(c)
-	log.Logger = c.zl
-	return nil
+// Nop returns a logger that writes nothing, for tests.
+func Nop() *Logger {
+	return &Logger{zl: zerolog.Nop()}
 }
 
-// From returns the logger for ctx; its lines carry the trace id of ctx.
-func From(ctx context.Context) *Logger {
-	return current.Load().from(ctx)
+// Skip returns a logger whose lines name the caller frames further up: an
+// adapter that logs on behalf of its caller uses Skip(1), so the line shows
+// the caller, not the adapter.
+func (l *Logger) Skip(frames int) *Logger {
+	c := *l
+	c.skip += frames
+	return &c
 }
 
-func (c *core) from(ctx context.Context) *Logger {
-	l := &Logger{c: c}
+func (l *Logger) Trace(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Trace(), msg, keyVals)
+}
+
+func (l *Logger) Debug(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Debug(), msg, keyVals)
+}
+
+func (l *Logger) Info(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Info(), msg, keyVals)
+}
+
+func (l *Logger) Warn(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Warn(), msg, keyVals)
+}
+
+func (l *Logger) Error(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Error(), msg, keyVals)
+}
+
+func (l *Logger) Fatal(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Fatal(), msg, keyVals)
+}
+
+func (l *Logger) Panic(ctx context.Context, msg string, keyVals ...any) {
+	l.emit(ctx, l.zl.Panic(), msg, keyVals)
+}
+
+func (l *Logger) emit(ctx context.Context, event *zerolog.Event, msg string, keyVals []any) {
 	if ctx != nil {
-		l.traceID = traceid.Get(ctx)
+		if id := traceid.Get(ctx); id != "" && !hasKey(keyVals, traceIDField) {
+			keyVals = append(keyVals, traceIDField, id)
+		}
 	}
-	return l
-}
-
-func (l *Logger) Trace(msg string, keyVals ...any) { l.emit(l.c.zl.Trace(), msg, keyVals) }
-func (l *Logger) Debug(msg string, keyVals ...any) { l.emit(l.c.zl.Debug(), msg, keyVals) }
-func (l *Logger) Info(msg string, keyVals ...any)  { l.emit(l.c.zl.Info(), msg, keyVals) }
-func (l *Logger) Warn(msg string, keyVals ...any)  { l.emit(l.c.zl.Warn(), msg, keyVals) }
-func (l *Logger) Error(msg string, keyVals ...any) { l.emit(l.c.zl.Error(), msg, keyVals) }
-func (l *Logger) Fatal(msg string, keyVals ...any) { l.emit(l.c.zl.Fatal(), msg, keyVals) }
-func (l *Logger) Panic(msg string, keyVals ...any) { l.emit(l.c.zl.Panic(), msg, keyVals) }
-
-func (l *Logger) emit(event *zerolog.Event, msg string, keyVals []any) {
-	if l.traceID != "" && !hasKey(keyVals, traceIDField) {
-		keyVals = append(keyVals, traceIDField, l.traceID)
+	if l.skip > 0 {
+		event = event.CallerSkipFrame(l.skip)
 	}
 	addFields(event, keyVals).Msg(msg)
 }
 
-func newCore(cfg Config) (*core, error) {
+func newCore(cfg Config) (*Logger, error) {
 	level, err := parseLevel(cfg.Level, cfg.Local)
 	if err != nil {
 		return nil, err
@@ -113,7 +116,7 @@ func newCore(cfg Config) (*core, error) {
 		Timestamp().
 		Logger().
 		Level(level)
-	return &core{zl: zl}, nil
+	return &Logger{zl: zl}, nil
 }
 
 func parseLevel(s string, local bool) (zerolog.Level, error) {

@@ -10,6 +10,14 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 )
 
+// spyLog records the messages the service logs.
+type spyLog struct {
+	infos []string
+}
+
+func (l *spyLog) Info(_ context.Context, msg string, _ ...any) { l.infos = append(l.infos, msg) }
+func (l *spyLog) Error(_ context.Context, _ string, _ ...any)  {}
+
 // fakeRepo is an in-memory DrivenRepository; it records the list requests it gets.
 type fakeRepo struct {
 	games     map[int]game.Entity
@@ -67,7 +75,7 @@ func TestEditByIDChangesOnlyTheGivenFields(t *testing.T) {
 	}
 	repo := &fakeRepo{games: map[int]game.Entity{1: stored}}
 
-	got, err := game.NewService(repo).EditByID(context.Background(), 1, game.Changes{
+	got, err := game.NewService(repo, &spyLog{}).EditByID(context.Background(), 1, game.Changes{
 		Name:   ptr("new"),
 		Status: ptr(game.InactiveGame),
 	})
@@ -113,7 +121,8 @@ func TestEditByIDRejectsBadChanges(t *testing.T) {
 			stored := game.Entity{ID: 1, Name: "old", Status: game.ActiveGame}
 			repo := &fakeRepo{games: map[int]game.Entity{1: stored}}
 
-			_, err := game.NewService(repo).EditByID(context.Background(), tc.id, tc.changes)
+			_, err := game.NewService(repo, &spyLog{}).
+				EditByID(context.Background(), tc.id, tc.changes)
 			if !errors.Is(err, tc.want) {
 				t.Errorf("EditByID error = %v, want %v", err, tc.want)
 			}
@@ -128,12 +137,39 @@ func TestMakeRejectsInvalidStatus(t *testing.T) {
 	t.Parallel()
 	repo := &fakeRepo{games: map[int]game.Entity{}}
 
-	err := game.NewService(repo).Make(context.Background(), &game.Entity{ID: 1, Status: "DONE"})
+	err := game.NewService(repo, &spyLog{}).
+		Make(context.Background(), &game.Entity{ID: 1, Status: "DONE"})
 	if !errors.Is(err, game.ErrInvalidStatus) {
 		t.Errorf("Make error = %v, want %v", err, game.ErrInvalidStatus)
 	}
 	if len(repo.games) != 0 {
 		t.Errorf("Make stored %d games, want 0", len(repo.games))
+	}
+}
+
+func TestMakeLogsTheCreatedGame(t *testing.T) {
+	t.Parallel()
+	repo := &fakeRepo{games: map[int]game.Entity{}}
+	log := &spyLog{}
+
+	err := game.NewService(repo, log).
+		Make(context.Background(), &game.Entity{ID: 1, Status: game.ActiveGame})
+	if err != nil {
+		t.Fatalf("Make returned error %v", err)
+	}
+	if len(log.infos) != 1 || log.infos[0] != "game created" {
+		t.Errorf("logged %q, want [\"game created\"]", log.infos)
+	}
+}
+
+func TestMakeLogsNothingWhenItFails(t *testing.T) {
+	t.Parallel()
+	log := &spyLog{}
+
+	_ = game.NewService(&fakeRepo{games: map[int]game.Entity{}}, log).
+		Make(context.Background(), &game.Entity{ID: 1, Status: "DONE"})
+	if len(log.infos) != 0 {
+		t.Errorf("logged %q for a rejected game, want nothing", log.infos)
 	}
 }
 
@@ -154,7 +190,7 @@ func TestParseStatusNormalisesCase(t *testing.T) {
 func TestListHandsTheRepositoryANormalizedRequest(t *testing.T) {
 	t.Parallel()
 	repo := &fakeRepo{}
-	svc := game.NewService(repo)
+	svc := game.NewService(repo, &spyLog{})
 
 	if _, err := svc.List(context.Background(), page.Request{Number: 0, Size: 1000}); err != nil {
 		t.Fatal(err)

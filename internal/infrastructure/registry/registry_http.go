@@ -6,6 +6,7 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/httpserver"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 )
 
 type HTTPServerRegistry struct {
@@ -14,9 +15,13 @@ type HTTPServerRegistry struct {
 	cfg     *config.HTTPServerConfig
 }
 
-func NewHTTPServerRegistry(handler http.Handler, cfg *config.HTTPServerConfig) *HTTPServerRegistry {
+func NewHTTPServerRegistry(
+	handler http.Handler,
+	cfg *config.HTTPServerConfig,
+	log *logger.Logger,
+) *HTTPServerRegistry {
 	return &HTTPServerRegistry{
-		server:  &httpserver.ServerHTTP{},
+		server:  &httpserver.ServerHTTP{Log: log},
 		handler: handler,
 		cfg:     cfg,
 	}
