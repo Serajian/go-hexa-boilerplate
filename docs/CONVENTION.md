@@ -37,16 +37,13 @@ jobs) into them.
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
 | `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/{logger,traceid}`, `pkg/*`, `internal/config` | `internal/core/...`, `internal/observability/metrics`, driven adapters, `internal/infrastructure/...` |
-| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/observability/*`, `pkg/*` | driving adapters |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/observability/*`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config`, `internal/observability/{logger,traceid}`, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
 | `internal/observability/...` | stdlib, third-party | everything else in the module |
 | `pkg/...` | stdlib, third-party | `internal/...` |
 | `bootstrap` | everything | — |
-
-Known exception to clean up: `pkg/cacheutil` imports `infrastructure`. Do not add
-new ones.
 
 ## 2. Interfaces belong to the consumer
 
@@ -264,6 +261,15 @@ are the only layer that uses `internal/infrastructure`.
 - List methods take and return the types of `internal/core/shared/page`
   (`page.Request` → `page.Result[T]`, `page.CursorRequest` → `page.CursorResult[T]`);
   the domain service normalizes the request before the repository sees it.
+- **Caching** is a detail of the driven adapter, invisible to the service. The
+  adapter takes `CacheRegistry.Cache()` (`*cacher.Cache`): read with
+  `cacher.Get[T]` (a miss, a nil cache and a value of another type all read as a
+  miss), fall back to the store, write back with `Set` and a TTL tier from
+  `cacher/const.go` — every value has a TTL. Keys are `CACHE:<domain>:<query>:<id>`.
+  After the store changes, call `Invalidate(key)` (or `InvalidateAll`): it drops
+  the key on this instance and, over Redis pub/sub, on every other one. There is
+  no local-only delete. An instance that misses the message (Redis briefly
+  unreachable) keeps the old value until its TTL ends.
 - Storage errors are translated to the domain's errors at the adapter boundary
   (`sql.ErrNoRows` → `ErrNotFound`, zero rows on insert-on-conflict → `ErrDuplicate`,
   anything else → `ErrInternal.Wrap(err)`).

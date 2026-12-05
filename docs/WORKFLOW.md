@@ -241,6 +241,17 @@ A database, cache, queue, external API, limiter — anything new. Example: an
    start), then the adapter, then the service.
 6. A new claim is a field in `jwt.Claims` and its wire form, with a test.
 
+## G4. Cache a repository read
+
+1. In the repository, keep `cache *cacher.Cache` beside the database, taken from
+   `CacheRegistry.Cache()` when the repository is built.
+2. Read: `if e, ok := cacher.Get[*<d>.Entity](ctx, r.cache, key); ok { return e, nil }`,
+   otherwise read the store and `r.cache.Set(ctx, key, e, cacher.<Tier>TTL)`.
+   Key: `CACHE:<domain>:<query>:<id>`.
+3. Write: after the store succeeds, `r.cache.Invalidate(ctx, key)` — every
+   instance drops the key (bootstrap already runs the listener).
+4. The domain, use case and handler do not change.
+
 ## H. Add an API version
 
 When a change would break existing clients (a removed or renamed field, a new

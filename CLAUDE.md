@@ -37,7 +37,7 @@ internal/adapters/
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
 internal/observability/  logger, traceid (set at every entry point), metrics (the
                    Prometheus tool; reached only through a domain's collector)
-pkg/               reusable helpers
+pkg/               reusable helpers that import nothing from internal/ (empty for now)
 deployment/docker/ local stack (postgres, redis, kafka, prometheus, ...)
 docs/              conventions, workflow, roadmap, generated swagger
 ```

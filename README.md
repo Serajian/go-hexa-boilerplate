@@ -112,7 +112,7 @@ curl -s http://localhost:2010/api/hc
 │   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
 │   ├── dependencies.go               # سازنده‌ها/پکیج‌های کمکی برای ساخت dependencyهای infra
 │   ├── cache                         # پیاده‌سازی cache engine
-│   │   └── ristretto.go              # in-memory cache با policy و cost-based eviction
+│   │   └── cache.go                  # per-instance cache, invalidated across instances via Redis
 │   ├── httpserver                    # setup سرور HTTP در سطح infra
 │   │   └── http_server.go            # start/stop/graceful server wiring
 │   ├── messaging                     # آداپترهای messaging (Kafka)
@@ -157,7 +157,6 @@ curl -s http://localhost:2010/api/hc
 ├── pkg                               # ابزارهای عمومی/فنی (cross-cutting)
 │   ├── errs                          # error utilities مشترک
 │   ├── httpresponse                  # استاندارد responseها
-│   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache
 ├── go.mod                            # تعریف module و dependencyها
 ├── go.sum                            # checksum dependencyها
 ├── public                            # assetهای عمومی (static/templates)
@@ -328,18 +327,14 @@ sequenceDiagram
 - نمونه:
 - `cache:game:read_by_id:10`
 
-### JSON Helpers
+### Cache
 
-- فایل: `pkg/cacheutil/json.go`
-- `GetJSON[T]`: داده را از cache خوانده و unmarshal می‌کند (اگر JSON خراب باشد، همان کلید حذف می‌شود).
-- `SetJSON[T]`: مقدار را JSON کرده و بدون TTL در cache می‌گذارد.
-- `SetJSONWithTTL[T]`: مقدار را JSON کرده و با TTL ذخیره می‌کند.
-
-### Current Usage در Repository
-
-- `internal/adapters/driven/repository/game_repo.go`
-- متد `ReadByID` ابتدا cache را با namespace=`game` و queryID=`read_by_id` چک می‌کند.
-- در cache-miss، از Postgres می‌خواند و نتیجه را دوباره در cache ذخیره می‌کند.
+- `internal/infrastructure/cacher`: an in-process cache (ristretto) per instance,
+  kept in step across instances over a Redis pub/sub channel; Redis stores no
+  cached value.
+- `cacher.Get[T]`, `Set` with a TTL tier, `Invalidate(key)` / `InvalidateAll()`
+  (every instance drops the entry); bootstrap runs `Listen`.
+- Nothing caches yet; to add it to a repository see `docs/WORKFLOW.md` §G4.
 
 ---
 

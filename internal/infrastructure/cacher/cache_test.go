@@ -1,0 +1,153 @@
+package cacher
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+// pod builds one instance's cache on bus.
+func pod(t *testing.T, bus *fakeBus) *Cache {
+	t.Helper()
+	c, err := newCache(bus)
+	if err != nil {
+		t.Fatalf("newCache() error = %v", err)
+	}
+	t.Cleanup(c.Close)
+	return c
+}
+
+// listen runs c.Listen until the test ends and returns once it is subscribed.
+func listen(t *testing.T, c *Cache, bus *fakeBus) {
+	t.Helper()
+	go func() { _ = c.Listen(context.Background()) }()
+	<-bus.subscribed
+}
+
+func put(t *testing.T, c *Cache, key string, value any) {
+	t.Helper()
+	if !c.Set(context.Background(), key, value, time.Minute) {
+		t.Fatalf("Set(%q) = false", key)
+	}
+	c.local.Wait() // ristretto applies writes asynchronously
+}
+
+func has(c *Cache, key string) bool {
+	_, ok := Get[any](context.Background(), c, key)
+	return ok
+}
+
+func TestGetReturnsTheStoredValueAsItsType(t *testing.T) {
+	c := pod(t, newFakeBus())
+	put(t, c, "k", 99)
+
+	got, ok := Get[int](context.Background(), c, "k")
+	if !ok || got != 99 {
+		t.Errorf("Get[int](k) = (%v, %v), want (99, true)", got, ok)
+	}
+}
+
+func TestGetReportsAMissAsZeroAndFalse(t *testing.T) {
+	c := pod(t, newFakeBus())
+
+	got, ok := Get[int](context.Background(), c, "absent")
+	if ok || got != 0 {
+		t.Errorf("Get[int](absent) = (%v, %v), want (0, false)", got, ok)
+	}
+}
+
+func TestGetReportsAValueOfAnotherTypeAsAMiss(t *testing.T) {
+	c := pod(t, newFakeBus())
+	put(t, c, "k", "a string, not an int")
+
+	got, ok := Get[int](context.Background(), c, "k")
+	if ok || got != 0 {
+		t.Errorf("Get[int](k) = (%v, %v), want (0, false) on a type mismatch", got, ok)
+	}
+}
+
+func TestGetOnANilCacheIsAMiss(t *testing.T) {
+	got, ok := Get[string](context.Background(), nil, "k")
+	if ok || got != "" {
+		t.Errorf("Get[string] on nil cache = (%q, %v), want (\"\", false)", got, ok)
+	}
+}
+
+func TestInvalidateDropsTheKeyOnEveryInstance(t *testing.T) {
+	bus := newFakeBus()
+	a, b := pod(t, bus), pod(t, bus)
+	listen(t, b, bus)
+	put(t, a, "k", 1)
+	put(t, b, "k", 1)
+	put(t, b, "other", 1)
+
+	a.Invalidate(context.Background(), "k")
+	_ = bus.Publish(context.Background(), "sync") // returns once b handled "k"
+
+	if has(a, "k") {
+		t.Error("the instance that invalidated still has k")
+	}
+	if has(b, "k") {
+		t.Error("another instance still has k after Invalidate")
+	}
+	if !has(b, "other") {
+		t.Error("Invalidate(k) dropped another key too")
+	}
+}
+
+func TestInvalidateAllClearsEveryInstance(t *testing.T) {
+	bus := newFakeBus()
+	a, b := pod(t, bus), pod(t, bus)
+	listen(t, b, bus)
+	put(t, a, "k", 1)
+	put(t, b, "k", 1)
+
+	a.InvalidateAll(context.Background())
+	_ = bus.Publish(context.Background(), "sync")
+
+	if has(a, "k") || has(b, "k") {
+		t.Errorf("after InvalidateAll: a has k = %v, b has k = %v, want false, false",
+			has(a, "k"), has(b, "k"))
+	}
+}
+
+func TestListenReturnsWhenItsContextIsCancelled(t *testing.T) {
+	bus := newFakeBus()
+	c := pod(t, bus)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- c.Listen(ctx) }()
+	<-bus.subscribed
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Listen() after cancel = %v, want nil", err)
+	}
+}
+
+func TestCloseStopsTheListener(t *testing.T) {
+	bus := newFakeBus()
+	c, err := newCache(bus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() { done <- c.Listen(context.Background()) }()
+	<-bus.subscribed
+
+	c.Close()
+	if err := <-done; err != nil {
+		t.Errorf("Listen() after Close = %v, want nil", err)
+	}
+}
+
+func TestListenReportsAFailedSubscription(t *testing.T) {
+	bus := newFakeBus()
+	bus.err = errors.New("redis down")
+	c := pod(t, bus)
+
+	if err := c.Listen(context.Background()); !errors.Is(err, bus.err) {
+		t.Errorf("Listen() = %v, want %v", err, bus.err)
+	}
+}

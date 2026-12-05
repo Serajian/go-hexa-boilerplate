@@ -10,7 +10,8 @@ const (
 	ttlTickerInSec int64 = 5
 )
 
-// TTL tiers for cached values.
+// TTL tiers for cached values. Every value gets one: an instance that misses an
+// invalidation message keeps the old value until its TTL ends.
 const (
 	HighTTL   = 24 * time.Hour
 	MediumTTL = 8 * time.Hour
@@ -18,9 +19,9 @@ const (
 	ShortTTL  = 8 * time.Minute
 )
 
-// Redis keys of the cross-instance invalidation channel.
+// The Redis channel the instances invalidate each other's entries through, and
+// the message that empties the whole cache.
 const (
-	InvalidationChannel = "CACHE:INVALIDATION_KEY"
-	ClearAllSignal      = "CACHE:CLEAR_ALL_SIGNAL"
-	DataKeyPattern      = "CACHE:*"
+	invalidationChannel = "CACHE:INVALIDATION_KEY"
+	clearAllSignal      = "CACHE:CLEAR_ALL_SIGNAL"
 )

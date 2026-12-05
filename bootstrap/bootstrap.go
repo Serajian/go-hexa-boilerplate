@@ -185,13 +185,18 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 func (app *App) Start(ctx context.Context) {
 	logger.From(ctx).Info("starting application")
 
-	app.Add(3)
+	app.Add(4)
 	go app.safeRun(ctx, "httpserver", func() {
 		if err := app.httpServer.Start(ctx); err != nil {
 			logger.From(ctx).Error("failed http server", "error", err.Error())
 		}
 	})
 	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
+	go app.safeRun(ctx, "cache invalidation", func() {
+		if err := app.cache.Listen(ctx); err != nil {
+			logger.From(ctx).Error("cache invalidation listener", "error", err.Error())
+		}
+	})
 	go app.safeRun(ctx, "Kafka consumer", func() {
 		if err := app.messaging.GetKafkaConsumer().Consume(ctx); err != nil {
 			logger.From(ctx).Error("failed Kafka consumer", "error", err.Error())
@@ -217,7 +222,7 @@ func (app *App) Stop(ctx context.Context) {
 	}
 
 	if app.cache != nil {
-		app.cache.Close(ctx)
+		app.cache.Close()
 	}
 
 	if app.messaging != nil {
