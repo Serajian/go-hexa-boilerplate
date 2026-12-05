@@ -206,6 +206,27 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 4. **Bootstrap** — pass `app.metrics` to the collector and the collector to the
    service.
 
+## G3. Authenticate requests with JWT
+
+`internal/infrastructure/jwt` signs and verifies tokens (`Signer.Sign`,
+`Signer.Verify`); nothing uses it yet. To authenticate requests:
+
+1. **Port** — in the domain that owns identity, `port.go`:
+   `DrivenTokenIssuer { Issue(ctx, userID string) (string, error); Verify(ctx, token string) (userID string, err error) }`,
+   and its errors (`ErrUnauthenticated`, `errs.Unauthorized(...)`) in `errors.go`.
+2. **Driven adapter** — `internal/adapters/driven/token/<domain>_token.go` holds
+   the `*jwt.Signer` and maps `jwt.ErrExpired` and `jwt.ErrInvalidToken` to the
+   domain's errors.
+3. **Service and use case** — the service issues a token on login and verifies one
+   on `Authenticate`; a use case `auth` returns its own `Principal` type.
+4. **Middleware** — `middleware/auth_middleware.go` takes the token from
+   `Authorization: Bearer <token>`, calls the use case, stores the principal with
+   `reqctx.SetUser`, and answers `httpres.Err` on failure. Handlers read
+   `reqctx.User(ctx)` and pass the user id in the use case's input (CONVENTION §5).
+5. **Bootstrap** — `jwt.New()` (it fails on an unsafe config, so the app does not
+   start), then the adapter, then the service.
+6. A new claim is a field in `jwt.Claims` and its wire form, with a test.
+
 ## H. Add an API version
 
 When a change would break existing clients (a removed or renamed field, a new

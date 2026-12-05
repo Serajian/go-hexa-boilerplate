@@ -24,7 +24,7 @@ bootstrap/         wiring: builds registries, adapters, services; start/stop
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
 internal/infrastructure/  technical clients (postgres, redis, kafka, cache,
-                   rate limiter, scheduler, outbound HTTP); each keeps its fixed
+                   rate limiter, scheduler, outbound HTTP, jwt); each keeps its fixed
                    values in its own const.go
   registry/        owns the clients' lifecycle; adapters receive registries
 internal/core/     domain: entities, driven ports, services — no framework, no infrastructure

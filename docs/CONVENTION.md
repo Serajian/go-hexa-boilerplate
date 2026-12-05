@@ -356,8 +356,8 @@ Two kinds of value, two places:
   `.env` is loaded — `.env` is loaded only when the stage is `local`.
 - `internal/infrastructure/<x>` reads its env values from `internal/config` and its
   fixed values from its own `const.go`.
-- `pkg/` never imports `internal/config`; a `pkg` package gets its settings as
-  arguments (`logger.Config{Local: …}`, `myjwt.Config(*config.JWT())`).
+- `pkg/` and `internal/observability` never import `internal/config`; they get
+  their settings as arguments (`logger.Config{Level: …, Local: …}`).
 - Every key read by the code exists in `.env.example`, with the same name.
 - Invalid config fails at start-up, never at first use.
 
