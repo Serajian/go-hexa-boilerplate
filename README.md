@@ -118,7 +118,6 @@ curl -s http://localhost:2010/api/hc
 │   ├── messaging                     # آداپترهای messaging (Kafka)
 │   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
 │   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)
-│   ├── metrics                       # متریک‌ها و instrumentation (Prometheus و ...)
 │   └── registry                      # رجیستری lifecycle منابع (db/cache/http/messaging)
 │       ├── registry_cache.go         # مدیریت cache shared در کل اپ
 │       ├── registry_db.go            # مدیریت چرخه عمر DBها

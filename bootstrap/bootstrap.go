@@ -22,6 +22,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/observability/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
@@ -31,7 +32,7 @@ import (
 // App encapsulates the application's core services.
 type App struct {
 	sync.WaitGroup
-	metric      *registry.MetricsRegistry
+	metrics     *metrics.Registry
 	repo        *driven.Repository
 	publisher   *driven.Publisher
 	collector   *driven.MetricCollector
@@ -52,8 +53,7 @@ func Initialize(ctx context.Context) (*App, error) {
 	app := &App{}
 
 	// 0) initialize metrics
-	met := registry.NewMetricsRegistry(ctx)
-	app.metric = met
+	app.metrics = metrics.New()
 
 	// 1) initialize databases
 	dbRegistry, err := registry.NewDBRegistry(ctx)
@@ -143,7 +143,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publish
 }
 
 func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.MetricCollector {
-	boilerplateMC := collector.NewBoilerplateMetricCollector(app.metric)
+	boilerplateMC := collector.NewBoilerplateMetricCollector(app.metrics)
 
 	logger.From(ctx).Info("driven metric collector adapters initialized")
 	return &driven.MetricCollector{

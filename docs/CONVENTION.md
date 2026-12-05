@@ -13,15 +13,17 @@ driving adapters ──► use cases ──► core domains ◄── driven ada
  (http, jobs,       (internal/      (services,       (repository, publisher,  (postgres, redis,
   messageconsumer)   usecase)        driven ports)    collector, limiter)      kafka, cache, …)
 bootstrap wires everything; nothing imports bootstrap. Any layer may use pkg.
-internal/observability (logger, trace id) is used by adapters, infrastructure,
-bootstrap and main — never by core or use cases.
+internal/observability: logger and trace id are used by adapters, infrastructure,
+bootstrap and main; metrics only by driven collector adapters. Never by core or
+use cases.
 ```
 
 **Every technology follows one path.** Its implementation lives in
 `internal/infrastructure/<tech>`; a driven adapter imports it and implements a
 domain's driven port with it; the domain service uses the port; a use case calls
 the service; a driving adapter calls the use case. Database, cache, producer,
-metrics, rate limiter, and any technology added later go this way — even when the
+metrics, rate limiter, and any technology added later go this way (the metrics
+tool lives in `internal/observability/metrics`, but takes the same path) — even when the
 caller is a middleware: a middleware is a driving adapter and calls its own use
 case (e.g. `middleware.RateLimit` → `ratelimit` use case → `boilerplate.Admit` →
 `limiter.BoilerplateRateLimiter` → `infrastructure/ratelimiter`).
@@ -34,9 +36,9 @@ jobs) into them.
 | `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
-| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/*`, `pkg/*`, `internal/config` | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
+| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/{logger,traceid}`, `pkg/*`, `internal/config` | `internal/core/...`, `internal/observability/metrics`, driven adapters, `internal/infrastructure/...` |
 | `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/observability/*`, `pkg/*` | driving adapters |
-| `internal/infrastructure/...` | `internal/config`, `internal/observability/*`, `pkg/*` | core, use cases, adapters |
+| `internal/infrastructure/...` | `internal/config`, `internal/observability/{logger,traceid}`, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
 | `internal/observability/...` | stdlib, third-party | everything else in the module |
@@ -264,6 +266,15 @@ are the only layer that uses `internal/infrastructure`.
   domain entity from it; neither the schema nor a status code leaves the gateway.
   The client sends the trace id itself. Retries are added per gateway, only for
   idempotent calls and transient failures.
+- **Collectors — metrics.** A metric is a requirement of a domain like any other:
+  the domain names what it counts in its `DrivenMetricCollector` port, the service
+  offers it as a method, a use case calls it. The domain's collector
+  (`collector/<domain>_collector.go`) defines the actual metrics — name, labels,
+  buckets — with `metrics.Registry.MustCounter`/`MustGauge`/`MustHistogram` and
+  keeps them as fields. `internal/observability/metrics` is only the tool: one
+  Prometheus registry and its `/metrics` handler; it holds no metric of its own.
+  Metric names are `app_<what>_<unit>`, counters end in `_total`, and every label
+  has a small, bounded set of values (a route template, never a raw URL or an id).
 
 ### The app domain
 

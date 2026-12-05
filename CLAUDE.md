@@ -23,7 +23,7 @@ main.go            entry point, Swagger metadata
 bootstrap/         wiring: builds registries, adapters, services; start/stop
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
-internal/infrastructure/  technical clients (postgres, redis, kafka, cache, metrics,
+internal/infrastructure/  technical clients (postgres, redis, kafka, cache,
                    rate limiter, scheduler, outbound HTTP); each keeps its fixed
                    values in its own const.go
   registry/        owns the clients' lifecycle; adapters receive registries
@@ -35,7 +35,8 @@ internal/adapters/
                    message consumer; scheduled jobs
   driven/          outbound: repository, publisher, collector, limiter, gateway
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
-internal/observability/  cross-cutting: logger, traceid (set at every entry point)
+internal/observability/  logger, traceid (set at every entry point), metrics (the
+                   Prometheus tool; reached only through a domain's collector)
 pkg/               reusable helpers
 deployment/docker/ local stack (postgres, redis, kafka, prometheus, ...)
 docs/              conventions, workflow, roadmap, generated swagger

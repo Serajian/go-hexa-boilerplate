@@ -193,6 +193,19 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 6. **Bootstrap** — build the registry, the driven adapter, then pass it to the
    service in `initUseCases`.
 
+## G2. Add a metric
+
+1. **Port** — the method in the domain's `DrivenMetricCollector` (`port.go`),
+   named for what is counted (`OrderPlaced(channel string)`), not for Prometheus.
+2. **Service and use case** — a service method calls it; a use case calls the
+   service where the event happens.
+3. **Collector** — `internal/adapters/driven/collector/<domain>_collector.go`
+   defines the metric in its constructor (`r.MustCounter("app_orders_placed_total",
+   ..., "channel")`), keeps it as a field and implements the port method; a test
+   scrapes `HttpHandler()` and checks the line.
+4. **Bootstrap** — pass `app.metrics` to the collector and the collector to the
+   service.
+
 ## H. Add an API version
 
 When a change would break existing clients (a removed or renamed field, a new
