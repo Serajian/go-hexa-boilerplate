@@ -35,7 +35,7 @@ jobs) into them.
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
 | `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/*`, `pkg/*`, `internal/config` | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
-| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/observability/*`, `pkg/*` | driving adapters |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/observability/*`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config`, `internal/observability/*`, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
@@ -241,11 +241,12 @@ A job is a driving adapter:
 
 `internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
 `publisher/game_publisher.go`, `collector/boilerplate_collector.go`,
-`limiter/boilerplate_limiter.go`. Driven adapters are the only layer that uses
-`internal/infrastructure`.
+`limiter/boilerplate_limiter.go`, `gateway/<service>_gateway.go`. Driven adapters
+are the only layer that uses `internal/infrastructure`.
 
 - The adapter receives registries (`*registry.DBRegistry`, `*registry.CacheRegistry`,
-  `*registry.MessagingRegistry`), never raw config.
+  `*registry.MessagingRegistry`), never raw config. A gateway receives the
+  `*httpclient.Client` of its service, built in bootstrap from that service's config.
 - Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
 - SQL is written inline as `const query string`, with `$n` placeholders and
   `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`.
@@ -253,6 +254,16 @@ A job is a driving adapter:
 - Storage errors are translated to the domain's errors at the adapter boundary
   (`sql.ErrNoRows` → `ErrNotFound`, zero rows on insert-on-conflict → `ErrDuplicate`,
   anything else → `ErrInternal.Wrap(err)`).
+- **Gateways — calling another service over HTTP.** One gateway per external
+  service, implementing a `Driven<Service>` port of the domain that needs it.
+  `httpclient.Client.Do` returns every complete response, whatever its status, and
+  fails only when none arrives; the gateway decides what each status means and
+  maps it to the domain's errors (404 → `ErrNotFound`, 5xx or a transport error →
+  `ErrUnavailable.Wrap(err)`, …). It decodes the body with `Response.DecodeJSON`
+  into its own unexported struct shaped like the service's schema, then builds the
+  domain entity from it; neither the schema nor a status code leaves the gateway.
+  The client sends the trace id itself. Retries are added per gateway, only for
+  idempotent calls and transient failures.
 
 ### The app domain
 

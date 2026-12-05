@@ -218,6 +218,24 @@ required field, a changed meaning):
 3. Test in `jobs_test.go` with the spy registrar and a spy of the use case.
 4. `bootstrap.go`: pass the use case to `jobs.New`.
 
+## J. Call an external HTTP service
+
+1. **Config** (recipe E): the service's base URL — and its key, if any — in
+   `internal/config/cfg_<service>.go`, with the keys in `.env.example`.
+2. **Port**: in the domain that needs the call, `port.go`:
+   `type Driven<Service> interface { ... }` in the domain's own terms, and the
+   errors it may return in `errors.go` (`ErrUnavailable`, …).
+3. **Gateway**: `internal/adapters/driven/gateway/<service>_gateway.go` holds a
+   `*httpclient.Client`; each method calls `Do`, maps the status to the domain's
+   errors and decodes the body into an unexported struct before building the
+   entity (CONVENTION §6). It ends with
+   `var _ <domain>.Driven<Service> = (*<Service>Gateway)(nil)`.
+4. **Test** the gateway against `httptest.NewTLSServer`, including the replies
+   that go wrong: error statuses, a broken body, a slow server.
+5. **Wiring**: a `Gateway` struct in `driven/container.go`; in `bootstrap.go`
+   build `httpclient.New(cfg.BaseURL, headers)`, then the gateway, and pass it to
+   the domain service.
+
 ---
 
 ## Definition of done

@@ -159,7 +159,6 @@ curl -s http://localhost:2010/api/hc
 │   ├── auth                          # ابزار auth
 │   ├── dbscanner                     # helperهای اسکن نتیجه DB
 │   ├── errs                          # error utilities مشترک
-│   ├── httpclient                    # wrapper برای http client
 │   ├── httpresponse                  # استاندارد responseها
 │   ├── logger                        # لاگر مشترک
 │   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache
