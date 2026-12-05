@@ -7,19 +7,25 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"github.com/Serajian/go-hexa-boilerplate/config"
-	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/limiter"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/receiver"
-	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/diagnostics"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/jobs"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer"
+	"github.com/Serajian/go-hexa-boilerplate/internal/config"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/logger"
-	"github.com/Serajian/go-hexa-boilerplate/pkg/scheduler"
 )
 
 // App encapsulates the application's core services.
@@ -29,6 +35,7 @@ type App struct {
 	repo        *driven.Repository
 	publisher   *driven.Publisher
 	collector   *driven.MetricCollector
+	limiter     *driven.RateLimiter
 	driving     *driving.Container
 	db          *registry.DBRegistry
 	cache       *registry.CacheRegistry
@@ -62,41 +69,49 @@ func Initialize(ctx context.Context) (*App, error) {
 	}
 	app.cache = cacheRegistry
 
-	// 3) initialize message queue
-	handler := receiver.NewConsumerHandler()
+	// 3) initialize rate limiter
+	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, dbRegistry.GetRedisClient())
+
+	// 4) initialize message queue
+	handler := messageconsumer.NewHandler()
 	mRegistry, err := registry.NewMessagingRegistry(ctx, handler)
 	if err != nil {
 		return nil, err
 	}
 	app.messaging = mRegistry
 
-	// 4) initialize driven repository adapters
+	// 5) initialize driven repository adapters
 	repo := app.initDrivenRepositoryAdapters(ctx)
 	app.repo = repo
 
-	// 5) initialize driven publisher adapters
+	// 6) initialize driven publisher adapters
 	pub := app.initDrivenPublisherAdapters(ctx)
 	app.publisher = pub
 
-	// 6) initialize driven metric collector adapters
+	// 7) initialize driven metric collector adapters
 	coll := app.initDrivenMetricCollectorAdapters(ctx)
 	app.collector = coll
 
-	// 7) initialize ports
-	srvContainer := app.initPorts(ctx)
-	app.driving = srvContainer
+	// 8) initialize driven rate limiter adapters
+	app.limiter = app.initDrivenRateLimiterAdapters(ctx)
 
-	// 8) initialize rate limiter
-	rl := registry.NewRateLimiterRegistry(ctx, app.db.GetRedisClient())
-	app.rateLimiter = rl
+	// 9) initialize domain services and the use cases built on them
+	app.driving = app.initUseCases(ctx)
 
-	// 9) initialize httpserver server
-	handlerHTTP := http.NewGinAdapter(app.driving, app.rateLimiter.Local)
+	// 10) initialize httpserver server
+	handlerHTTP := http.NewGinAdapter(app.driving)
 	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, config.HTTPServer())
 	app.httpServer = httpRegistry
 
-	// 10) initialize scheduler
-	app.scheduler = scheduler.NewScheduler(ctx)
+	// 11) initialize the scheduler and register the jobs on it
+	sched, err := scheduler.New()
+	if err != nil {
+		return nil, err
+	}
+	if err = jobs.New(app.driving.Health).Register(sched); err != nil {
+		return nil, err
+	}
+	app.scheduler = sched
 
 	logger.From(ctx).Info("finish initializing app")
 
@@ -104,52 +119,65 @@ func Initialize(ctx context.Context) (*App, error) {
 }
 
 func (app *App) initDrivenRepositoryAdapters(ctx context.Context) *driven.Repository {
-	diagnosticsAdapter := repository.NewHcAdapter(app.db)
+	boilerplateAdapter := repository.NewBoilerplateRepository(app.db)
 	gameAdapter := repository.NewGameRepository(app.db, app.cache)
 
 	logger.From(ctx).Info("driven repository adapters initialized")
 
 	return &driven.Repository{
-		Diagnostics: diagnosticsAdapter,
+		Boilerplate: boilerplateAdapter,
 		Game:        gameAdapter,
 	}
 }
 
 func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publisher {
-	diagnosticsAdapter := publisher.NewHcAdapter(app.messaging.GetKafkaProducer())
+	boilerplateAdapter := publisher.NewBoilerplateAdapter(app.messaging.GetKafkaProducer())
 	gameAdapter := publisher.NewAdapter(app.messaging)
 
 	logger.From(ctx).Info("driven publisher adapters initialized")
 
 	return &driven.Publisher{
-		Diagnostics: diagnosticsAdapter,
+		Boilerplate: boilerplateAdapter,
 		Game:        gameAdapter,
 	}
 }
 
 func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.MetricCollector {
-	diagMC := collector.NewDiagnosticsMetricCollector(app.metric)
+	boilerplateMC := collector.NewBoilerplateMetricCollector(app.metric)
 
 	logger.From(ctx).Info("driven metric collector adapters initialized")
 	return &driven.MetricCollector{
-		Diagnostics: diagMC,
+		Boilerplate: boilerplateMC,
 	}
 }
 
-func (app *App) initPorts(ctx context.Context) *driving.Container {
-	diagnosticsService := diagnostics.NewService(
-		app.repo.Diagnostics,
-		app.publisher.Diagnostics,
-		app.collector.Diagnostics,
-	)
+func (app *App) initDrivenRateLimiterAdapters(ctx context.Context) *driven.RateLimiter {
+	boilerplateRL := limiter.NewBoilerplateRateLimiter(app.rateLimiter)
 
+	logger.From(ctx).Info("driven rate limiter adapters initialized")
+	return &driven.RateLimiter{
+		Boilerplate: boilerplateRL,
+	}
+}
+
+// initUseCases builds the domain services and the use cases over them; driving
+// adapters only ever receive use cases.
+func (app *App) initUseCases(ctx context.Context) *driving.Container {
+	boilerplateService := boilerplate.NewService(
+		app.repo.Boilerplate,
+		app.publisher.Boilerplate,
+		app.collector.Boilerplate,
+		app.limiter.Boilerplate,
+	)
 	gameService := game.NewService(app.repo.Game)
 
-	logger.From(ctx).Info("ports initialized")
+	logger.From(ctx).Info("use cases initialized")
 
 	return &driving.Container{
-		DiagnosticsSRV: diagnosticsService,
-		GameSRV:        gameService,
+		Health:     health.New(boilerplateService),
+		Monitoring: monitoring.New(boilerplateService),
+		GameAdmin:  gameadmin.New(gameService),
+		RateLimit:  ratelimit.New(boilerplateService),
 	}
 }
 
@@ -175,6 +203,13 @@ func (app *App) Start(ctx context.Context) {
 func (app *App) Stop(ctx context.Context) {
 	logger.From(ctx).Warn("stopping application")
 
+	// jobs may still use the stores closed below
+	if app.scheduler != nil {
+		if err := app.scheduler.Stop(); err != nil {
+			logger.From(ctx).Error("stop scheduler", "error", err.Error())
+		}
+	}
+
 	if app.db != nil {
 		if err := app.db.CloseAll(ctx); err != nil {
 			logger.From(ctx).Error("close databases", "error", err.Error())
@@ -189,10 +224,6 @@ func (app *App) Stop(ctx context.Context) {
 		if err := app.messaging.Close(); err != nil {
 			logger.From(ctx).Error("close messaging", "error", err.Error())
 		}
-	}
-
-	if app.scheduler != nil {
-		app.scheduler.Stop(ctx)
 	}
 
 	if app.httpServer != nil {
