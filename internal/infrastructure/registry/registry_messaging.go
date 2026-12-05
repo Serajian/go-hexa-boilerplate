@@ -7,14 +7,13 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
 type MessagingRegistry struct {
-	publisher map[string]infrastructure.MessageQueueProducer
-	receiver  map[string]infrastructure.MessageQueueConsumer
+	publisher map[string]*messaging.KafkaProducer
+	receiver  map[string]*messaging.KafkaConsumer
 }
 
 func NewMessagingRegistry(
@@ -22,8 +21,8 @@ func NewMessagingRegistry(
 	handler sarama.ConsumerGroupHandler,
 ) (*MessagingRegistry, error) {
 	mqRegistry := &MessagingRegistry{
-		publisher: make(map[string]infrastructure.MessageQueueProducer),
-		receiver:  make(map[string]infrastructure.MessageQueueConsumer),
+		publisher: make(map[string]*messaging.KafkaProducer),
+		receiver:  make(map[string]*messaging.KafkaConsumer),
 	}
 
 	for _, mqCFG := range config.MQ() {
@@ -72,7 +71,7 @@ func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
 	if err != nil {
 		logger.From(context.Background()).Fatal("get Kafka producer", "err", err)
 	}
-	return kafka.(*messaging.KafkaProducer)
+	return kafka
 }
 
 func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
@@ -80,7 +79,7 @@ func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
 	if err != nil {
 		logger.From(context.Background()).Fatal("get Kafka consumer", "err", err)
 	}
-	return kafka.(*messaging.KafkaConsumer)
+	return kafka
 }
 
 func (r *MessagingRegistry) Close() error {
@@ -97,7 +96,7 @@ func (r *MessagingRegistry) Close() error {
 	return nil
 }
 
-func (r *MessagingRegistry) getPublisher(name string) (infrastructure.MessageQueueProducer, error) {
+func (r *MessagingRegistry) getPublisher(name string) (*messaging.KafkaProducer, error) {
 	producer, exists := r.publisher[name]
 	if !exists {
 		return nil, errors.New("no protocol found by this name: " + name)
@@ -105,7 +104,7 @@ func (r *MessagingRegistry) getPublisher(name string) (infrastructure.MessageQue
 	return producer, nil
 }
 
-func (r *MessagingRegistry) getReceiver(name string) (infrastructure.MessageQueueConsumer, error) {
+func (r *MessagingRegistry) getReceiver(name string) (*messaging.KafkaConsumer, error) {
 	consumer, exists := r.receiver[name]
 	if !exists {
 		return nil, errors.New("no consumer found by this name: " + name)

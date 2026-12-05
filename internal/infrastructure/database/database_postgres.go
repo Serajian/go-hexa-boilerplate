@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
@@ -128,5 +127,3 @@ func (p *Postgres) Ping(ctx context.Context) error {
 
 	return p.DB.PingContext(ctx)
 }
-
-var _ infrastructure.Database = (*Postgres)(nil)

@@ -66,7 +66,13 @@ implements it.** This is the most important rule in the codebase.
     interfaces of the services it calls — `gameadmin.gameService`;
   - a **driving adapter** consumes use cases, so each handler or middleware
     declares (unexported) the interface of the use case methods it calls —
-    `api.gameAdmin`, `middleware.requestRecorder`. The use case satisfies it.
+    `api.gameAdmin`, `middleware.requestRecorder`. The use case satisfies it;
+  - **infrastructure declares no interface for its own clients.** A technology
+    package exports concrete types (`*database.Postgres`, `*messaging.KafkaProducer`,
+    `*cacher.Cache`) and no `var _` check against an interface. A registry holds
+    the concrete types; it declares an interface only where it handles several
+    types alike (`registry.store` opens Postgres and Redis the same way). A driven
+    adapter that wants a seam declares its own (`publisher.producer`, one method).
 - No interface "for later": an interface appears when a consumer needs one, not
   because a type exists.
 

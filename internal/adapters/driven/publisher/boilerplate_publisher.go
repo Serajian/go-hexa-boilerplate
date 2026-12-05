@@ -5,17 +5,21 @@ import (
 	"encoding/json"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 )
 
 // healthCheckTopic must exist in the broker; config/cfg_mq.go lists it among the default topics.
 const healthCheckTopic = "HC"
 
-type BoilerplateAdapter struct {
-	producer infrastructure.MessageQueueProducer
+// producer is what the adapter needs from the message queue.
+type producer interface {
+	Produce(ctx context.Context, topic, key string, msg any) error
 }
 
-func NewBoilerplateAdapter(p infrastructure.MessageQueueProducer) *BoilerplateAdapter {
+type BoilerplateAdapter struct {
+	producer producer
+}
+
+func NewBoilerplateAdapter(p producer) *BoilerplateAdapter {
 	return &BoilerplateAdapter{
 		producer: p,
 	}

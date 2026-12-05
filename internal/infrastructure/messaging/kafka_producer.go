@@ -7,7 +7,6 @@ import (
 
 	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/traceid"
 )
@@ -19,7 +18,7 @@ type KafkaProducerConfig struct {
 	Address string // Kafka broker host or IP
 }
 
-// KafkaProducer implements ports.MessageQueueProducer using Sarama's SyncProducer.
+// KafkaProducer sends messages to Kafka with Sarama's SyncProducer.
 type KafkaProducer struct {
 	Config   *KafkaProducerConfig // Producer configuration
 	Producer sarama.SyncProducer  // Sarama synchronous producer instance
@@ -82,7 +81,7 @@ func (p *KafkaProducer) Produce(
 	ctx context.Context,
 	topic string,
 	key string,
-	msg interface{},
+	msg any,
 ) error {
 	message := &sarama.ProducerMessage{
 		Topic: topic,
@@ -124,9 +123,6 @@ func (p *KafkaProducer) Close() error {
 	}
 	return nil
 }
-
-// Ensure KafkaProducer implements the MessageQueueProducer interface.
-var _ infrastructure.MessageQueueProducer = (*KafkaProducer)(nil)
 
 // buildValueEncoder chooses the best Kafka encoder based on the type of input.
 // - If input is []byte → use ByteEncoder (efficient for JSON/raw data).

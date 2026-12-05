@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
@@ -53,5 +52,3 @@ func (s *ServerHTTP) Stop(ctx context.Context, cfg *config.HTTPServerConfig) err
 	}
 	return nil
 }
-
-var _ infrastructure.HTTPServer = (*ServerHTTP)(nil)

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/IBM/sarama"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 )
 
@@ -89,4 +88,3 @@ func (c *KafkaConsumer) Close() error {
 }
 
 // Ensure KafkaConsumer implements the MessageQueueConsumer interface.
-var _ infrastructure.MessageQueueConsumer = (*KafkaConsumer)(nil)

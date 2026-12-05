@@ -5,12 +5,11 @@ import (
 	"net/http"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/httpserver"
 )
 
 type HTTPServerRegistry struct {
-	server  infrastructure.HTTPServer
+	server  *httpserver.ServerHTTP
 	handler http.Handler
 	cfg     *config.HTTPServerConfig
 }

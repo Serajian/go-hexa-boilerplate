@@ -194,7 +194,8 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 
 1. **Infrastructure** — `internal/infrastructure/<tech>/`: the client; env values
    in `internal/config/cfg_<tech>.go`, fixed values in `<tech>/const.go`; its
-   lifecycle in `internal/infrastructure/registry/registry_<tech>.go`.
+   lifecycle in `internal/infrastructure/registry/registry_<tech>.go`. Export
+   concrete types; declare no interface beside them (CONVENTION §2).
 2. **Port** — in the domain's `port.go`, named for what the domain needs, not for
    the technology (`DrivenFileStore`, not `DrivenS3`).
 3. **Driven adapter** — `internal/adapters/driven/<kind>/<domain>_<kind>.go`,

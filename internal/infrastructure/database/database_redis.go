@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure"
 	"github.com/Serajian/go-hexa-boilerplate/internal/observability/logger"
 	"github.com/redis/go-redis/v9"
 )
@@ -58,5 +57,3 @@ func (r *Redis) Ping(ctx context.Context) error {
 
 	return r.Client.Ping(ctx).Err()
 }
-
-var _ infrastructure.Database = (*Redis)(nil)
