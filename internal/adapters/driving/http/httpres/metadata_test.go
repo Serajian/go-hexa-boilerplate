@@ -30,7 +30,6 @@ func decodeMeta(t *testing.T, body []byte) respMeta {
 // With the request-start time stamped (as RequestStart middleware does), the metadata
 // carries request_time, response_time, and a non-empty request→response duration.
 func TestMetadataTiming_WithRequestStart(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/x", nil)
@@ -49,12 +48,11 @@ func TestMetadataTiming_WithRequestStart(t *testing.T) {
 // Without a stamped start time, response_time is still set but request_time and
 // duration are empty (graceful, not a wrong value).
 func TestMetadataTiming_WithoutRequestStart(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/x", nil)
 
-	Err(c, nil, "boom")
+	Err(c, nil)
 
 	m := decodeMeta(t, w.Body.Bytes()).Metadata
 	if m.ResponseTime == "" {

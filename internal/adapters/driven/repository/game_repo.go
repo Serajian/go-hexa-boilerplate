@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/Serajian/go-hexa-boilerplate/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/pkg/dbscanner"
 )
 
@@ -29,13 +29,13 @@ ON CONFLICT (name, start_date, end_date) DO NOTHING
 		ExecContext(ctx, query, gameData.Name, gameData.DefaultLeagueID, gameData.StartDate, gameData.EndDate, gameData.Status)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return game.ErrNotFound.WithErr(err)
+			return game.ErrNotFound.Wrap(err)
 		}
-		return game.ErrInternal.WithErr(err)
+		return game.ErrInternal.Wrap(err)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return game.ErrInternal.WithErr(err)
+		return game.ErrInternal.Wrap(err)
 	}
 	if rows == 0 {
 		return game.ErrDuplicate
