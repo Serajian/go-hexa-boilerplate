@@ -1,0 +1,231 @@
+# Workflow
+
+Recipes for the recurring changes in this codebase. Each recipe lists every file it
+touches; the rules behind them are in [CONVENTION.md](CONVENTION.md).
+
+- [A. Start a new project from this boilerplate](#a-start-a-new-project-from-this-boilerplate)
+- [B. Add a domain](#b-add-a-domain)
+- [C. Add an endpoint to an existing domain](#c-add-an-endpoint-to-an-existing-domain)
+- [D. Add a migration](#d-add-a-migration)
+- [E. Add a config value](#e-add-a-config-value)
+- [F. Add a Kafka topic or consumer](#f-add-a-kafka-topic-or-consumer)
+- [G. Add a technology](#g-add-a-technology)
+- [H. Add an API version](#h-add-an-api-version)
+- [I. Add a scheduled job](#i-add-a-scheduled-job)
+- [Definition of done](#definition-of-done)
+
+---
+
+## A. Start a new project from this boilerplate
+
+### A1. Module name
+
+```bash
+go mod edit -module github.com/<org>/<project>
+grep -rl '"github.com/Serajian/go-hexa-boilerplate/' --include='*.go' . \
+  | xargs sed -i '' 's|"github.com/Serajian/go-hexa-boilerplate/|"github.com/<org>/<project>/|g'
+go mod tidy
+```
+
+Remove the `//TODO:1:change name to yours` line from `go.mod`.
+
+### A2. App name and ports
+
+- `Makefile`: `APP_NAME := <project>`.
+- `.env.example` → copy to `.env`; set `APP_NAME`, `APP_PORT`.
+- Local stack on other ports: `make docker-up BASE_PORT=<n>`.
+
+### A3. Database and Redis
+
+- `.env.example` / `.env`: `DATABASE_1_NAME`, user, password, Redis host and port.
+- `Makefile`: the connection string in `migrate-up` / `migrate-down`.
+- `deployment/docker/docker-compose.yml` names containers from `APP_NAME`; check
+  the rest matches.
+
+### A4. Kafka
+
+- `.env.example` / `.env`: `MQ_2_GROUP_ID` (e.g. `<project>_group`), `MQ_2_TOPICS`
+  (comma-separated).
+
+### A5. Swagger and visible names
+
+- `main.go`: `@title`, `@description`; then `make swag`.
+- `README.md`, `public/templates/index.html` (`<title>`), comments in
+  `deployment/docker/docker-compose.yml`: replace `boiler` / `BOILER`.
+
+### A6. Sample domains
+
+`game` is the reference implementation, `boilerplate` is the app domain (health,
+metrics) and stays under the new app's name, `user` is an empty skeleton. For a new
+project:
+
+- rename the app domain to the project's name (Go package name: lowercase, no
+  `_` or `-`; e.g. `payments`):
+  ```bash
+  git mv internal/core/domain/boilerplate internal/core/domain/<app>
+  for f in internal/adapters/driven/*/boilerplate_*.go internal/adapters/driving/http/system/boilerplate.go; do
+    git mv "$f" "${f//boilerplate/<app>}"
+  done
+  grep -rl --include='*.go' -e 'domain/boilerplate"' -e 'boilerplate\.' -e 'Boilerplate' . \
+    | xargs perl -pi -e 's{domain/boilerplate"}{domain/<app>"}; s/^package boilerplate$/package <app>/; s/\bboilerplate\./<app>./g; s/Boilerplate/<App>/g'
+  go build ./...
+  ```
+
+- keep `game` until the first real domain exists (copy it — recipe B), then delete
+  it: `internal/core/domain/game`, `http/v1/api/api_admin_game.go`, `http/v1/dto/dto_game.go`,
+  `repository/game_repo.go`, `publisher/game_publisher.go`, its container fields, its
+  wiring in `bootstrap.go`, its routes, and migration `0001_create_game_table`
+  (only before the project's first deploy);
+- delete `user` or fill it.
+
+### A7. Project documents
+
+- `docs/ROADMAP.md`: replace the example items with the project's.
+- `docs/TODO.md`: clear it.
+- `CLAUDE.md`: keep the boilerplate's rules; add the project's own below them.
+
+### A8. Sanity check
+
+```bash
+cp .env.example .env
+make at-first
+make docker-up
+make format
+make build
+make run            # in another terminal: curl -s http://localhost:<APP_PORT>/api/hc
+make test-unit
+```
+
+---
+
+## B. Add a domain
+
+Example: domain `league`. Copy from `game` and rename; do not invent a new shape.
+
+1. **Core** — `internal/core/domain/league/`
+   - `entity.go`: `Entity` with JSON tags and audit fields.
+   - `types.go` (if it has enums): value type with `Validate()` and JSON methods.
+   - `port.go`: `DrivenRepository` (and `DrivenPublisher` if it publishes) — only
+     what the service consumes; no interface for the service (CONVENTION §2).
+   - `service.go`: `Service`, `NewService(...)`.
+   - `errors.go`: sentinels via `internal/errs`, coded `league.<name>` (`ErrNotFound = errs.NotFound("league.not_found", "league not found")`).
+   - `service_test.go`: table tests against fake driven ports.
+2. **Migration** — recipe D.
+3. **Driven adapter** — `internal/adapters/driven/repository/league_repo.go`
+   (and `publisher/league_publisher.go`), ending with the `var _` check.
+4. **Use case** — `internal/usecase/<capability>/` (e.g. `leagueadmin`), copied
+   from `gameadmin`:
+   - `<capability>.go`: `UseCase`, `New(...)`, the unexported interface of the
+     `league` service methods it calls, the output type (`League`).
+   - one file per action (`create.go`, …) with its input type.
+   - `<capability>_test.go`: tests against a spy of the service interface.
+5. **Containers**
+   - `internal/adapters/driven/container.go`: `League league.DrivenRepository`
+     in `Repository` (and `Publisher`).
+   - `internal/adapters/driving/container.go`: `LeagueAdmin *leagueadmin.UseCase`.
+6. **Bootstrap** — `bootstrap/bootstrap.go`: build the repository in
+   `initDrivenRepositoryAdapters`; the service and the use case in `initUseCases`.
+7. **HTTP**
+   - `internal/adapters/driving/http/v1/dto/dto_league.go`.
+   - `internal/adapters/driving/http/v1/api/api_<audience>_league.go`: its own
+     unexported interface for the use case methods it calls, DTO ↔ use case type
+     mapping, Swagger annotations. No import of `internal/core`.
+   - `internal/adapters/driving/http/http_handler.go`: register under `/api/v1/...`.
+8. `make swag`, then the [definition of done](#definition-of-done).
+
+## C. Add an endpoint to an existing domain
+
+1. Domain: a method on the domain's `Service` (and on `DrivenRepository` in
+   `port.go` if storage changes); test first in `service_test.go`.
+2. Repository method in the driven adapter.
+3. Use case: an action method (and input type) in the capability's package, the
+   new service method added to its service interface; test first.
+4. DTOs in `v<n>/dto/dto_<resource>.go`.
+5. Handler: the new method on the handler's use case interface; handler method
+   answering through `httpres`, Swagger annotations; route in its `RegisterRoutes`.
+6. `make swag`, then the definition of done.
+
+## D. Add a migration
+
+1. Next number in `migrations/`:
+   `<NNNN>_<verb>_<object>.up.sql` (add a `.down.sql` when the change is reversible).
+2. Plural snake_case table, `i_at` / `u_at` / `d_at` for audited tables.
+3. `make migrate-up` against the local stack.
+4. Never edit a merged migration; write a new one.
+
+## E. Add a config value
+
+From the environment:
+
+1. Constant in `internal/config/env.go`: `env<Area><Name> string = "<AREA>_<NAME>"`.
+2. Field in `internal/config/cfg_<area>.go`, read in `init<Area>Config()`.
+3. The same key with an example value in `.env.example`.
+
+Fixed in code: a constant in `const.go` of the package that uses it — never in
+`internal/config`.
+
+## F. Add a Kafka topic or consumer
+
+1. Topic name in `.env.example` / `.env` (`MQ_2_TOPICS`); a constant for it lives
+   in the adapter that produces or consumes it.
+2. Producing: a `DrivenPublisher` method on the domain's port and its adapter in
+   `internal/adapters/driven/publisher/`.
+3. Consuming: handle the topic in `internal/adapters/driving/messageconsumer/`, calling a
+   use case through the handler's own interface.
+
+## G. Add a technology
+
+A database, cache, queue, external API, limiter — anything new. Example: an
+`object store` used by `game`.
+
+1. **Infrastructure** — `internal/infrastructure/<tech>/`: the client; env values
+   in `internal/config/cfg_<tech>.go`, fixed values in `<tech>/const.go`; its
+   lifecycle in `internal/infrastructure/registry/registry_<tech>.go`.
+2. **Port** — in the domain's `port.go`, named for what the domain needs, not for
+   the technology (`DrivenFileStore`, not `DrivenS3`).
+3. **Driven adapter** — `internal/adapters/driven/<kind>/<domain>_<kind>.go`,
+   receiving the registry, ending with the `var _` check; a field in
+   `internal/adapters/driven/container.go`.
+4. **Service and use case** — the service takes the port in `NewService`; the use
+   case calls the service (recipe C for a new action).
+5. **Driving** — the handler or middleware declares its own interface for the use
+   case method and gets the use case from the driving container.
+6. **Bootstrap** — build the registry, the driven adapter, then pass it to the
+   service in `initUseCases`.
+
+## H. Add an API version
+
+When a change would break existing clients (a removed or renamed field, a new
+required field, a changed meaning):
+
+1. `cp -r internal/adapters/driving/http/v1 internal/adapters/driving/http/v2`
+   and fix the import paths inside `v2/` (`/v1/dto` → `/v2/dto`).
+2. Change in `v2/` only what breaks; `v1/` is not touched.
+3. `http_handler.go`: import the two versions as `apiv1` and `apiv2`, add
+   `registerV2Routes` under `/api/v2`, with the same middleware as v1.
+4. Swagger `@Router` paths of `v2` handlers start with `/v2/`; `make swag`.
+5. Remove `v1/` only when no client calls it.
+
+## I. Add a scheduled job
+
+1. The work is a use case action (recipe C if it does not exist yet).
+2. `internal/adapters/driving/jobs/jobs.go`:
+   - add the use case method to an interface of the package (or a new one),
+     and the use case to `Jobs` and `New`;
+   - a method `func (j *Jobs) <name>(ctx context.Context) error` that calls it;
+   - register it in `Register` with `r.Every`, `r.DailyAt`, `r.WeeklyAt` or
+     `r.Cron`; add the engine method to `registrar` if it is new to the package.
+3. Test in `jobs_test.go` with the spy registrar and a spy of the use case.
+4. `bootstrap.go`: pass the use case to `jobs.New`.
+
+---
+
+## Definition of done
+
+- `go build ./...`
+- `make format` leaves no diff
+- `make lint`
+- `make test-unit` (and `make test-integration` when storage or messaging changed)
+- `make swag` was run when handler annotations changed, and the result committed
+- `.env.example`, `ARCHITECTURE.md`, `CONVENTION.md` and this file still describe
+  the code

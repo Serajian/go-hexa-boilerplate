@@ -141,7 +141,7 @@ curl -s http://localhost:2010/api/hc
 │   │       │   ├── dto               # DTOهای request/response و mapping
 │   │       │   ├── http_handler.go   # setup router و اتصال handlerها
 │   │       │   └── middleware        # middlewareها (auth/log/trace/recovery/...)
-│   │       └── receiver              # دریافت پیام‌ها به عنوان ورودی سیستم
+│   │       └── messageconsumer       # دریافت پیام‌ها به عنوان ورودی سیستم
 │   │           └── message_consumer.go # consumer inbound که usecase/service را صدا می‌زند
 │   └── core                          # domain core (business logic)
 │       ├── domain                    # ماژول‌های دامنه
@@ -162,9 +162,6 @@ curl -s http://localhost:2010/api/hc
 │   ├── httpclient                    # wrapper برای http client
 │   ├── httpresponse                  # استاندارد responseها
 │   ├── logger                        # لاگر مشترک
-│   ├── scheduler                     # زمان‌بند jobها
-│   ├── stepdebug                     # step-based debugging/tracing
-│   ├── traceid                       # تولید و حمل trace_id
 │   └── cacheutil                     # helperهای generic برای Get/Set JSON روی cache
 ├── go.mod                            # تعریف module و dependencyها
 ├── go.sum                            # checksum dependencyها
@@ -447,13 +444,13 @@ flowchart TD
         B2["NewHTTPServerRegistry(handler=gin.Engine)"]
     end
 
-    subgraph Registry [infrastructure/registry/registry_http.go]
+    subgraph Registry [internal/infrastructure/registry/registry_http.go]
         R1["NewHTTPServerRegistry(handler)"]
         R2["Create & store httpserver.ServerHTTP"]
         R3["Hold reference to handler (gin.Engine)"]
     end
 
-    subgraph HTTPServer [infrastructure/httpserver/http_server.go]
+    subgraph HTTPServer [internal/infrastructure/httpserver/http_server.go]
         S1["ServerHTTP.Start(ctx, handler)"]
         S2["http.Server{Handler: gin.Engine}"]
         S3["ListenAndServe()"]
@@ -465,7 +462,7 @@ flowchart TD
         G2["Setup Gin engine + swagger + routes"]
     end
 
-    subgraph API [internal/adapters/driving/http/api]
+    subgraph API [internal/adapters/driving/http/v1/api]
         A1["HCHandler + GameAdminHandler RegisterRoutes()"]
         A2["WebAPIHandler.RegisterRoutes()"]
     end

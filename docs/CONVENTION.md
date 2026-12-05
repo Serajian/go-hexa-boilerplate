@@ -1,0 +1,377 @@
+# Conventions
+
+The rules this codebase follows. They describe the code as it is; new code follows
+them, and a change that breaks one changes this file in the same commit.
+
+The reference implementation for every rule below is the `game` domain:
+`internal/core/domain/game` and the adapters that serve it.
+
+## 1. Layers and the direction of imports
+
+```
+driving adapters ──► use cases ──► core domains ◄── driven adapters ──► infrastructure
+ (http, jobs,       (internal/      (services,       (repository, publisher,  (postgres, redis,
+  messageconsumer)   usecase)        driven ports)    collector, limiter)      kafka, cache, …)
+bootstrap wires everything; nothing imports bootstrap. Any layer may use pkg.
+internal/observability (trace id) is used by adapters, infrastructure, bootstrap
+and main — never by core or use cases.
+```
+
+**Every technology follows one path.** Its implementation lives in
+`internal/infrastructure/<tech>`; a driven adapter imports it and implements a
+domain's driven port with it; the domain service uses the port; a use case calls
+the service; a driving adapter calls the use case. Database, cache, producer,
+metrics, rate limiter, and any technology added later go this way — even when the
+caller is a middleware: a middleware is a driving adapter and calls its own use
+case (e.g. `middleware.RateLimit` → `ratelimit` use case → `boilerplate.Admit` →
+`limiter.BoilerplateRateLimiter` → `infrastructure/ratelimiter`).
+Inbound technologies (HTTP server, Kafka consumer, scheduler) also live in
+infrastructure; bootstrap plugs the driving adapter (gin engine, consumer handler,
+jobs) into them.
+
+| Package | May import | Must not import |
+|---|---|---|
+| `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
+| `internal/core/shared` | stdlib | everything else |
+| `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
+| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `internal/observability/*`, `pkg/*`, `internal/config` | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/observability/*`, `pkg/*` | driving adapters |
+| `internal/infrastructure/...` | `internal/config`, `internal/observability/*`, `pkg/*` | core, use cases, adapters |
+| `internal/config` | stdlib, third-party | everything in the module |
+| `internal/errs` | stdlib | everything else |
+| `internal/observability/...` | stdlib, third-party | everything else in the module |
+| `pkg/...` | stdlib, third-party | `internal/...` |
+| `bootstrap` | everything | — |
+
+Known exception to clean up: `pkg/cacheutil` imports `infrastructure`. Do not add
+new ones.
+
+## 2. Interfaces belong to the consumer
+
+**An interface is declared in the package that uses it, never in the package that
+implements it.** This is the most important rule in the codebase.
+
+- Go interfaces are satisfied implicitly, so the implementer needs no interface to
+  point at. The consumer declares exactly the methods it calls — "ask only for what
+  you need" (*The Go Programming Language*, ch. 7) — and nothing more.
+- **Driven ports are correct where they are.** The service *consumes* a repository,
+  a publisher, a collector; so `DrivenRepository`, `DrivenPublisher`,
+  `DrivenMetricCollector` live in the domain package, next to the service that
+  calls them, and the adapters satisfy them.
+- **A domain package declares no interface for its own service.** The service is
+  the *producer* of that behaviour; an interface beside it (`type Driving
+  interface` in `port.go`) is an interface defined by its implementer, and is not
+  allowed. A domain package exports the concrete `*Service`.
+- The same rule holds at every boundary:
+  - a **use case** consumes domain services, so it declares (unexported) the
+    interfaces of the services it calls — `gameadmin.gameService`;
+  - a **driving adapter** consumes use cases, so each handler or middleware
+    declares (unexported) the interface of the use case methods it calls —
+    `api.gameAdmin`, `middleware.requestRecorder`. The use case satisfies it.
+- No interface "for later": an interface appears when a consumer needs one, not
+  because a type exists.
+
+## 3. A domain package
+
+`internal/core/domain/<name>/`, package name = domain name, singular, lowercase.
+
+**All business logic of a domain lives inside that domain's package, and the
+package stands on its own.** Its rules, validations, state transitions and
+calculations are never in a handler, a DTO, a repository, a SQL query, middleware
+or another domain. Another package may call the domain; it never decides for it.
+
+The files below are the ones most domains share. They are the default home for
+code — put it in one of them when it fits:
+
+| File | Holds |
+|---|---|
+| `entity.go` | `type Entity struct` — the domain object, with JSON tags; audit fields `IAT`, `UAT`, `DAT *time.Time` (`i_at`, `u_at`, `d_at`) when persisted |
+| `types.go` | value types and enums (`type StatusType string`) with `Validate()` and JSON (un)marshalling that validates |
+| `port.go` | only the interfaces the service consumes: `Driven<Kind>` (`DrivenRepository`, `DrivenPublisher`, `DrivenMetricCollector`) — see §2 |
+| `service.go` | `type Service struct` and `NewService(<driven ports>...) *Service`; no interface for the service itself |
+| `errors.go` | the domain's sentinel errors, built with `internal/errs` |
+
+- Not every domain needs every file (a domain without enums has no `types.go`).
+- A domain may add its **own** files when its business logic does not fit the
+  shared ones — e.g. `pricing.go`, `policy.go`, `state.go`. Prefer the shared files;
+  add a new one only for logic that has no natural place in them, and name it
+  after the concept it holds, not `utils.go` or `helpers.go`.
+- Whatever the file, it stays inside the domain package and follows the same
+  import limits (§1): stdlib, `internal/errs`, `internal/core/shared` — nothing else.
+
+- Port methods take `ctx context.Context` first.
+- Verb pairs: `Service` methods use business verbs (`Make`, `GetByID`, `EditByID`,
+  `RemoveByID`); `DrivenRepository` uses storage verbs (`Create`, `ReadByID`,
+  `UpdateByID`, `DeleteByID`).
+- The service holds business rules. A handler or repository never decides what the
+  domain means.
+
+### The shared kernel — `internal/core/shared`
+
+`internal/core/shared` holds what **several domains** need in the same form, so it
+is defined once instead of being duplicated in each domain. Its only purpose is to
+prevent duplication between domains.
+
+- Something enters `shared` only when at least two domains use it, or a rule
+  requires one definition for all of them.
+- Something used by a single domain stays in that domain, even if it looks
+  generic. Something specific to one domain (a `game` constant, an app-only topic)
+  never goes into `shared`.
+- `shared` is part of the core: it imports only the standard library, and never a
+  domain, an adapter, `config` or `infrastructure`. Domains may import it; it
+  imports no domain.
+- Group by concept, one package per concept (e.g. `shared/money`), not a
+  catch-all like `shared/model` or `shared/common`.
+- Technical concerns (Kafka topic names, cache keys, table names) are not shared
+  domain concepts; they belong to the adapter or config that uses them.
+
+## 4. Use cases — `internal/usecase/`
+
+**Everything that leaves the core leaves as a use case.** A use case is where
+domains meet: it calls one or more domain services to carry out one action the
+outside world asks for (log in, create a game, check health). Driving adapters
+call use cases and nothing else from the core; a domain never reaches a driving
+adapter directly.
+
+- One package per capability: `internal/usecase/<capability>/` — `gameadmin`,
+  `health`, `monitoring`, later `auth`, … Package name lowercase, no `_`.
+- `<capability>.go` holds `type UseCase struct`, `New(...) *UseCase`, the
+  unexported interfaces of the domain services it consumes (§2), and the shared
+  output types. One file per action beside it: `create.go`, `get.go`, `update.go`.
+- Each action is a method on `UseCase`: `CreateGame(ctx, CreateGameInput) error`,
+  `GetGame(ctx, id) (*Game, error)`.
+- **Input and output types belong to the use case** (`CreateGameInput`,
+  `UpdateGameInput`, `Game`). Domain entities never cross into driving adapters;
+  the use case maps between its types and the domain's, the adapter maps between
+  its DTOs and the use case's types.
+- A use case orchestrates; it does not hold business rules. Rules stay in the
+  domain (§3) — e.g. the use case calls `game.ParseStatus`, it does not validate
+  statuses itself. Coordinating several domains (call `user`, then `session`) is
+  exactly what a use case is for.
+- A use case that only forwards to one service is fine; it is still the only way
+  out of the core.
+- Tests: `<capability>_test.go`, against spies or fakes of the domain-service
+  interfaces.
+
+## 5. Driving adapters (inbound)
+
+### HTTP — `internal/adapters/driving/http/`
+
+```
+http/
+  system/        unversioned, the app's own endpoints: probes, metrics, web (/api)
+  v1/
+    api/         the v1 client contract: handlers (/api/v1)
+    dto/         its request and response types
+  middleware/    shared by every version
+  httpres/       the response envelope
+  http_handler.go  registers /api and each /api/v<n>
+```
+
+- **Versioning.** Everything a client depends on lives under `v<n>/` — handlers,
+  DTOs and the transport's own `request.*` error sentinels. A breaking change is a
+  new version: copy `v<n>/` to `v<n+1>/`, change only what breaks, register it
+  under `/api/v<n+1>`, and leave `v<n>` untouched until its clients are gone. Use
+  cases are not versioned; a new version maps the same use case types differently.
+  The app's own routes (probes, metrics, web) live in the unversioned `system/`
+  package, so probes and scrapers never move; `api` is only ever a versioned
+  client contract. While one version exists `http_handler.go` imports it as
+  `api`; once two exist, each is imported as `apiv<n>`.
+- One handler file per resource and audience: `v<n>/api/api_<audience>_<resource>.go`
+  (`v1/api/api_admin_game.go`); in `system/`, one file per concern
+  (`boilerplate.go`, `web.go`).
+- A handler declares, in its own file, an unexported interface with the use case
+  methods it calls (§2), holds a value of that interface, and maps DTOs to and
+  from the use case's types (`toGameDTO`). It never imports `internal/core`. It is
+  built by
+  `New<Resource><Audience>Handler(srv)`, and exposes `RegisterRoutes(r *gin.RouterGroup)`.
+- Routes are attached in `http_handler.go`: public routes under `/api`, versioned
+  routes under `/api/v1` (rate-limited), admin routes under `/api/v1/admin/<resource>`.
+- Request and response types live in `v<n>/dto/dto_<resource>.go`, named
+  `<Action><Resource>Request` / `<Action><Resource>Response`. Validation is done with
+  `binding:"..."` tags; partial updates use pointer fields.
+- Every handler method:
+  1. takes `ctx := c.Request.Context()`;
+  2. binds input, maps the DTO to the use case's input type, calls the use case;
+  3. answers only with `httpres.OK`, `httpres.Created` or `httpres.Err` — a
+     failure is logged by `httpres.Err`, so the handler does not log it again.
+- Every handler method has Swagger annotations (`@Summary`, `@Tags`, `@Param`,
+  `@Success`, `@Failure`, `@Router`). After changing them run `make swag`.
+- Middleware lives in `middleware/<name>_middleware.go`.
+
+### Kafka — `internal/adapters/driving/messageconsumer/`
+
+The consumer handler; it translates messages into calls on use cases, through its
+own interfaces, like any driving adapter.
+
+### Scheduled jobs — `internal/adapters/driving/jobs/`
+
+Time is an input like a request or a message. The engine is
+`internal/infrastructure/scheduler` (gocron): it runs jobs on the master instance
+only (`APP_IS_MASTER`), in `APP_TIMEZONE`, gives every run its own deadline,
+never overlaps runs of one job, logs a job's error or panic, and on `Stop` waits
+for running jobs. It knows nothing about what a job does.
+
+A job is a driving adapter:
+
+- it calls a use case through its own interface, and holds no business logic;
+- it returns an error (an `errs` value) instead of logging it — the engine logs;
+- `Register(r registrar)` adds the jobs; `registrar` is the package's own
+  interface with only the engine methods it uses (`Every`, `DailyAt`, `WeeklyAt`,
+  `Cron`), so the package never imports infrastructure;
+- bootstrap calls `jobs.New(<use cases>).Register(scheduler)`.
+
+## 6. Driven adapters (outbound)
+
+`internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
+`publisher/game_publisher.go`, `collector/boilerplate_collector.go`,
+`limiter/boilerplate_limiter.go`. Driven adapters are the only layer that uses
+`internal/infrastructure`.
+
+- The adapter receives registries (`*registry.DBRegistry`, `*registry.CacheRegistry`,
+  `*registry.MessagingRegistry`), never raw config.
+- Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
+- SQL is written inline as `const query string`, with `$n` placeholders and
+  `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`.
+- Row scanning goes through a local `scan<Entity>(row dbscanner.Scanner)`.
+- Storage errors are translated to the domain's errors at the adapter boundary
+  (`sql.ErrNoRows` → `ErrNotFound`, zero rows on insert-on-conflict → `ErrDuplicate`,
+  anything else → `ErrInternal.Wrap(err)`).
+
+### The app domain
+
+`internal/core/domain/<app>` is named after the application itself (`boilerplate`
+in this repository) and holds what belongs to the app as a whole rather than to a
+business domain: health checks, readiness, connection and request metrics, rate
+limiting. Its
+adapters follow the same naming (`system/<app>.go`, `<app>_repo.go`, …).
+
+## 7. Wiring
+
+Adding anything that has a port touches exactly these places:
+
+1. `internal/adapters/driven/container.go` — a field in `Repository`, `Publisher`
+   or `MetricCollector`.
+2. `internal/adapters/driving/container.go` — a `<Capability> *<capability>.UseCase`
+   field. The container holds use cases only, never domain services.
+3. `bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the
+   domain service and the use cases over it in `initUseCases`.
+4. `internal/adapters/driving/http/http_handler.go` — register the routes.
+
+## 8. Errors
+
+Everything under `internal/` returns errors of one package: `internal/errs`.
+`infrastructure`, `config` and `pkg` may not import `internal/`; they return plain
+Go errors (`errors.New`, `fmt.Errorf("...: %w", err)`, exported sentinels), and
+the adapter that calls them wraps them onto a domain error.
+
+An `*errs.Error` carries:
+
+| Part | What it is | Who sees it |
+|---|---|---|
+| Kind | the category: `KindInvalid`, `KindUnauthorized`, `KindForbidden`, `KindNotFound`, `KindConflict`, `KindTooManyRequests`, `KindUnavailable`, `KindTimeout`, `KindInternal` (zero value) | client, as `error.reason` and the HTTP status |
+| Code | stable machine-readable code, part of the API contract: `<domain>.<snake_case>` (`game.not_found`); defaults to the kind's name | client, as `error.code` |
+| Message | a short sentence safe to show to a user | client, as `error.message` |
+| Cause + stack | the underlying error and where `Wrap` was called | logs only, **never** the client |
+
+Rules:
+
+- Each domain declares its sentinels once, in `errors.go`, with a constructor per
+  kind: `var ErrNotFound = errs.NotFound("game.not_found", "game not found")`.
+- Attach a cause with `Wrap`: `return game.ErrNotFound.Wrap(err)`. `Wrap` returns a
+  copy; the sentinel is never modified, and `errors.Is(err, game.ErrNotFound)` stays
+  true through `Wrap` and any `fmt.Errorf("%w")` on the way up.
+- Callers branch with `errors.Is` against sentinels, never by comparing strings.
+- A code, once released, never changes meaning; a new case gets a new code.
+- Errors of the transport itself (bad body, missing id, rate limit) are sentinels
+  of the adapter (`api/errors.go`, the middleware's own file), coded
+  `request.<snake_case>`; app-level ones are coded `app.<snake_case>`.
+- Kind → status is mapped in one place, `Kind.HTTPStatus()`; never build a status
+  by hand.
+- Handlers answer failures only with `httpres.Err(c, err)`. It sends status, code,
+  reason and message, and logs the full error and stack (Error for 5xx, Warn for
+  4xx). An error that is not an `*errs.Error` is answered as `500 internal` with a
+  generic message: a raw driver error never reaches a client.
+
+Error body:
+
+```json
+{"metadata": {"trace_id": "…", "status_code": 404, …},
+ "error": {"code": "game.not_found", "reason": "not_found", "message": "game not found"}}
+```
+
+## 9. Configuration
+
+Two kinds of value, two places:
+
+| Value | Lives in | Example |
+|---|---|---|
+| read from the environment | `internal/config`, one `cfg_<area>.go` per area | DB host, HTTP timeouts, Kafka topics, JWT signature |
+| fixed in code (tuning, keys, defaults) | `const.go` beside the package that uses it | `cacher/const.go` (ristretto sizes, TTL tiers, invalidation keys), `ratelimiter/const.go` |
+
+- `internal/config` is the only package that reads the environment. A
+  `cfg_<area>.go` holds the `<Area>Config` struct and its `init<Area>Config()`;
+  key names are constants in `env.go` (`env<Area><Name>`), read with `getEnv`,
+  `getEnvAsInt`, `getEnvAsBool`, `getEnvAsList`.
+- The app's own settings, stage included, are `config.App()`; the stage comes from
+  `APP_ENV` (fallback `BART_ENV`), read from the process environment **before**
+  `.env` is loaded — `.env` is loaded only when the stage is `local`.
+- `internal/infrastructure/<x>` reads its env values from `internal/config` and its
+  fixed values from its own `const.go`.
+- `pkg/` never imports `internal/config`; a `pkg` package gets its settings as
+  arguments (`logger.Config{Local: …}`, `myjwt.Config(*config.JWT())`).
+- Every key read by the code exists in `.env.example`, with the same name.
+- Invalid config fails at start-up, never at first use.
+
+## 10. Database migrations
+
+`migrations/<NNNN>_<verb>_<object>.up.sql` at the repository root, four-digit
+sequence, e.g. `0001_create_game_table.up.sql`. Tables are plural snake_case
+(`games`), columns snake_case, with `i_at`, `u_at`, `d_at` for audited tables.
+A migration that is merged is never edited; a change is a new migration.
+
+## 11. Logging and context
+
+- Log through `pkg/logger` with the request context: `logger.From(ctx).Info(...)`,
+  key/value pairs, lowercase messages.
+- `ctx` is passed down every call; never store it in a struct.
+- The trace id lives in `internal/observability/traceid`: `Set` puts it in the
+  context, `Get` reads it. Every entry point sets one before anything else runs:
+  - HTTP: `middleware.TraceID` takes the `X-Trace-ID` request header through
+    `traceid.FromHeader` (1–128 chars of `[A-Za-z0-9._-]`, otherwise a fresh id)
+    and echoes it in the response header;
+  - Kafka: the producer writes it in the `trace_id` header; the consumer reads it
+    back the same way, or generates one;
+  - scheduled jobs: each run gets a fresh id.
+- The trace id is never a Kafka message key nor any other business value.
+
+## 12. Tests
+
+- Test files sit beside the code: `<file>_test.go`.
+- Table-driven, with at least one failure case per table.
+- Services are tested against fakes of their `Driven*` ports, not real databases.
+- Integration tests (real Postgres/Redis/Kafka) live under `tests/integration/` and
+  run with `make test-integration`.
+- A bug fix starts with a test that reproduces the bug.
+
+## 13. Formatting and lint
+
+`make format` (gofumpt -extra, gci, golines, misspell, go vet, ineffassign) and
+`make lint` (golangci-lint, `.golangci.yml`). The pre-commit hook runs
+`make precommit`; enable it once with `make at-first`.
+
+## 14. Commits and branches
+
+- Conventional Commits, in English:
+  `<type>(<scope>): <subject>` — types `feat`, `fix`, `refactor`, `test`, `docs`,
+  `chore`, `style`, `perf`, `ci`. Subject imperative, lowercase, no trailing period,
+  at most 72 characters. The body says why, not what.
+- Branches: `<type>/<short-slug>` (with a tracker key when the project has one:
+  `<type>/<KEY>-<n>-<slug>`).
+- An issue is closed by the merge request (`Closes #n`), never by a commit; commits
+  reference it with `References: #n`.
+
+## 15. Language
+
+Everything in the repository — code, identifiers, comments, docs, commit messages,
+merge requests — is in English.
