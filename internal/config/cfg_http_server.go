@@ -6,24 +6,32 @@ import (
 )
 
 // HTTPServerConfig holds the settings of the HTTP server. ShutdownTimeout also
-// bounds the shutdown of the whole app.
+// bounds the shutdown of the whole app. ShutdownDrain is how long the server
+// keeps answering after readiness turns 503, so a load balancer stops routing
+// here first; it is spent inside ShutdownTimeout, so it must be shorter.
 type HTTPServerConfig struct {
 	Port            int
 	ReadTimeout     time.Duration
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
+	ShutdownDrain   time.Duration
 }
 
 func (s HTTPServerConfig) Address() string { return ":" + strconv.Itoa(s.Port) }
 
 func initHTTPServerConfig(e *env, port int) HTTPServerConfig {
 	seconds := func(key string) time.Duration { return time.Duration(e.int(key, 10)) * time.Second }
-	return HTTPServerConfig{
+	cfg := HTTPServerConfig{
 		Port:            port,
 		ReadTimeout:     seconds(envHTTPTimeoutRead),
 		WriteTimeout:    seconds(envHTTPTimeoutWrite),
 		IdleTimeout:     seconds(envHTTPTimeoutIdle),
 		ShutdownTimeout: seconds(envHTTPTimeoutShutdown),
+		ShutdownDrain:   time.Duration(e.int(envHTTPShutdownDrain, 0)) * time.Second,
 	}
+	if cfg.ShutdownDrain > 0 && cfg.ShutdownDrain >= cfg.ShutdownTimeout {
+		e.fail(envHTTPShutdownDrain, "must be shorter than "+envHTTPTimeoutShutdown)
+	}
+	return cfg
 }

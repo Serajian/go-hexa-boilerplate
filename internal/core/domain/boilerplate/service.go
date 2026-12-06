@@ -2,6 +2,7 @@ package boilerplate
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
@@ -13,6 +14,11 @@ type Service struct {
 	limiter  DrivenRateLimiter
 	log      DrivenLogger
 	tracer   DrivenTracer
+
+	// started is set once every dependency has answered; draining once the
+	// shutdown begins. Probes read them on other goroutines, hence atomic.
+	started  atomic.Bool
+	draining atomic.Bool
 }
 
 func NewService(
@@ -75,6 +81,33 @@ func (s *Service) HC(ctx context.Context) (bool, map[string]string) {
 	}
 	return healthy, results
 }
+
+// Started reports whether the app has finished starting: every dependency has
+// answered at least once. From then on it stays true whatever the dependencies
+// do; their later outages are Ready's business, not a restart's.
+func (s *Service) Started(ctx context.Context) bool {
+	if s.started.Load() {
+		return true
+	}
+	healthy, _ := s.HC(ctx)
+	if healthy {
+		s.started.Store(true)
+	}
+	return healthy
+}
+
+// Ready reports whether the app should be sent work now: it is not shutting
+// down and every dependency answers, each one reported as HC does.
+func (s *Service) Ready(ctx context.Context) (bool, map[string]string) {
+	if s.draining.Load() {
+		return false, map[string]string{"APP": "shutting down"}
+	}
+	return s.HC(ctx)
+}
+
+// Drain marks the start of the shutdown: from now on the app is not ready, so
+// a load balancer stops sending it requests before the server closes.
+func (s *Service) Drain() { s.draining.Store(true) }
 
 func (s *Service) IncActiveConn() { s.metric.ActiveConnectionsInc() }
 

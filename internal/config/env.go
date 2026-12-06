@@ -15,6 +15,7 @@ const (
 	envHTTPTimeoutRead     string = "HTTP_SERVER_TIMEOUT_READ"
 	envHTTPTimeoutIdle     string = "HTTP_SERVER_TIMEOUT_IDLE"
 	envHTTPTimeoutShutdown string = "HTTP_SERVER_TIMEOUT_SHUTDOWN"
+	envHTTPShutdownDrain   string = "HTTP_SERVER_SHUTDOWN_DRAIN"
 )
 
 const (

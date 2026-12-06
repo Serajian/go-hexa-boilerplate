@@ -89,7 +89,7 @@ make at-first
 make docker-up
 make format
 make build
-make run            # in another terminal: curl -s http://localhost:<APP_PORT>/api/hc
+make run            # in another terminal: curl -s http://localhost:<APP_PORT>/api/readyz
 make test-unit
 ```
 

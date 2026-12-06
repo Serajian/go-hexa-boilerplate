@@ -190,7 +190,20 @@ http/
   cases are not versioned; a new version maps the same use case types differently.
   The app's own routes (probes, web) live in the unversioned `system/` package,
   so probes never move; `api` is only ever a versioned
-  client contract. While one version exists `http_handler.go` imports it as
+  client contract. The probes are Kubernetes' three, each through the health
+  use case: `/api/startupz` 503 until every dependency has answered once, then
+  200 for good; `/api/healthz` 200 while the process answers, checking no
+  dependency so an outage never restarts the app; `/api/readyz` 200 while every
+  dependency answers, 503 otherwise and from the start of the shutdown, when
+  the server keeps serving for `HTTP_SERVER_SHUTDOWN_DRAIN` before it closes:
+
+  ```yaml
+  startupProbe:   {httpGet: {path: /api/startupz, port: http}, periodSeconds: 2, failureThreshold: 30}
+  livenessProbe:  {httpGet: {path: /api/healthz,  port: http}, periodSeconds: 10}
+  readinessProbe: {httpGet: {path: /api/readyz,   port: http}, periodSeconds: 5, failureThreshold: 1}
+  # HTTP_SERVER_SHUTDOWN_DRAIN >= the readiness period (5);
+  # drain + HTTP_SERVER_TIMEOUT_SHUTDOWN < terminationGracePeriodSeconds (30)
+  ``` While one version exists `http_handler.go` imports it as
   `api`; once two exist, each is imported as `apiv<n>`.
 - One handler file per resource and audience: `v<n>/api/api_<audience>_<resource>.go`
   (`v1/api/api_admin_game.go`); in `system/`, one file per concern

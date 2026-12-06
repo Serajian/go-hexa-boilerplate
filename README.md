@@ -53,7 +53,7 @@ make run
 4. Verify app is up:
 
 ```bash
-curl -s http://localhost:2010/api/hc
+curl -s http://localhost:2010/api/readyz
 ```
 
 5. Open Swagger UI:
@@ -345,7 +345,7 @@ sequenceDiagram
 ### Health Check
 
 ```bash
-curl -s http://localhost:2010/api/hc
+curl -s http://localhost:2010/api/readyz
 ```
 
 ### Create Game
@@ -522,7 +522,7 @@ If not → fix issues and re-commit.
 ## Troubleshooting
 
 - `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
-- `connection refused` on `/api/hc`: check app process (`go run ./cmd/server`) and `APP_PORT` in `.env`.
+- `connection refused` on `/api/readyz`: check app process (`go run ./cmd/server`) and `APP_PORT` in `.env`.
 - `swagger page is empty`: regenerate docs with `make swag` and restart app.
 - `migrate command not found`: install golang-migrate CLI first.
 - `Kafka consumer not receiving`: verify `MQ_2_GROUP_ID`, broker port, and kafka container health.

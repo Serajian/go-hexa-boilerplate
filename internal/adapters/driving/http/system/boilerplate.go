@@ -3,19 +3,18 @@ package system
 import (
 	"context"
 	"net/http"
-	"sync/atomic"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 )
 
-// healthChecker is what this handler needs from the health use case.
-type healthChecker interface {
-	Check(ctx context.Context) (bool, map[string]string)
+// prober is what this handler needs from the health use case.
+type prober interface {
+	Started(ctx context.Context) bool
+	Ready(ctx context.Context) (bool, map[string]string)
 }
 
 type BoilerplateHandler struct {
-	health      healthChecker
-	startupDone atomic.Bool // startupDone indicates the app has completed its startup sequence.
+	health prober
 }
 
 type HcResponse struct {
@@ -23,29 +22,30 @@ type HcResponse struct {
 	Status    map[string]string
 }
 
-func NewBoilerplateHandler(health healthChecker) *BoilerplateHandler {
+func NewBoilerplateHandler(health prober) *BoilerplateHandler {
 	return &BoilerplateHandler{health: health}
 }
 
 // RegisterRoutes hands each route to handle, which mounts it under its group.
+// They are the three Kubernetes probes: startup, liveness, readiness.
 func (h *BoilerplateHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
-	// Probes
-	handle(http.MethodGet, "/hc", h.readinessCheck) // optional (human/debug)
+	handle(http.MethodGet, "/startupz", h.startupCheck)
 	handle(http.MethodGet, "/healthz", h.livenessCheck)
 	handle(http.MethodGet, "/readyz", h.readinessCheck)
-	handle(http.MethodGet, "/startupz", h.startupCheck)
 }
 
 // @Summary Readiness
-// @Description Readiness check (reports whether the app is ready to receive traffic)
+// @Description Readiness probe: 200, with each dependency's status, while the app
+// @Description should get requests; 503 while a dependency is down or the app is
+// @Description shutting down.
 // @Tags Devops
 // @Produce json
 // @Success 200 {object} httpres.SuccessResponse{data=HcResponse}
 // @Failure 500 {object} httpres.ErrorResponse
 // @Failure 503 {object} httpres.ErrorResponse
-// @Router /hc [get]
+// @Router /readyz [get]
 func (h *BoilerplateHandler) readinessCheck(w http.ResponseWriter, r *http.Request) {
-	isHealthy, st := h.health.Check(r.Context())
+	isHealthy, st := h.health.Ready(r.Context())
 
 	resp := &HcResponse{
 		IsHealthy: isHealthy,
@@ -57,34 +57,39 @@ func (h *BoilerplateHandler) readinessCheck(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	h.startupDone.Store(true)
-
 	httpres.OK(w, r, resp, "")
 }
 
 // @Summary Liveness
-// @Description Liveness check (process is alive)
+// @Description Liveness probe: the process answers. It checks no dependency, so
+// @Description an outage of one never gets the app restarted.
 // @Tags Devops
 // @Produce plain
 // @Success 200 {string} string "ALIVE"
 // @Router /healthz [get]
 func (h *BoilerplateHandler) livenessCheck(w http.ResponseWriter, _ *http.Request) {
-	plain(w, "ALIVE")
+	plain(w, http.StatusOK, "ALIVE")
 }
 
 // @Summary Startup
-// @Description Startup check (reports whether the app has completed startup sequence)
+// @Description Startup probe: 503 until every dependency has answered once, then
+// @Description 200 for good; until it passes, Kubernetes runs no other probe.
 // @Tags Devops
 // @Produce plain
 // @Success 200 {string} string "OK"
 // @Failure 503 {string} string "starting up"
 // @Router /startupz [get]
-func (h *BoilerplateHandler) startupCheck(w http.ResponseWriter, _ *http.Request) {
-	plain(w, "OK")
+func (h *BoilerplateHandler) startupCheck(w http.ResponseWriter, r *http.Request) {
+	if !h.health.Started(r.Context()) {
+		plain(w, http.StatusServiceUnavailable, "starting up")
+		return
+	}
+	plain(w, http.StatusOK, "OK")
 }
 
-// plain answers 200 with a text body, for the probes.
-func plain(w http.ResponseWriter, body string) {
+// plain answers status with a text body, for the probes.
+func plain(w http.ResponseWriter, status int, body string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(status)
 	_, _ = w.Write([]byte(body)) // a write error is a client that hung up
 }

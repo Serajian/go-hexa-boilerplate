@@ -15,9 +15,29 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/hc": {
+        "/healthz": {
             "get": {
-                "description": "Readiness check (reports whether the app is ready to receive traffic)",
+                "description": "Liveness probe: the process answers. It checks no dependency, so\nan outage of one never gets the app restarted.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Devops"
+                ],
+                "summary": "Liveness",
+                "responses": {
+                    "200": {
+                        "description": "ALIVE",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/readyz": {
+            "get": {
+                "description": "Readiness probe: 200, with each dependency's status, while the app\nshould get requests; 503 while a dependency is down or the app is\nshutting down.",
                 "produces": [
                     "application/json"
                 ],
@@ -59,29 +79,9 @@ const docTemplate = `{
                 }
             }
         },
-        "/healthz": {
-            "get": {
-                "description": "Liveness check (process is alive)",
-                "produces": [
-                    "text/plain"
-                ],
-                "tags": [
-                    "Devops"
-                ],
-                "summary": "Liveness",
-                "responses": {
-                    "200": {
-                        "description": "ALIVE",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
         "/startupz": {
             "get": {
-                "description": "Startup check (reports whether the app has completed startup sequence)",
+                "description": "Startup probe: 503 until every dependency has answered once, then\n200 for good; until it passes, Kubernetes runs no other probe.",
                 "produces": [
                     "text/plain"
                 ],

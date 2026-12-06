@@ -139,3 +139,33 @@ func TestLoadRejectsAnEmptyTopicName(t *testing.T) {
 		t.Errorf("load = %v, want an error naming %s", err, envTopicGameCreated)
 	}
 }
+
+func TestLoadRejectsADrainNoShorterThanTheShutdownTimeout(t *testing.T) {
+	t.Parallel()
+	_, err := load(from(map[string]string{
+		envAppEnv:              "local",
+		envHTTPTimeoutShutdown: "5",
+		envHTTPShutdownDrain:   "5",
+	}))
+
+	if err == nil || !strings.Contains(err.Error(), envHTTPShutdownDrain) {
+		t.Errorf("load with drain 5s and shutdown 5s = %v, want an error naming %s",
+			err, envHTTPShutdownDrain)
+	}
+}
+
+func TestLoadReadsADrainShorterThanTheShutdownTimeout(t *testing.T) {
+	t.Parallel()
+	cfg, err := load(from(map[string]string{
+		envAppEnv:              "local",
+		envHTTPTimeoutShutdown: "10",
+		envHTTPShutdownDrain:   "5",
+	}))
+	if err != nil {
+		t.Fatalf("load = %v, want no error", err)
+	}
+
+	if cfg.HTTPServer.ShutdownDrain != 5*time.Second {
+		t.Errorf("drain = %v, want 5s", cfg.HTTPServer.ShutdownDrain)
+	}
+}

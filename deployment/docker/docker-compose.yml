@@ -225,6 +225,7 @@ services:
       HTTP_SERVER_TIMEOUT_READ: 15
       HTTP_SERVER_TIMEOUT_IDLE: 10
       HTTP_SERVER_TIMEOUT_SHUTDOWN: 5
+      HTTP_SERVER_SHUTDOWN_DRAIN: 0
 
       MQ_1_NAME: kafka-producer
       MQ_1_TYPE: producer

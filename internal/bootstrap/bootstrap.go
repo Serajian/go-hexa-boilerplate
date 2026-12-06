@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
@@ -234,7 +235,7 @@ func (app *App) Run(ctx context.Context) error {
 
 	return runAll(ctx, app.log, app.cfg.HTTPServer.ShutdownTimeout,
 		[]component{
-			{name: "http server", run: app.httpServer.Start, stop: app.httpServer.Stop},
+			{name: "http server", run: app.httpServer.Start, stop: app.stopHTTP},
 			{name: "kafka consumer", run: app.consumer.Consume},
 			{name: "scheduler", run: func(ctx context.Context) error {
 				app.scheduler.Start(ctx)
@@ -244,6 +245,19 @@ func (app *App) Run(ctx context.Context) error {
 		},
 		app.closers(),
 	)
+}
+
+// stopHTTP takes the app out of service before it closes the server:
+// readiness answers 503 from now on, and the server keeps serving for the
+// drain period, so a load balancer stops routing here while requests already
+// on their way still land.
+func (app *App) stopHTTP(ctx context.Context) error {
+	app.driving.Health.Drain()
+	select {
+	case <-time.After(app.cfg.HTTPServer.ShutdownDrain):
+	case <-ctx.Done():
+	}
+	return app.httpServer.Stop(ctx)
 }
 
 // closers lists, in closing order, what Initialize has opened so far.

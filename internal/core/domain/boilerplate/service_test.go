@@ -197,3 +197,56 @@ func TestHCIsUnhealthyWhenOneDependencyFails(t *testing.T) {
 		t.Errorf("statuses = %v, want POSTGRES OK and KAFKA \"no broker\"", got)
 	}
 }
+
+// flakyChecker answers Check with whatever err holds at the time.
+type flakyChecker struct{ err error }
+
+func (c *flakyChecker) Name() string                  { return "POSTGRES" }
+func (c *flakyChecker) Check(_ context.Context) error { return c.err }
+
+func TestStartedStaysFalseUntilEveryDependencyHasAnswered(t *testing.T) {
+	t.Parallel()
+	db := &flakyChecker{err: errors.New("connection refused")}
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil)
+
+	if svc.Started(context.Background()) {
+		t.Fatal("Started = true while the database is down, want false")
+	}
+	db.err = nil
+	if !svc.Started(context.Background()) {
+		t.Error("Started = false once the database answers, want true")
+	}
+}
+
+func TestStartedStaysTrueWhenADependencyFailsLater(t *testing.T) {
+	t.Parallel()
+	db := &flakyChecker{}
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil)
+	_ = svc.Started(context.Background())
+
+	db.err = errors.New("connection refused")
+
+	if !svc.Started(context.Background()) {
+		t.Error("Started = false after a later outage, want true: an outage is Ready's business")
+	}
+}
+
+func TestReadyIsFalseOnceDrainingEvenWithEveryDependencyUp(t *testing.T) {
+	t.Parallel()
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
+		stubChecker{name: "POSTGRES"},
+	}, nil, nil, nil, nil)
+	if ready, _ := svc.Ready(context.Background()); !ready {
+		t.Fatal("Ready = false before draining with the database up, want true")
+	}
+
+	svc.Drain()
+
+	ready, got := svc.Ready(context.Background())
+	if ready {
+		t.Error("Ready = true after Drain, want false")
+	}
+	if got["APP"] != "shutting down" {
+		t.Errorf("statuses = %v, want APP \"shutting down\"", got)
+	}
+}
