@@ -28,7 +28,7 @@ func getDB1Config(e *env) DatabaseConfig {
 		Port:     e.port(envDB1Port),
 		User:     e.required(envDB1User, ""),
 		Password: e.str(envDB1Password, ""),
-		SSL:      e.bool(envDB1SSL, false),
+		SSL:      e.bool(envDB1SSL),
 	}
 }
 

@@ -45,7 +45,7 @@ func initAppConfig(e *env, stage Stage) AppConfig {
 	return AppConfig{
 		Name:       e.required(envAppName, ""),
 		Stage:      stage,
-		IsMaster:   e.bool(envAppIsMaster, false),
+		IsMaster:   e.bool(envAppIsMaster),
 		LogLevel:   e.str(envAppLogLevel, ""),
 		Port:       e.port(envAppPort),
 		AdminToken: e.str(envAppAdminToken, ""),

@@ -14,9 +14,8 @@ import (
 
 // KafkaConsumerConfig holds the configuration for a Kafka consumer instance.
 type KafkaConsumerConfig struct {
+	KafkaConfig
 	Name    string // Logical name of the consumer
-	Address string // Broker address (hostname or IP)
-	Port    int    // Broker port
 	GroupID string // Kafka consumer group ID
 }
 
@@ -29,20 +28,15 @@ type KafkaConsumer struct {
 
 // Connect initializes and connects to the Kafka consumer group with the given config.
 func (c *KafkaConsumer) Connect(ctx context.Context) error {
-	brokers := []string{fmt.Sprintf("%s:%d", c.Config.Address, c.Config.Port)}
+	cfg := c.Config.newConfig()
 
-	cfg := sarama.NewConfig()
-
-	// 1. Kafka protocol version (must match the broker version)
-	cfg.Version = sarama.V3_9_0_0
-
-	// 2. Consumer behavior options
+	// 1. Consumer behavior options
 	cfg.Consumer.Return.Errors = true                            // Forward errors to the Errors() channel
 	cfg.Consumer.Offsets.Initial = sarama.OffsetOldest           // Start from oldest if no committed offset is found
 	cfg.Consumer.Group.Rebalance.Retry.Max = 10                  // Retry rebalancing attempts up to 10 times
 	cfg.Consumer.Group.Rebalance.Retry.Backoff = 2 * time.Second // Backoff duration between retries
 
-	// 3. Offset commit settings
+	// 2. Offset commit settings
 	// Sarama commits only the offsets the handler marked, and the handler
 	// marks a message once it is handled or dead-lettered, so an auto-commit
 	// never skips a message still being handled.
@@ -51,7 +45,7 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	cfg.Consumer.Offsets.Retry.Max = 3                         // Retry commit if it fails
 
 	// Create a new consumer group instance
-	consumer, err := sarama.NewConsumerGroup(brokers, c.Config.GroupID, cfg)
+	consumer, err := sarama.NewConsumerGroup(c.Config.brokers(), c.Config.GroupID, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to connect to Kafka consumer: %w", err)
 	}

@@ -9,6 +9,7 @@ type MQConfig struct {
 	groupID  string
 	username string
 	password string
+	ssl      bool
 }
 
 func (c *MQConfig) Name() string     { return c.name }
@@ -18,6 +19,7 @@ func (c *MQConfig) Address() string  { return c.address }
 func (c *MQConfig) GroupID() string  { return c.groupID }
 func (c *MQConfig) Username() string { return c.username }
 func (c *MQConfig) Password() string { return c.password }
+func (c *MQConfig) SSL() bool        { return c.ssl }
 
 func initMQConfig(e *env) []MQConfig {
 	return []MQConfig{
@@ -27,27 +29,44 @@ func initMQConfig(e *env) []MQConfig {
 }
 
 func getMQ1Config(e *env) MQConfig {
+	username, password := mqLogin(e, envMQ1Username, envMQ1Password)
 	return MQConfig{
 		name:     e.required(envMQ1Name, "kafka-producer"),
 		typ:      e.oneOf(envMQ1Type, "producer", "producer", "consumer"),
 		port:     e.port(envMQ1Port),
 		address:  e.required(envMQ1Address, ""),
 		groupID:  e.str(envMQ1GroupID, ""),
-		username: e.str(envMQ1Username, ""),
-		password: e.str(envMQ1Password, ""),
+		username: username,
+		password: password,
+		ssl:      e.bool(envMQ1SSL),
 	}
 }
 
 func getMQ2Config(e *env) MQConfig {
+	username, password := mqLogin(e, envMQ2Username, envMQ2Password)
 	return MQConfig{
 		name:     e.required(envMQ2Name, "kafka-consumer"),
 		typ:      e.oneOf(envMQ2Type, "consumer", "producer", "consumer"),
 		port:     e.port(envMQ2Port),
 		address:  e.required(envMQ2Address, ""),
 		groupID:  e.required(envMQ2GroupID, ""),
-		username: e.str(envMQ2Username, ""),
-		password: e.str(envMQ2Password, ""),
+		username: username,
+		password: password,
+		ssl:      e.bool(envMQ2SSL),
 	}
+}
+
+// mqLogin reads a username and its password. Both are empty for a queue that
+// asks for no login; one without the other is an error.
+func mqLogin(e *env, usernameKey, passwordKey string) (username, password string) {
+	username, password = e.str(usernameKey, ""), e.str(passwordKey, "")
+	if username == "" && password != "" {
+		e.fail(usernameKey, "must not be empty when "+passwordKey+" is set")
+	}
+	if password == "" && username != "" {
+		e.fail(passwordKey, "must not be empty when "+usernameKey+" is set")
+	}
+	return username, password
 }
 
 // TopicsConfig names each Kafka topic once, grouped by the domain whose events

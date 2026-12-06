@@ -31,15 +31,21 @@ func NewMessagingRegistry(
 	}
 
 	for _, mqCFG := range cfgs {
+		kafka := messaging.KafkaConfig{
+			Address:  mqCFG.Address(),
+			Port:     mqCFG.Port(),
+			Username: mqCFG.Username(),
+			Password: mqCFG.Password(),
+			SSL:      mqCFG.SSL(),
+		}
 		switch mqCFG.Type() {
 		case "producer":
 			producer := &messaging.KafkaProducer{
 				Log: log,
 				Config: &messaging.KafkaProducerConfig{
-					Name:    mqCFG.Name(),
-					Port:    mqCFG.Port(),
-					Address: mqCFG.Address(),
-					Source:  source,
+					KafkaConfig: kafka,
+					Name:        mqCFG.Name(),
+					Source:      source,
 				},
 			}
 			if err := producer.Connect(ctx); err != nil {
@@ -51,10 +57,9 @@ func NewMessagingRegistry(
 			consumer := &messaging.KafkaConsumer{
 				Log: log,
 				Config: &messaging.KafkaConsumerConfig{
-					Name:    mqCFG.Name(),
-					Port:    mqCFG.Port(),
-					Address: mqCFG.Address(),
-					GroupID: mqCFG.GroupID(),
+					KafkaConfig: kafka,
+					Name:        mqCFG.Name(),
+					GroupID:     mqCFG.GroupID(),
 				},
 			}
 			if err := consumer.Connect(ctx); err != nil {

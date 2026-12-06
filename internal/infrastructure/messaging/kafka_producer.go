@@ -15,10 +15,9 @@ import (
 
 // KafkaProducerConfig holds configuration settings for the Kafka producer.
 type KafkaProducerConfig struct {
-	Name    string // Logical name of the producer
-	Port    int    // Kafka broker port
-	Address string // Kafka broker host or IP
-	Source  string // the service name, sent in the "source" header
+	KafkaConfig
+	Name   string // Logical name of the producer
+	Source string // the service name, sent in the "source" header
 }
 
 // KafkaProducer sends messages to Kafka with Sarama's SyncProducer.
@@ -32,42 +31,36 @@ type KafkaProducer struct {
 // Connect initializes the Kafka producer with production-ready settings
 // and establishes a connection to the given broker(s).
 func (p *KafkaProducer) Connect(ctx context.Context) error {
-	// Build broker address list from config
-	brokers := []string{fmt.Sprintf("%s:%d", p.Config.Address, p.Config.Port)}
+	cfg := p.Config.newConfig()
 
-	cfg := sarama.NewConfig()
-
-	// 1. Kafka protocol version (must match the broker version, e.g., 3.9.0 here)
-	cfg.Version = sarama.V3_9_0_0
-
-	// 2. Producer acknowledgment settings
+	// 1. Producer acknowledgment settings
 	// Wait for every in-sync replica. That is only as safe as the topic's
 	// min.insync.replicas: with the default of 1 it is no safer than one ack.
 	// Run production topics with replication factor 3 and min.insync.replicas=2.
 	cfg.Producer.RequiredAcks = sarama.WaitForAll
 
-	// 3. Partition strategy
+	// 2. Partition strategy
 	cfg.Producer.Partitioner = sarama.NewHashPartitioner // Distribute evenly across partitions by hash key
 
-	// 4. Return behavior
+	// 3. Return behavior
 	cfg.Producer.Return.Successes = true // Report successful sends
 	cfg.Producer.Return.Errors = true    // Report failed sends
 
-	// 5. Retry policy
+	// 4. Retry policy
 	cfg.Producer.Retry.Max = 10                         // Retry up to 10 times
 	cfg.Producer.Retry.Backoff = 100 * time.Millisecond // Delay between retries
 
-	// 6. Timeout for waiting acknowledgments
+	// 5. Timeout for waiting acknowledgments
 	cfg.Producer.Timeout = 20 * time.Second
 
-	// 7. Idempotent producer (ensures no duplicate messages on retries)
+	// 6. Idempotent producer (ensures no duplicate messages on retries)
 	cfg.Producer.Idempotent = true
 	cfg.Net.MaxOpenRequests = 1 // Required for idempotent mode
 
-	// 8. Compression to reduce bandwidth usage and improve throughput
+	// 7. Compression to reduce bandwidth usage and improve throughput
 	cfg.Producer.Compression = sarama.CompressionSnappy
 
-	client, err := sarama.NewClient(brokers, cfg)
+	client, err := sarama.NewClient(p.Config.brokers(), cfg)
 	if err != nil {
 		return fmt.Errorf("failed to connect to Kafka producer: %w", err)
 	}

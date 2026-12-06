@@ -145,16 +145,16 @@ func (e *env) oneOf(key, def string, allowed ...string) string {
 	return v
 }
 
-// bool returns key as a bool, or def when it is unset or empty.
-func (e *env) bool(key string, def bool) bool {
+// bool returns key as a bool, or false when it is unset or empty.
+func (e *env) bool(key string) bool {
 	v := strings.TrimSpace(e.str(key, ""))
 	if v == "" {
-		return def
+		return false
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
 		e.fail(key, fmt.Sprintf("%q is not a boolean", v))
-		return def
+		return false
 	}
 	return b
 }

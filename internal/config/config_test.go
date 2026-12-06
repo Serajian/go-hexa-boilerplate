@@ -315,3 +315,42 @@ func TestLoadReadsTheTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadReadsHowToConnectToKafka(t *testing.T) {
+	t.Parallel()
+	cfg, err := load(from(map[string]string{
+		envAppEnv:      "local",
+		envMQ1Username: "writer", envMQ1Password: " one ", envMQ1SSL: "true",
+		envMQ2Username: "reader", envMQ2Password: " two ", envMQ2SSL: "false",
+	}))
+	if err != nil {
+		t.Fatalf("load = %v, want no error", err)
+	}
+
+	for i, want := range []MQConfig{
+		{username: "writer", password: " one ", ssl: true},
+		{username: "reader", password: " two ", ssl: false},
+	} {
+		got := cfg.MQ[i]
+		if got.Username() != want.username || got.Password() != want.password ||
+			got.SSL() != want.ssl {
+			t.Errorf("MQ %d: username %q, password %q, ssl %v; want %q, %q, %v", i+1,
+				got.Username(), got.Password(), got.SSL(), want.username, want.password, want.ssl)
+		}
+	}
+}
+
+func TestLoadRejectsHalfAKafkaLogin(t *testing.T) {
+	t.Parallel()
+	for set, missing := range map[string]string{
+		envMQ1Username: envMQ1Password,
+		envMQ1Password: envMQ1Username,
+		envMQ2Username: envMQ2Password,
+		envMQ2Password: envMQ2Username,
+	} {
+		_, err := load(from(map[string]string{envAppEnv: "local", set: "x", missing: ""}))
+		if err == nil || !strings.Contains(err.Error(), missing+":") {
+			t.Errorf("load with %s and no %s = %v, want an error naming %[2]s", set, missing, err)
+		}
+	}
+}

@@ -33,13 +33,11 @@ func (p *KafkaProducer) ReplayDeadLetters(
 	topics []string,
 	again func(DeadLetter) bool,
 ) (err error) {
-	cfg := sarama.NewConfig()
-	cfg.Version = sarama.V3_9_0_0
+	cfg := p.Config.newConfig()
 	cfg.Consumer.Return.Errors = true
 	// A connection of its own: the producer's carries one request at a time, so
 	// a read waiting on it would hold up every message the app publishes.
-	brokers := []string{fmt.Sprintf("%s:%d", p.Config.Address, p.Config.Port)}
-	client, err := sarama.NewClient(brokers, cfg)
+	client, err := sarama.NewClient(p.Config.brokers(), cfg)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
