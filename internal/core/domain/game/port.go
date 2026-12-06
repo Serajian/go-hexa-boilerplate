@@ -20,10 +20,6 @@ type DrivenRepository interface {
 	ListAfter(ctx context.Context, req page.CursorRequest) (page.CursorResult[*Entity], error)
 }
 
-type DrivenPublisher interface {
-	ProduceTest(ctx context.Context, topic, key string, msg interface{}) error
-}
-
 // DrivenLogger records the business events of the game domain. Technical
 // failures are logged by the adapter where they happen, not here.
 type DrivenLogger interface {

@@ -173,7 +173,6 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publis
 
 	return &driven.Publisher{
 		Boilerplate: publisher.NewBoilerplateAdapter(producer),
-		Game:        publisher.NewAdapter(producer),
 	}, nil
 }
 

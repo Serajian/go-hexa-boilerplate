@@ -58,8 +58,7 @@ Remove the `//TODO:1:change name to yours` line from `go.mod`.
 ### A6. Sample domains
 
 `game` is the reference implementation, `boilerplate` is the app domain (health,
-metrics) and stays under the new app's name, `user` is an empty skeleton. For a new
-project:
+metrics) and stays under the new app's name. For a new project:
 
 - rename the app domain to the project's name (Go package name: lowercase, no
   `_` or `-`; e.g. `payments`):
@@ -75,10 +74,9 @@ project:
 
 - keep `game` until the first real domain exists (copy it — recipe B), then delete
   it: `internal/core/domain/game`, `http/v1/api/api_admin_game.go`, `http/v1/dto/dto_game.go`,
-  `repository/game_repo.go`, `publisher/game_publisher.go`, its container fields, its
+  `repository/game_repo.go`, its container fields, its
   wiring in `bootstrap.go`, its routes, and migration `0001_create_game_table`
-  (only before the project's first deploy);
-- delete `user` or fill it.
+  (only before the project's first deploy).
 
 ### A7. Project documents
 

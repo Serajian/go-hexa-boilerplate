@@ -49,13 +49,6 @@ func (e *Entity) apply(c Changes) error {
 	return nil
 }
 
-func (e *Entity) Public() *Entity {
-	e.IAT = nil
-	e.UAT = nil
-	e.DAT = nil
-	return e
-}
-
 func (e *Entity) ShortString() string {
 	return fmt.Sprintf("id: %d, name: %s,def_lg_id: %d ", e.ID, e.Name, e.DefaultLeagueID)
 }
