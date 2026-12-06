@@ -78,16 +78,22 @@ func (r *fakeRepo) DeleteByID(_ context.Context, id int) error {
 
 func ptr[T any](v T) *T { return &v }
 
-func TestEditByIDChangesOnlyTheGivenFields(t *testing.T) {
-	t.Parallel()
+// validGame returns a game that breaks no rule, with no ID yet.
+func validGame() game.Entity {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	stored := game.Entity{
-		ID:              1,
-		Name:            "old",
+	return game.Entity{
+		Name:            "cup",
 		DefaultLeagueID: 7,
 		StartDate:       start,
+		EndDate:         start.AddDate(0, 1, 0),
 		Status:          game.ActiveGame,
 	}
+}
+
+func TestEditByIDChangesOnlyTheGivenFields(t *testing.T) {
+	t.Parallel()
+	stored := validGame()
+	stored.ID = 1
 	repo := &fakeRepo{games: map[int]game.Entity{1: stored}}
 
 	got, err := game.NewService(repo, &spyEvents{}, &spyLog{}).
@@ -130,11 +136,30 @@ func TestEditByIDRejectsBadChanges(t *testing.T) {
 			changes: game.Changes{Status: ptr(game.StatusType("DONE"))},
 			want:    game.ErrInvalidStatus,
 		},
+		{
+			name:    "blank name",
+			id:      1,
+			changes: game.Changes{Name: ptr("  ")},
+			want:    game.ErrInvalidName,
+		},
+		{
+			name:    "end moved before the start",
+			id:      1,
+			changes: game.Changes{EndDate: ptr(validGame().StartDate.AddDate(0, 0, -1))},
+			want:    game.ErrInvalidDates,
+		},
+		{
+			name:    "start moved after the end",
+			id:      1,
+			changes: game.Changes{StartDate: ptr(validGame().EndDate.AddDate(0, 0, 1))},
+			want:    game.ErrInvalidDates,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			stored := game.Entity{ID: 1, Name: "old", Status: game.ActiveGame}
+			stored := validGame()
+			stored.ID = 1
 			repo := &fakeRepo{games: map[int]game.Entity{1: stored}}
 
 			_, err := game.NewService(repo, &spyEvents{}, &spyLog{}).
@@ -149,17 +174,55 @@ func TestEditByIDRejectsBadChanges(t *testing.T) {
 	}
 }
 
-func TestMakeRejectsInvalidStatus(t *testing.T) {
+func TestMakeRejectsAGameThatBreaksARuleWithoutStoringIt(t *testing.T) {
 	t.Parallel()
-	repo := &fakeRepo{games: map[int]game.Entity{}}
-
-	err := game.NewService(repo, &spyEvents{}, &spyLog{}).
-		Make(context.Background(), &game.Entity{ID: 1, Status: "DONE"})
-	if !errors.Is(err, game.ErrInvalidStatus) {
-		t.Errorf("Make error = %v, want %v", err, game.ErrInvalidStatus)
+	tests := map[string]struct {
+		change func(*game.Entity)
+		want   error
+	}{
+		"unknown status": {func(g *game.Entity) { g.Status = "DONE" }, game.ErrInvalidStatus},
+		"no name":        {func(g *game.Entity) { g.Name = "" }, game.ErrInvalidName},
+		"blank name":     {func(g *game.Entity) { g.Name = " \t" }, game.ErrInvalidName},
+		"no start date": {
+			func(g *game.Entity) { g.StartDate = time.Time{} },
+			game.ErrInvalidDates,
+		},
+		"no end date": {
+			func(g *game.Entity) { g.EndDate = time.Time{} },
+			game.ErrInvalidDates,
+		},
+		"end before start": {
+			func(g *game.Entity) { g.EndDate = g.StartDate.Add(-time.Second) },
+			game.ErrInvalidDates,
+		},
 	}
-	if len(repo.games) != 0 {
-		t.Errorf("Make stored %d games, want 0", len(repo.games))
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo := &fakeRepo{games: map[int]game.Entity{}}
+			g := validGame()
+			tc.change(&g)
+
+			err := game.NewService(repo, &spyEvents{}, &spyLog{}).Make(context.Background(), &g)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("Make error = %v, want %v", err, tc.want)
+			}
+			if len(repo.games) != 0 {
+				t.Errorf("Make stored %d games, want 0", len(repo.games))
+			}
+		})
+	}
+}
+
+func TestMakeAcceptsAGameThatEndsWhenItStarts(t *testing.T) {
+	t.Parallel()
+	g := validGame()
+	g.EndDate = g.StartDate
+
+	err := game.NewService(&fakeRepo{games: map[int]game.Entity{}}, &spyEvents{}, &spyLog{}).
+		Make(context.Background(), &g)
+	if err != nil {
+		t.Errorf("Make error = %v, want nil", err)
 	}
 }
 
@@ -168,8 +231,9 @@ func TestMakeLogsTheCreatedGame(t *testing.T) {
 	repo := &fakeRepo{games: map[int]game.Entity{}}
 	log := &spyLog{}
 
-	err := game.NewService(repo, &spyEvents{}, log).
-		Make(context.Background(), &game.Entity{ID: 1, Status: game.ActiveGame})
+	g := validGame()
+
+	err := game.NewService(repo, &spyEvents{}, log).Make(context.Background(), &g)
 	if err != nil {
 		t.Fatalf("Make returned error %v", err)
 	}
@@ -193,8 +257,10 @@ func TestMakePublishesTheCreatedGameWithItsID(t *testing.T) {
 	t.Parallel()
 	events := &spyEvents{}
 
+	g := validGame()
+
 	err := game.NewService(&fakeRepo{games: map[int]game.Entity{}}, events, &spyLog{}).
-		Make(context.Background(), &game.Entity{Name: "cup", Status: game.ActiveGame})
+		Make(context.Background(), &g)
 	if err != nil {
 		t.Fatalf("Make returned error %v", err)
 	}
@@ -208,8 +274,10 @@ func TestMakeKeepsTheGameWhenItsEventFails(t *testing.T) {
 	repo := &fakeRepo{games: map[int]game.Entity{}}
 	log := &spyLog{}
 
+	g := validGame()
+
 	err := game.NewService(repo, &spyEvents{err: errors.New("broker down")}, log).
-		Make(context.Background(), &game.Entity{Name: "cup", Status: game.ActiveGame})
+		Make(context.Background(), &g)
 	if err != nil {
 		t.Fatalf("Make error = %v, want nil: the game is stored", err)
 	}

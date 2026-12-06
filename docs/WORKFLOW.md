@@ -161,7 +161,9 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 1. Next number in `migrations/`:
    `<NNNN>_<verb>_<object>.up.sql`. Migrations are forward-only: a change is
    undone by a new migration, not a `.down.sql`.
-2. Plural snake_case table, `i_at` / `u_at` / `d_at` for audited tables.
+2. Plural snake_case table, `i_at` / `u_at` / `d_at` for audited tables, times
+   as `TIMESTAMPTZ`, a unique rule as a partial unique index
+   `WHERE d_at IS NULL`.
 3. `make run` against the local stack: the app applies pending migrations at
    start-up.
 4. Never edit a merged migration; write a new one.

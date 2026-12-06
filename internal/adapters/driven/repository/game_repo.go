@@ -27,13 +27,12 @@ func NewGameRepository(
 	return &GameRepository{pg: pg, cache: cache}, nil
 }
 
-// Create stores gameData and sets its ID; a game with the same name and dates
-// is ErrDuplicate.
+// Create stores gameData and sets its ID; a live game with the same name and
+// dates is ErrDuplicate.
 func (g *GameRepository) Create(ctx context.Context, gameData *game.Entity) error {
 	const query string = `
 INSERT INTO games (name,default_league_id,start_date,end_date,game_status)
 VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (name, start_date, end_date) DO NOTHING
 RETURNING id`
 	err := g.pg.QueryRowContext(ctx, query,
 		gameData.Name,
@@ -43,7 +42,7 @@ RETURNING id`
 		gameData.Status,
 	).Scan(&gameData.ID)
 	switch {
-	case errors.Is(err, sql.ErrNoRows): // ON CONFLICT DO NOTHING returns no row
+	case sqlscan.IsUniqueViolation(err):
 		return game.ErrDuplicate
 	case err != nil:
 		return game.ErrInternal.Wrap(err)
@@ -58,7 +57,8 @@ func (g *GameRepository) ReadByID(ctx context.Context, id int) (*game.Entity, er
 }
 
 // UpdateByID writes every field of e; the service has already merged the
-// changes into the stored game.
+// changes into the stored game. Changing the name or dates onto another live
+// game's is ErrDuplicate.
 func (g *GameRepository) UpdateByID(ctx context.Context, e *game.Entity) (*game.Entity, error) {
 	const query string = `
 UPDATE games
@@ -153,11 +153,14 @@ func (g *GameRepository) ListAfter(
 
 var _ game.DrivenRepository = (*GameRepository)(nil)
 
-// readGame maps the error of a single-game read to the domain's errors.
+// readGame maps the error of a statement returning one game to the domain's
+// errors.
 func readGame(g *game.Entity, err error) (*game.Entity, error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, game.ErrNotFound
+	case sqlscan.IsUniqueViolation(err):
+		return nil, game.ErrDuplicate
 	case err != nil:
 		return nil, game.ErrInternal.Wrap(err)
 	}

@@ -17,7 +17,7 @@ func NewService(repo DrivenRepository, events DrivenEventPublisher, log DrivenLo
 }
 
 func (s *Service) Make(ctx context.Context, gameData *Entity) error {
-	if err := gameData.Status.Validate(); err != nil {
+	if err := gameData.validate(); err != nil {
 		return err
 	}
 	if err := s.repo.Create(ctx, gameData); err != nil {

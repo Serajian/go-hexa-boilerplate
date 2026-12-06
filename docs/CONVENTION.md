@@ -101,7 +101,7 @@ code — put it in one of them when it fits:
 
 | File | Holds |
 |---|---|
-| `entity.go` | `type Entity struct` — the domain object, with JSON tags; audit fields `IAT`, `UAT`, `DAT *time.Time` (`i_at`, `u_at`, `d_at`) when persisted |
+| `entity.go` | `type Entity struct` — the domain object, with JSON tags; audit fields `IAT`, `UAT`, `DAT *time.Time` (`i_at`, `u_at`, `d_at`) when persisted; an unexported `validate()` with the rules every stored entity keeps, called by each service method that creates or changes one |
 | `types.go` | value types and enums (`type StatusType string`) with `Validate()` and JSON (un)marshalling that validates |
 | `port.go` | only the interfaces the service consumes: `Driven<Kind>` (`DrivenRepository`, `DrivenPublisher`, `DrivenMetricCollector`) — see §2 |
 | `service.go` | `type Service struct` and `NewService(<driven ports>...) *Service`; no interface for the service itself |
@@ -348,7 +348,9 @@ dependency adds a checker; the service loops over them and does not change.
   log `Fatal` and are not called per request.
 - Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
 - SQL is written inline as `const query string`, with `$n` placeholders and
-  `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`.
+  `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`,
+  and a unique rule is a partial unique index `WHERE d_at IS NULL`, so a
+  deleted row never blocks a new one.
 - Reads go through `internal/infrastructure/database/sqlscan`, with one
   `scan<Entity>(row sqlscan.Row) (*<d>.Entity, error)` per entity, written once
   and passed to every helper: `One` (a single row), `All` (a whole list), `Page`
@@ -371,8 +373,9 @@ dependency adds a checker; the service loops over them and does not change.
   no local-only delete. An instance that misses the message (Redis briefly
   unreachable) keeps the old value until its TTL ends.
 - Storage errors are translated to the domain's errors at the adapter boundary
-  (`sql.ErrNoRows` → `ErrNotFound`, zero rows on insert-on-conflict → `ErrDuplicate`,
-  anything else → `ErrInternal.Wrap(err)`).
+  (`sql.ErrNoRows` → `ErrNotFound`, a unique violation on insert or update —
+  `sqlscan.IsUniqueViolation` — → `ErrDuplicate`, anything else →
+  `ErrInternal.Wrap(err)`).
 - **Gateways — calling another service over HTTP.** One gateway per external
   service, implementing a `Driven<Service>` port of the domain that needs it.
   `httpclient.Client.Do` returns every complete response, whatever its status, and
@@ -520,7 +523,8 @@ Two kinds of value, two places:
 `migrations/<NNNN>_<verb>_<object>.up.sql` at the repository root, four-digit
 sequence, e.g. `0001_create_game_table.up.sql`. Tables are plural snake_case
 (`games`), columns snake_case, with `i_at`, `u_at`, `d_at` for audited tables.
-A migration that is merged is never edited; a change is a new migration.
+Times are `TIMESTAMPTZ`, never `TIMESTAMP`, which drops the zone a value came
+with. A migration that is merged is never edited; a change is a new migration.
 
 ## 11. Logging and context
 

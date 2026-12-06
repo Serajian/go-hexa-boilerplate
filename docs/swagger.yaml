@@ -219,6 +219,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -253,6 +257,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "409":
+          description: a live game has the same name and dates
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -285,6 +297,10 @@ paths:
               type: object
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "409":
+          description: a live game has the same name and dates
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
         "500":

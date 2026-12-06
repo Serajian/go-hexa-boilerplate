@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -26,26 +27,45 @@ type Changes struct {
 	Status          *StatusType
 }
 
-// apply validates the changes and writes them onto e; on error e is untouched.
+// validate reports the first rule e breaks: a game has a known status, a
+// name, and both dates, the end not before the start.
+func (e *Entity) validate() error {
+	if err := e.Status.Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(e.Name) == "" {
+		return ErrInvalidName
+	}
+	if e.StartDate.IsZero() || e.EndDate.IsZero() || e.EndDate.Before(e.StartDate) {
+		return ErrInvalidDates
+	}
+	return nil
+}
+
+// apply writes the changes onto e when the game they make is valid; on error e
+// is untouched. Fields are checked together, so a new end date is judged
+// against the start date it will have.
 func (e *Entity) apply(c Changes) error {
+	next := *e
 	if c.Status != nil {
-		if err := c.Status.Validate(); err != nil {
-			return err
-		}
-		e.Status = *c.Status
+		next.Status = *c.Status
 	}
 	if c.Name != nil {
-		e.Name = *c.Name
+		next.Name = *c.Name
 	}
 	if c.DefaultLeagueID != nil {
-		e.DefaultLeagueID = *c.DefaultLeagueID
+		next.DefaultLeagueID = *c.DefaultLeagueID
 	}
 	if c.StartDate != nil {
-		e.StartDate = *c.StartDate
+		next.StartDate = *c.StartDate
 	}
 	if c.EndDate != nil {
-		e.EndDate = *c.EndDate
+		next.EndDate = *c.EndDate
 	}
+	if err := next.validate(); err != nil {
+		return err
+	}
+	*e = next
 	return nil
 }
 

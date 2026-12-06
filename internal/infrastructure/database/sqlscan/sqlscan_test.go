@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/lib/pq"
 )
 
 type item struct {
@@ -193,5 +196,27 @@ func TestDecodeCursorRejectsGarbage(t *testing.T) {
 
 	if err := DecodeCursor("not a cursor!", &k); !errors.Is(err, ErrInvalidCursor) {
 		t.Errorf("DecodeCursor error = %v; want ErrInvalidCursor", err)
+	}
+}
+
+func TestIsUniqueViolationKnowsOnlyPostgresUniqueErrors(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		err  error
+		want bool
+	}{
+		"unique violation":         {&pq.Error{Code: "23505"}, true},
+		"wrapped unique violation": {fmt.Errorf("insert: %w", &pq.Error{Code: "23505"}), true},
+		"foreign key violation":    {&pq.Error{Code: "23503"}, false},
+		"not a postgres error":     {errors.New("23505"), false},
+		"no error":                 {nil, false},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsUniqueViolation(tc.err); got != tc.want {
+				t.Errorf("IsUniqueViolation(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
 	}
 }

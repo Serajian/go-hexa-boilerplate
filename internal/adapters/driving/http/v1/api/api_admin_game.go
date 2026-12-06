@@ -63,6 +63,7 @@ func decode(r *http.Request, dst interface{ Validate() error }) error {
 // @Param body body dto.CreateGameRequest true "Create game payload"
 // @Success 201 {object} httpres.SuccessResponse{data=dto.CreateGameResponse}
 // @Failure 400 {object} httpres.ErrorResponse
+// @Failure 409 {object} httpres.ErrorResponse "a live game has the same name and dates"
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [post]
 func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +96,7 @@ func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 // @Param id query int true "Game ID"
 // @Success 200 {object} httpres.SuccessResponse{data=dto.GetGameResponse}
 // @Failure 400 {object} httpres.ErrorResponse
+// @Failure 404 {object} httpres.ErrorResponse
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [get]
 func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +132,8 @@ func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
 // @Param body body dto.UpdateGameRequest true "Update game payload"
 // @Success 200 {object} httpres.SuccessResponse{data=dto.UpdateGameResponse}
 // @Failure 400 {object} httpres.ErrorResponse
+// @Failure 404 {object} httpres.ErrorResponse
+// @Failure 409 {object} httpres.ErrorResponse "a live game has the same name and dates"
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [patch]
 func (gah *GameAdminHandler) update(w http.ResponseWriter, r *http.Request) {
