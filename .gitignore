@@ -9,18 +9,12 @@
 *.dylib
 *.test
 *.out
-main
-/generated/
-/data/
 
 # ------------------------
 # Vendor & cache
 # ------------------------
 /vendor/
 /.cache/
-
-# Dependency directories (remove the comment below if you use Go modules)
-# /vendor/
 
 # IDE/editor files
 .vscode/
@@ -40,7 +34,6 @@ Thumbs.db
 *.seed
 *.bak
 *.sql~
-*.*.md
 *.gob
 
 # Environment variables
@@ -52,13 +45,7 @@ Thumbs.db
 coverage.out
 *.coverprofile
 
-# generated files
-internal/infrastructure/persistence/postgres/gen/*
-internal/interfaces/rest/docs/*
-*_mock.go
-
 # ------------------------
 # Local data & volumes
 # ------------------------
 deployment/docker/volumes/
-data/

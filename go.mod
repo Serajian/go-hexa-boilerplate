@@ -1,4 +1,3 @@
-//TODO:1:change name to yours
 module github.com/Serajian/go-hexa-boilerplate
 
 go 1.25.0

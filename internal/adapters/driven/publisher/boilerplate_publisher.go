@@ -7,7 +7,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 )
 
-// healthCheckTopic must exist in the broker; config/cfg_mq.go lists it among the default topics.
+// healthCheckTopic must exist in the broker, or the broker must create topics on first use.
 const healthCheckTopic = "HC"
 
 // producer is what the adapter needs from the message queue.

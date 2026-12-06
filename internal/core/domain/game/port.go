@@ -6,8 +6,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 )
 
-// Interfaces for DrivenRepository Adapters
-
 type DrivenRepository interface {
 	Create(ctx context.Context, entity *Entity) error
 	ReadByID(ctx context.Context, id int) (*Entity, error)

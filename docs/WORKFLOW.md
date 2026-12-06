@@ -27,8 +27,6 @@ grep -rl '"github.com/Serajian/go-hexa-boilerplate/' --include='*.go' . \
 go mod tidy
 ```
 
-Remove the `//TODO:1:change name to yours` line from `go.mod`.
-
 ### A2. App name and ports
 
 - `Makefile`: `APP_NAME := <project>`.

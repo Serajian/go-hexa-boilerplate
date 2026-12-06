@@ -16,8 +16,7 @@ type RedisConfig struct {
 	Password string
 }
 
-// Redis is an adapter for interacting with a Redis database.
-// It implements the ports.Database interface for Redis-specific operations.
+// Redis owns the client of one Redis server.
 type Redis struct {
 	Log    *logger.Logger
 	Client *redis.Client
