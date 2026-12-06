@@ -101,7 +101,7 @@ docs/              conventions, workflow, roadmap, generated swagger
 | lint | `make lint` |
 | unit tests | `make test-unit` |
 | swagger | `make swag` |
-| migrations | `make migrate-up` / `make migrate-down` |
+| migrations | applied by the app at start-up (`make run`) |
 | every commit check (format, go.mod, build, lint, tests; never writes) | `make check` |
 | format, then check | `make precommit` |
 

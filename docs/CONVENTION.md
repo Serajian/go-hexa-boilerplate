@@ -498,8 +498,7 @@ A migration that is merged is never edited; a change is a new migration.
 - Test files sit beside the code: `<file>_test.go`.
 - Table-driven, with at least one failure case per table.
 - Services are tested against fakes of their `Driven*` ports, not real databases.
-- Integration tests (real Postgres/Redis/Kafka) live under `tests/integration/` and
-  run with `make test-integration`.
+- Integration tests (real Postgres/Redis/Kafka) live under `tests/integration/`.
 - A bug fix starts with a test that reproduces the bug.
 
 ## 13. Formatting and lint

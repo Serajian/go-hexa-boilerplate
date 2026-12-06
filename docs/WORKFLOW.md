@@ -40,7 +40,6 @@ Remove the `//TODO:1:change name to yours` line from `go.mod`.
 ### A3. Database and Redis
 
 - `.env.example` / `.env`: `DATABASE_1_NAME`, user, password, Redis host and port.
-- `Makefile`: the connection string in `migrate-up` / `migrate-down`.
 - `deployment/docker/docker-compose.yml` names the project and the database
   from `APP_NAME`; the `app` service's environment mirrors `.env.example` with
   in-stack hosts — keep the two in step.
@@ -162,9 +161,11 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 ## D. Add a migration
 
 1. Next number in `migrations/`:
-   `<NNNN>_<verb>_<object>.up.sql` (add a `.down.sql` when the change is reversible).
+   `<NNNN>_<verb>_<object>.up.sql`. Migrations are forward-only: a change is
+   undone by a new migration, not a `.down.sql`.
 2. Plural snake_case table, `i_at` / `u_at` / `d_at` for audited tables.
-3. `make migrate-up` against the local stack.
+3. `make run` against the local stack: the app applies pending migrations at
+   start-up.
 4. Never edit a merged migration; write a new one.
 
 ## E. Add a config value
@@ -320,7 +321,6 @@ required field, a changed meaning):
 
 - `make check` (format, `go.mod`, build, lint, unit tests — the pre-commit hook
   runs it)
-- `make test-integration` too when storage or messaging changed
 - `make swag` was run when handler annotations changed, and the result committed
 - `.env.example`, `ARCHITECTURE.md`, `CONVENTION.md` and this file still describe
   the code
