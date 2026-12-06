@@ -37,6 +37,17 @@ operations:
     summary: The game service publishes it once the game is stored.
     messages:
       - $ref: '#/channels/gameCreated/messages/gameCreated'
+  receiveGameCreated:
+    action: receive
+    channel:
+      $ref: '#/channels/gameCreated'
+    summary: The game events use case announces the game (the example consumer).
+    description: |
+      Read in the consumer group MQ_2_GROUP_ID. Delivery is at least once, so
+      handling is safe to repeat; a message that cannot be handled is logged
+      and skipped.
+    messages:
+      - $ref: '#/channels/gameCreated/messages/gameCreated'
 
 components:
   messages:

@@ -44,8 +44,8 @@ go mod tidy
 
 ### A4. Kafka
 
-- `.env.example` / `.env`: `MQ_2_GROUP_ID` (e.g. `<project>_group`), `MQ_2_TOPICS`
-  (comma-separated).
+- `.env.example` / `.env`: `MQ_2_GROUP_ID` (e.g. `<project>_group`). The
+  consumer reads the topics its handler routes, named by the `MQ_TOPIC_*` keys.
 
 ### A5. Swagger and visible names
 
@@ -207,8 +207,21 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
      publish is logged and the event is lost. When consumers must never miss
      one, write the event to an outbox table in the same transaction and let a
      job publish it.
-3. Consuming: handle the topic in `internal/adapters/driving/messageconsumer/`, calling a
-   use case through the handler's own interface.
+3. Consuming — the example reads `game.created` back:
+   - use case: a capability that reacts to the event
+     (`internal/usecase/gameevents`, `OnCreated(ctx, GameCreatedInput)`) and
+     calls a domain service method; it must be safe to repeat, since a message
+     can arrive twice;
+   - message: its type in `internal/adapters/driving/messageconsumer/dto/`
+     (`dto.GameMessage`), matching the AsyncAPI schema;
+   - handler: in `messageconsumer/event/event_<domain>.go`, a field in the
+     domain's topics struct (`GameTopics`, the mirror of `TopicsConfig.Game`,
+     converted whole by bootstrap), a line in the handler's `RegisterRoutes`,
+     and the function that decodes the message and calls the use case through
+     the handler's own interface. A new domain also adds its group to
+     `Topics` and one line to `Register` in `consumer_handler.go`. The
+     consumer subscribes to the router's `Topics()` by itself;
+   - contract: a `receive` operation on the channel in `docs/asyncapi.yaml`.
 
 ## G. Add a technology
 

@@ -2,6 +2,7 @@ package driving
 
 import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameevents"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
@@ -13,6 +14,7 @@ type Container struct {
 	Health     *health.UseCase
 	Monitoring *monitoring.UseCase
 	GameAdmin  *gameadmin.UseCase
+	GameEvents *gameevents.UseCase
 	RateLimit  *ratelimit.UseCase
 	Tracing    *tracing.UseCase
 }

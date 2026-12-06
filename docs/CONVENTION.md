@@ -39,7 +39,9 @@ HTTP adapter speaks the standard library only — handlers are
 `func(http.Handler) http.Handler` — and declares the small interfaces it needs
 (`router.Handle(pattern, handler)`, `pages.ExecuteTemplate`), which bootstrap
 fills with what infrastructure built. Swapping the router touches
-infrastructure only.
+infrastructure only. The Kafka adapter does the same with
+`infrastructure/messaging` (`NewRouter`, the consumer): it registers handlers
+of plain Go types on `router.Handle(topic, handler)`.
 
 | Package | May import | Must not import |
 |---|---|---|
@@ -258,8 +260,44 @@ http/
 
 ### Kafka — `internal/adapters/driving/messageconsumer/`
 
-The consumer handler; it translates messages into calls on use cases, through its
-own interfaces, like any driving adapter.
+Built like the HTTP adapter: it registers its routes, each behind its
+middleware, on the router infrastructure built, and its handlers call use
+cases through their own interfaces.
+
+```
+messageconsumer/
+  event/         handlers, one file per domain (event_game.go): RegisterRoutes, one function per topic
+  dto/           the messages it reads, matching docs/asyncapi.yaml
+  middleware/    shared by every handler: TraceID
+  consumer_handler.go  Register: middleware and every handler, on the router infrastructure built
+```
+
+- The router is `infrastructure/messaging.Router`, the message counterpart of
+  `http.ServeMux`: one handler per topic, and a topic routed twice panics at
+  start-up. The consumer subscribes to its `Topics()` and hands every message
+  to `Dispatch`, so config holds the topic names and no list of subscriptions.
+- The handler type is a function of plain Go types,
+  `func(ctx, key, value []byte, headers map[string]string) error`. The
+  standard library has no message type to share the way HTTP shares
+  `http.Handler`, so infrastructure (`messaging.HandlerFunc`), `middleware`
+  (`HandlerFunc`) and `event` (`handlerFunc`) each declare it as an alias:
+  one type, and no adapter package imports infrastructure.
+- A domain's handler (`event.GameHandler`) holds its use case interface and
+  its topics struct (`GameTopics`, the mirror of `TopicsConfig.Game`, which
+  bootstrap converts whole); `RegisterRoutes` hands each topic and its
+  function to the router, as an HTTP handler hands each path. The function
+  decodes the payload into its `dto` type and calls the use case. Errors of
+  the message layer itself are coded `message.*`.
+- `Register(router, usecases, topics)` is the only list of handlers and wraps
+  each in the middleware; `TraceID` first starts the trace from the
+  `trace_id` header.
+- A message that cannot be handled (malformed payload, use case error)
+  returns an `errs` value; the consumer logs it and marks the message anyway.
+  Shortcut: no retry and no dead-letter topic yet.
+- Delivery is at least once — the consumer starts from the oldest offset, and
+  a committed offset means read, not processed — so a use case a message calls
+  must be safe to repeat. The group id (`MQ_2_GROUP_ID`) is this application's
+  identity; another service reading the same topic uses its own.
 
 Every topic, written or read, is named once — a config key per topic
 (`TopicsConfig`), passed by bootstrap to the publisher and the consumer — and

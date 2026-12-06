@@ -277,3 +277,15 @@ func TestStatusUnmarshalJSONRejectsAnythingButAKnownStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestAnnounceLogsTheGameAsABusinessEvent(t *testing.T) {
+	t.Parallel()
+	log := &spyLog{}
+
+	game.NewService(&fakeRepo{}, &spyEvents{}, log).
+		Announce(context.Background(), &game.Entity{ID: 7, Name: "cup"})
+
+	if len(log.infos) != 1 || log.infos[0] != "game announced" {
+		t.Errorf("logged %q, want one \"game announced\"", log.infos)
+	}
+}

@@ -133,17 +133,6 @@ func (e *env) bool(key string, def bool) bool {
 	return b
 }
 
-// list splits a comma-separated value; empty items are dropped.
-func (e *env) list(key string) []string {
-	var out []string
-	for _, v := range strings.Split(e.str(key, ""), ",") {
-		if v = strings.TrimSpace(v); v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 // loadDotEnv loads the first .env found from the working directory upwards;
 // it never overrides a variable the process already has.
 func loadDotEnv() error {

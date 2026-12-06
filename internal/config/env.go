@@ -27,7 +27,6 @@ const (
 	envMQ1GroupID  string = "MQ_1_GROUP_ID"
 	envMQ1Username string = "MQ_1_USERNAME"
 	envMQ1Password string = "MQ_1_PASSWORD"
-	envMQ1Topics   string = "MQ_1_TOPICS"
 
 	// MQ 2
 	envMQ2Name     string = "MQ_2_NAME"
@@ -37,7 +36,6 @@ const (
 	envMQ2GroupID  string = "MQ_2_GROUP_ID"
 	envMQ2Username string = "MQ_2_USERNAME"
 	envMQ2Password string = "MQ_2_PASSWORD"
-	envMQ2Topics   string = "MQ_2_TOPICS"
 
 	// Topics, one key per topic, named after its event
 	envTopicGameCreated string = "MQ_TOPIC_GAME_CREATED"

@@ -36,6 +36,14 @@ func (s *Service) Make(ctx context.Context, gameData *Entity) error {
 	return nil
 }
 
+// Announce records that a game reached the rest of the system. It only logs,
+// so a message delivered twice does no harm; a reaction that changes state
+// must first check whether it already happened, because the consumer may
+// receive a message more than once.
+func (s *Service) Announce(ctx context.Context, g *Entity) {
+	s.log.Info(ctx, "game announced", "id", g.ID, "name", g.Name)
+}
+
 func (s *Service) GetByID(ctx context.Context, id int) (*Entity, error) {
 	return s.repo.ReadByID(ctx, id)
 }

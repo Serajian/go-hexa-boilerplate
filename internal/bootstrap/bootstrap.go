@@ -17,6 +17,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/jobs"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer/event"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
@@ -27,6 +28,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameevents"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
@@ -49,6 +51,7 @@ type App struct {
 	rateLimiter *registry.RateLimiterRegistry
 	messaging   *registry.MessagingRegistry
 	consumer    *messaging.KafkaConsumer
+	messages    *messaging.Router
 	scheduler   *scheduler.Scheduler
 }
 
@@ -88,8 +91,7 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, rdb, log)
 
 	// 4) initialize message queue
-	handler := messageconsumer.NewHandler()
-	mRegistry, err := registry.NewMessagingRegistry(ctx, cfg.MQ, cfg.App.Name, handler, log)
+	mRegistry, err := registry.NewMessagingRegistry(ctx, cfg.MQ, cfg.App.Name, log)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +119,6 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 
 	// 9) initialize domain services and the use cases built on them
 	app.driving = app.initUseCases(ctx)
-	handler.SetTracer(app.driving.Tracing) // before Start begins consuming
 
 	// 10) initialize httpserver server
 	pages, err := httpserver.Templates()
@@ -141,6 +142,12 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 		return nil, err
 	}
 	app.scheduler = sched
+
+	// 12) initialize the message router; the consumer reads the topics it routes
+	app.messages = messaging.NewRouter()
+	messageconsumer.Register(app.messages, app.driving, messageconsumer.Topics{
+		Game: event.GameTopics(cfg.Topics.Game),
+	})
 
 	app.log.Info(ctx, "finish initializing app")
 
@@ -221,6 +228,7 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		Health:     health.New(boilerplateService),
 		Monitoring: monitoring.New(boilerplateService),
 		GameAdmin:  gameadmin.New(gameService),
+		GameEvents: gameevents.New(gameService),
 		RateLimit:  ratelimit.New(boilerplateService),
 		Tracing:    tracing.New(boilerplateService),
 	}
@@ -236,7 +244,9 @@ func (app *App) Run(ctx context.Context) error {
 	return runAll(ctx, app.log, app.cfg.HTTPServer.ShutdownTimeout,
 		[]component{
 			{name: "http server", run: app.httpServer.Start, stop: app.stopHTTP},
-			{name: "kafka consumer", run: app.consumer.Consume},
+			{name: "kafka consumer", run: func(ctx context.Context) error {
+				return app.consumer.Consume(ctx, app.messages)
+			}},
 			{name: "scheduler", run: func(ctx context.Context) error {
 				app.scheduler.Start(ctx)
 				return nil

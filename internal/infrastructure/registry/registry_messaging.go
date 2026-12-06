@@ -8,8 +8,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
-
-	"github.com/IBM/sarama"
 )
 
 type MessagingRegistry struct {
@@ -24,7 +22,6 @@ func NewMessagingRegistry(
 	ctx context.Context,
 	cfgs []config.MQConfig,
 	source string,
-	handler sarama.ConsumerGroupHandler,
 	log *logger.Logger,
 ) (*MessagingRegistry, error) {
 	mqRegistry := &MessagingRegistry{
@@ -58,9 +55,7 @@ func NewMessagingRegistry(
 					Port:    mqCFG.Port(),
 					Address: mqCFG.Address(),
 					GroupID: mqCFG.GroupID(),
-					Topics:  mqCFG.Topics(),
 				},
-				Handler: handler,
 			}
 			if err := consumer.Connect(ctx); err != nil {
 				return nil, err

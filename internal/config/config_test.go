@@ -43,7 +43,6 @@ func TestLoadReadsTheValuesThatAreSet(t *testing.T) {
 		envAppPort:             "8080",
 		envAppIsMaster:         "true",
 		envHTTPTimeoutShutdown: "3",
-		envMQ1Topics:           " a, ,b ",
 	}))
 	if err != nil {
 		t.Fatalf("load = %v, want no error", err)
@@ -58,9 +57,6 @@ func TestLoadReadsTheValuesThatAreSet(t *testing.T) {
 	}
 	if cfg.HTTPServer.ShutdownTimeout != 3*time.Second {
 		t.Errorf("shutdown = %v, want 3s", cfg.HTTPServer.ShutdownTimeout)
-	}
-	if got := cfg.MQ[0].Topics(); len(got) != 2 || got[0] != "a" || got[1] != "b" {
-		t.Errorf("topics = %q, want [a b] with blanks dropped", got)
 	}
 }
 
