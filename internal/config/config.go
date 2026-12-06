@@ -6,6 +6,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,6 +157,24 @@ func (e *env) bool(key string, def bool) bool {
 		return def
 	}
 	return b
+}
+
+// networks returns key as a list of networks, separated by commas, or nil when
+// it is unset or empty. The network of every address is an error.
+func (e *env) networks(key string) []netip.Prefix {
+	var list []netip.Prefix
+	for v := range strings.SplitSeq(e.str(key, ""), ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		network, err := netip.ParsePrefix(v)
+		if err != nil || network.Bits() == 0 {
+			e.fail(key, fmt.Sprintf("%q is not a network, such as 10.0.0.0/8 or 10.0.0.9/32", v))
+		}
+		list = append(list, network)
+	}
+	return list
 }
 
 // loadDotEnv loads the first .env found from the working directory upwards;

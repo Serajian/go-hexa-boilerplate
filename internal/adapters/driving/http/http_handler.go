@@ -6,6 +6,7 @@ package http
 import (
 	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
@@ -23,14 +24,15 @@ type router interface {
 	Handler(r *http.Request) (h http.Handler, pattern string)
 }
 
-// Options are what the HTTP layer gets from infrastructure besides the router;
-// bootstrap fills them.
+// Options are what the HTTP layer gets from infrastructure and the configuration
+// besides the router; bootstrap fills them.
 type Options struct {
 	Docs    http.Handler // serves Swagger under /api/swagger/; nil turns it off
 	Metrics http.Handler // serves the metrics at /api/metrics; nil turns it off
 	Pages   interface {  // the HTML templates of the web pages
 		ExecuteTemplate(w io.Writer, name string, data any) error
 	}
+	TrustedProxies []netip.Prefix // the networks of the proxies in front of the app
 }
 
 // Register mounts every route on r. Call it before the server starts.
@@ -60,7 +62,10 @@ func Register(r router, usecases *driving.Container, opts Options) {
 	system.NewWebHandler(opts.Pages).RegisterRoutes(public)
 	system.NewBoilerplateHandler(usecases.Health).RegisterRoutes(public)
 
-	v1 := append(base[:len(base):len(base)], middleware.RateLimit(usecases.RateLimit))
+	v1 := append(
+		base[:len(base):len(base)],
+		middleware.RateLimit(usecases.RateLimit, opts.TrustedProxies),
+	)
 	api.NewGameAdminHandler(usecases.GameAdmin).RegisterRoutes(group("/api/v1/admin/game", v1))
 
 	r.Handle(catchAll, chain(noRoute(r), base))

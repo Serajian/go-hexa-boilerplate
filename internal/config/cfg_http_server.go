@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"strconv"
 	"time"
 )
@@ -9,6 +10,8 @@ import (
 // bounds the shutdown of the whole app. ShutdownDrain is how long the server
 // keeps answering after readiness turns 503, so a load balancer stops routing
 // here first; it is spent inside ShutdownTimeout, so it must be shorter.
+// TrustedProxies are the networks of the proxies in front of the app, whose word
+// for a client's address is taken.
 type HTTPServerConfig struct {
 	Port            int
 	ReadTimeout     time.Duration
@@ -16,6 +19,7 @@ type HTTPServerConfig struct {
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
 	ShutdownDrain   time.Duration
+	TrustedProxies  []netip.Prefix
 }
 
 func (s HTTPServerConfig) Address() string { return ":" + strconv.Itoa(s.Port) }
@@ -35,6 +39,7 @@ func initHTTPServerConfig(e *env, port int) HTTPServerConfig {
 		IdleTimeout:     seconds(envHTTPTimeoutIdle),
 		ShutdownTimeout: seconds(envHTTPTimeoutShutdown),
 		ShutdownDrain:   time.Duration(e.int(envHTTPShutdownDrain, 0)) * time.Second,
+		TrustedProxies:  e.networks(envHTTPTrustedProxies),
 	}
 	if cfg.ShutdownDrain > 0 && cfg.ShutdownDrain >= cfg.ShutdownTimeout {
 		e.fail(envHTTPShutdownDrain, "must be shorter than "+envHTTPTimeoutShutdown)

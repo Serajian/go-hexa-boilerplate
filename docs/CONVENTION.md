@@ -228,7 +228,9 @@ http/
   checks it with the DTO's `Validate()`; the `binding:"required"` tags only mark
   required fields in Swagger.
 - Routes are attached in `http_handler.go`: public routes under `/api`, versioned
-  routes under `/api/v1` (rate-limited), admin routes under `/api/v1/admin/<resource>`.
+  routes under `/api/v1` (rate-limited by client address, which a proxy in front of
+  the app hides unless `HTTP_SERVER_TRUSTED_PROXIES` names its network), admin routes
+  under `/api/v1/admin/<resource>`.
   `Register` ends with the catch-all `/`, so a request no route takes is answered
   like any failure: 404, or 405 when its URL has a route for another method.
 - Request and response types live in `v<n>/dto/dto_<resource>.go`, named

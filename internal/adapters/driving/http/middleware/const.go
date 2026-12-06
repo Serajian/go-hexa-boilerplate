@@ -11,3 +11,7 @@ const otherMethod = "other"
 // traceHeader carries the trace id on HTTP requests and responses; outbound
 // calls send the same header (internal/infrastructure/traceid.HTTPHeader).
 const traceHeader = "X-Trace-ID"
+
+// forwardedHeader lists the addresses a request came through: each proxy adds,
+// at the end, the one that called it.
+const forwardedHeader = "X-Forwarded-For"

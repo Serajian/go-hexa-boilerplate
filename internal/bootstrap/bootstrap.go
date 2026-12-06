@@ -133,7 +133,11 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	if err != nil {
 		return nil, err
 	}
-	httpOpts := http.Options{Pages: pages, Metrics: app.metrics.Handler()}
+	httpOpts := http.Options{
+		Pages:          pages,
+		Metrics:        app.metrics.Handler(),
+		TrustedProxies: cfg.HTTPServer.TrustedProxies,
+	}
 	if !cfg.App.Stage.IsProd() {
 		httpOpts.Docs = httpserver.Docs(cfg.App.AdminToken)
 	}

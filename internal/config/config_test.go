@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -176,6 +177,13 @@ func TestLoadRejectsAValueThatIsNotAllowed(t *testing.T) {
 		{envMQ2Type, "Consumer"},
 		{envMQ1Name, ""},
 		{envMQ2Name, ""},
+		{envHTTPTrustedProxies, "nginx"},
+		{envHTTPTrustedProxies, "10.0.0.9"},
+		{envHTTPTrustedProxies, "10.0.0.0/33"},
+		{envHTTPTrustedProxies, "10.0.0.0/8 172.16.0.0/12"},
+		{envHTTPTrustedProxies, "10.0.0.0/8,nginx"},
+		{envHTTPTrustedProxies, "0.0.0.0/0"}, // would trust every client
+		{envHTTPTrustedProxies, "::/0"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Parallel()
@@ -285,5 +293,25 @@ func TestLoadReadsADrainShorterThanTheShutdownTimeout(t *testing.T) {
 
 	if cfg.HTTPServer.ShutdownDrain != 5*time.Second {
 		t.Errorf("drain = %v, want 5s", cfg.HTTPServer.ShutdownDrain)
+	}
+}
+
+func TestLoadReadsTheTrustedProxies(t *testing.T) {
+	t.Parallel()
+	ten, v6 := netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("fd00::/8")
+	for value, want := range map[string][]netip.Prefix{
+		"":                         nil,
+		" ":                        nil,
+		"10.0.0.0/8":               {ten},
+		" 10.0.0.0/8 , fd00::/8 ,": {ten, v6},
+	} {
+		cfg, err := load(from(map[string]string{envAppEnv: "local", envHTTPTrustedProxies: value}))
+		if err != nil {
+			t.Errorf("load with %s=%q = %v, want no error", envHTTPTrustedProxies, value, err)
+			continue
+		}
+		if got := cfg.HTTPServer.TrustedProxies; !slices.Equal(got, want) {
+			t.Errorf("%s=%q gives %v, want %v", envHTTPTrustedProxies, value, got, want)
+		}
 	}
 }
