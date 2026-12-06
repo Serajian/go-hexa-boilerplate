@@ -221,8 +221,7 @@ docker-build: ## [Docker] Build Docker image
 
 .PHONY: gen-ports
 gen-ports: ## [Docker] Generate docker env file (ports + app name)
-	@chmod +x scripts/gen-ports-env.sh
-	@APP_NAME=$(APP_NAME) ./scripts/gen-ports-env.sh $(BASE_PORT) $(DOCKER_ENV_FILE)
+	@APP_NAME=$(APP_NAME) $(DOCKER_DIR)/gen-ports.sh $(BASE_PORT) $(DOCKER_ENV_FILE)
 
 .PHONY: docker-up
 docker-up: gen-ports ## [Docker] Start docker-compose

@@ -1,7 +1,7 @@
 # The local stack. Run it through make, which writes the ports into .env first:
 #   make docker-up       infrastructure only; run the app on the host (make run)
 #   make docker-up-app   infrastructure and the app in a container
-# Host ports come from deployment/docker/.env (scripts/gen-ports-env.sh, from BASE_PORT).
+# Host ports come from deployment/docker/.env, written by gen-ports.sh beside this file from BASE_PORT.
 # Credentials here are for this local stack only.
 name: "${APP_NAME:-boiler}"
 

@@ -101,6 +101,7 @@ curl -s http://localhost:2010/api/hc
 │   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
 │       ├── Dockerfile                # ساخت image اپ (context: ریشه‌ی repo، .dockerignore در ریشه)
 │       ├── docker-compose.yml        # استک لوکال: postgres/redis/kafka/monitoring؛ اپ پشت profile app
+│       ├── gen-ports.sh              # پورت‌های استک را از BASE_PORT در deployment/docker/.env می‌نویسد
 │       ├── prometheus                # کانفیگ Prometheus
 │       │   └── prometheus.yml        # scrape targets: اپ، exporterها
 │       ├── promtail                  # کانفیگ Promtail برای جمع‌آوری لاگ
@@ -166,8 +167,6 @@ curl -s http://localhost:2010/api/hc
 ├── public                            # assetهای عمومی (static/templates)
 │   └── templates
 │       └── index.html                # template استاتیک/SSR (اگر استفاده شود)
-└── scripts                           # اسکریپت‌های کمکی
-    └── gen-ports-env.sh              # تولید env/portها یا helper برای dev/deploy
 
 78 directories, 79 files              # خروجی آماری tree
 ```
