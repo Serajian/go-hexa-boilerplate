@@ -6,7 +6,6 @@ const (
 	envAppIsMaster   string = "APP_IS_MASTER"
 	envAppLogLevel   string = "APP_LOG_LEVEL"
 	envAppPort       string = "APP_PORT"
-	envAppSecretSalt string = "APP_SECRET_SALT"
 	envAppAdminToken string = "APP_ADMIN_TOKEN"
 	envAppTimezone   string = "APP_TIMEZONE"
 )

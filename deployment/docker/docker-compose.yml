@@ -205,7 +205,6 @@ services:
       APP_PORT: 8080
       APP_LOG_LEVEL: debug
       APP_IS_MASTER: "true"
-      APP_SECRET_SALT: local_salt
       APP_ADMIN_TOKEN: admin # the Swagger UI password (user admin)
       APP_TIMEZONE: Asia/Tehran
 

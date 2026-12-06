@@ -7,7 +7,6 @@ type DatabaseConfig struct {
 	User     string
 	Password string
 	Name     string
-	KeySpace string
 	SSL      bool
 }
 

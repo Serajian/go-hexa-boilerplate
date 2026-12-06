@@ -83,7 +83,6 @@ curl -s http://localhost:2010/api/hc
 | `MQ_2_TYPE` | `consumer` | kafka consumer adapter type |
 | `MQ_2_GROUP_ID` | `kharazmi_group` | consumer group id |
 
-`Note`: current code reads `APP_SECRET_SALT_KEY`, but `.env.example` defines `APP_SECRET_SALT`.
 
 ---
 

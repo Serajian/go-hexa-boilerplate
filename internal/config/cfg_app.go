@@ -9,7 +9,6 @@ type AppConfig struct {
 	IsMaster   bool
 	LogLevel   string // trace, debug, info, warn, error; empty: by stage
 	Port       int
-	SecretSalt string
 	AdminToken string // basic-auth password of the Swagger UI outside local
 	Timezone   string // IANA name; scheduled jobs run in it
 }
@@ -49,7 +48,6 @@ func initAppConfig(e *env, stage Stage) AppConfig {
 		IsMaster:   e.bool(envAppIsMaster, false),
 		LogLevel:   e.str(envAppLogLevel, ""),
 		Port:       e.int(envAppPort, 2020),
-		SecretSalt: e.str(envAppSecretSalt, ""),
 		AdminToken: e.str(envAppAdminToken, ""),
 		Timezone:   e.str(envAppTimezone, "Asia/Tehran"),
 	}

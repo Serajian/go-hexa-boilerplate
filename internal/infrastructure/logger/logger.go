@@ -79,14 +79,6 @@ func (l *Logger) Error(ctx context.Context, msg string, keyVals ...any) {
 	l.emit(ctx, l.zl.Error(), msg, keyVals)
 }
 
-func (l *Logger) Fatal(ctx context.Context, msg string, keyVals ...any) {
-	l.emit(ctx, l.zl.Fatal(), msg, keyVals)
-}
-
-func (l *Logger) Panic(ctx context.Context, msg string, keyVals ...any) {
-	l.emit(ctx, l.zl.Panic(), msg, keyVals)
-}
-
 func (l *Logger) emit(ctx context.Context, event *zerolog.Event, msg string, keyVals []any) {
 	if ctx != nil {
 		if id := traceid.Get(ctx); id != "" && !hasKey(keyVals, traceIDField) {
