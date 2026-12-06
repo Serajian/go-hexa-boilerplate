@@ -41,10 +41,10 @@ type Signer struct {
 	parser *gojwt.Parser
 }
 
-// New returns a Signer configured from the environment; it fails on a config
-// that would make tokens unsafe, so the app does not start with one.
-func New() (*Signer, error) {
-	return newSigner(*config.JWT(), time.Now)
+// New returns a Signer over cfg; it fails on a config that would make tokens
+// unsafe, so the app does not start with one.
+func New(cfg config.JWTConfig) (*Signer, error) {
+	return newSigner(cfg, time.Now)
 }
 
 func newSigner(cfg config.JWTConfig, now func() time.Time) (*Signer, error) {

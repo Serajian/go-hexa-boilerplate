@@ -17,8 +17,12 @@ type MessagingRegistry struct {
 	receiver  map[string]*messaging.KafkaConsumer
 }
 
+// NewMessagingRegistry connects every producer and consumer in cfgs; source is
+// the service name the producers send with each message.
 func NewMessagingRegistry(
 	ctx context.Context,
+	cfgs []config.MQConfig,
+	source string,
 	handler sarama.ConsumerGroupHandler,
 	log *logger.Logger,
 ) (*MessagingRegistry, error) {
@@ -28,7 +32,7 @@ func NewMessagingRegistry(
 		receiver:  make(map[string]*messaging.KafkaConsumer),
 	}
 
-	for _, mqCFG := range config.MQ() {
+	for _, mqCFG := range cfgs {
 		switch mqCFG.Type() {
 		case "producer":
 			producer := &messaging.KafkaProducer{
@@ -37,6 +41,7 @@ func NewMessagingRegistry(
 					Name:    mqCFG.Name(),
 					Port:    mqCFG.Port(),
 					Address: mqCFG.Address(),
+					Source:  source,
 				},
 			}
 			if err := producer.Connect(ctx); err != nil {

@@ -36,7 +36,12 @@ func run() int {
 	// after the first signal, a second one kills the process at once
 	context.AfterFunc(ctx, stop)
 
-	appCfg := config.App()
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	appCfg := cfg.App
 
 	log, err := logger.New(logger.Config{
 		Level: appCfg.LogLevel,
@@ -55,7 +60,7 @@ func run() int {
 		"stage", appCfg.Stage,
 	)
 
-	app, err := bootstrap.Initialize(ctx, log)
+	app, err := bootstrap.Initialize(ctx, cfg, log)
 	if err != nil {
 		log.Error(ctx, "bootstrap initialize", "error", err.Error())
 		return 1

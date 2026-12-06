@@ -15,7 +15,7 @@ type HTTPServerRegistry struct {
 
 func NewHTTPServerRegistry(
 	handler http.Handler,
-	cfg *config.HTTPServerConfig,
+	cfg config.HTTPServerConfig,
 	log *logger.Logger,
 ) *HTTPServerRegistry {
 	return &HTTPServerRegistry{server: httpserver.New(handler, cfg, log)}

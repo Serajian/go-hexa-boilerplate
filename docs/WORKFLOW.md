@@ -172,8 +172,12 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 From the environment:
 
 1. Constant in `internal/config/env.go`: `env<Area><Name> string = "<AREA>_<NAME>"`.
-2. Field in `internal/config/cfg_<area>.go`, read in `init<Area>Config()`.
-3. The same key with an example value in `.env.example`.
+2. Field in `internal/config/cfg_<area>.go`, read in `init<Area>Config(e)` with
+   `e.str`/`e.int`/`e.bool`/`e.list`; a rule across keys or stages goes in
+   `validate`. Add a case to `config_test.go`.
+3. Pass it from `bootstrap` to the constructor that uses it (`cfg.<Area>.<Field>`);
+   the user never imports `internal/config` to read it.
+4. The same key with an example value in `.env.example`.
 
 Fixed in code: a constant in `const.go` of the package that uses it — never in
 `internal/config`.
@@ -252,7 +256,7 @@ A database, cache, queue, external API, limiter — anything new. Example: an
    `Authorization: Bearer <token>`, calls the use case, stores the principal with
    `reqctx.SetUser`, and answers `httpres.Err` on failure. Handlers read
    `reqctx.User(ctx)` and pass the user id in the use case's input (CONVENTION §5).
-5. **Bootstrap** — `jwt.New()` (it fails on an unsafe config, so the app does not
+5. **Bootstrap** — `jwt.New(cfg.JWT)` (it fails on an unsafe config, so the app does not
    start), then the adapter, then the service.
 6. A new claim is a field in `jwt.Claims` and its wire form, with a test.
 

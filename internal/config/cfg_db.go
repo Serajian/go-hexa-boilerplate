@@ -11,30 +11,30 @@ type DatabaseConfig struct {
 	SSL      bool
 }
 
-func initDatabasesCFG() []DatabaseConfig {
+func initDatabasesConfig(e *env) []DatabaseConfig {
 	return []DatabaseConfig{
-		getDB1CFG(),
-		getDB2CFG(),
+		getDB1Config(e),
+		getDB2Config(e),
 	}
 }
 
-func getDB1CFG() DatabaseConfig {
+func getDB1Config(e *env) DatabaseConfig {
 	return DatabaseConfig{
-		Typ:      getEnv(envDB1Type, "postgres"),
-		Host:     getEnv(envDB1Host, "127.0.0.1"),
-		Name:     getEnv(envDB1Name, "postgres"),
-		Port:     getEnvAsInt(envDB1Port, 5432),
-		User:     getEnv(envDB1User, "postgres"),
-		Password: getEnv(envDB1Password, ""),
-		SSL:      getEnvAsBool(envDB1SSL, false),
+		Typ:      e.str(envDB1Type, "postgres"),
+		Host:     e.str(envDB1Host, "127.0.0.1"),
+		Name:     e.str(envDB1Name, "postgres"),
+		Port:     e.int(envDB1Port, 5432),
+		User:     e.str(envDB1User, "postgres"),
+		Password: e.str(envDB1Password, ""),
+		SSL:      e.bool(envDB1SSL, false),
 	}
 }
 
-func getDB2CFG() DatabaseConfig {
+func getDB2Config(e *env) DatabaseConfig {
 	return DatabaseConfig{
-		Typ:      getEnv(envDB2Type, "redis"),
-		Host:     getEnv(envDB2Host, "127.0.0.1"),
-		Port:     getEnvAsInt(envDB2Port, 6379),
-		Password: getEnv(envDB2Password, ""),
+		Typ:      e.str(envDB2Type, "redis"),
+		Host:     e.str(envDB2Host, "127.0.0.1"),
+		Port:     e.int(envDB2Port, 6379),
+		Password: e.str(envDB2Password, ""),
 	}
 }

@@ -28,12 +28,16 @@ type store interface {
 	Close(ctx context.Context) error
 }
 
-// NewDBRegistry connects, migrates and pings every database in config.
-func NewDBRegistry(ctx context.Context, log *logger.Logger) (*DBRegistry, error) {
+// NewDBRegistry connects, migrates and pings every database in cfgs.
+func NewDBRegistry(
+	ctx context.Context,
+	cfgs []config.DatabaseConfig,
+	log *logger.Logger,
+) (*DBRegistry, error) {
 	log.Info(ctx, "Initializing database registry")
 
 	r := &DBRegistry{log: log}
-	for _, dbCFG := range config.Databases() {
+	for _, dbCFG := range cfgs {
 		var db store
 		switch dbCFG.Typ {
 		case "postgres":

@@ -32,6 +32,7 @@ import (
 
 // App encapsulates the application's core services.
 type App struct {
+	cfg         *config.Config
 	log         *logger.Logger
 	metrics     *metrics.Registry
 	repo        *driven.Repository
@@ -50,8 +51,8 @@ type App struct {
 
 // Initialize sets up the application's core services. When it fails it closes
 // whatever it had already opened.
-func Initialize(ctx context.Context, log *logger.Logger) (_ *App, err error) {
-	app := &App{log: log}
+func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ *App, err error) {
+	app := &App{cfg: cfg, log: log}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, app.close(ctx))
@@ -62,7 +63,7 @@ func Initialize(ctx context.Context, log *logger.Logger) (_ *App, err error) {
 	app.metrics = metrics.New()
 
 	// 1) initialize databases
-	dbRegistry, err := registry.NewDBRegistry(ctx, log)
+	dbRegistry, err := registry.NewDBRegistry(ctx, cfg.Databases, log)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func Initialize(ctx context.Context, log *logger.Logger) (_ *App, err error) {
 
 	// 4) initialize message queue
 	handler := messageconsumer.NewHandler()
-	mRegistry, err := registry.NewMessagingRegistry(ctx, handler, log)
+	mRegistry, err := registry.NewMessagingRegistry(ctx, cfg.MQ, cfg.App.Name, handler, log)
 	if err != nil {
 		return nil, err
 	}
@@ -116,15 +117,19 @@ func Initialize(ctx context.Context, log *logger.Logger) (_ *App, err error) {
 	handler.SetTracer(app.driving.Tracing) // before Start begins consuming
 
 	// 10) initialize httpserver server
-	handlerHTTP, err := http.NewGinAdapter(app.driving)
+	handlerHTTP, err := http.NewGinAdapter(app.driving, http.Options{
+		Debug:        cfg.App.Debug,
+		Docs:         !cfg.App.Stage.IsProd(),
+		DocsPassword: cfg.App.AdminToken,
+	})
 	if err != nil {
 		return nil, err
 	}
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, config.HTTPServer(), log)
+	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, cfg.HTTPServer, log)
 	app.httpServer = httpRegistry
 
 	// 11) initialize the scheduler and register the jobs on it
-	sched, err := scheduler.New(log)
+	sched, err := scheduler.New(cfg.App.Timezone, cfg.App.IsMaster, log)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +224,7 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 func (app *App) Run(ctx context.Context) error {
 	app.log.Info(ctx, "starting application")
 
-	return runAll(ctx, app.log, config.HTTPServer().ShutdownTimeout(),
+	return runAll(ctx, app.log, app.cfg.HTTPServer.ShutdownTimeout,
 		[]component{
 			{name: "http server", run: app.httpServer.Start, stop: app.httpServer.Stop},
 			{name: "kafka consumer", run: app.consumer.Consume},

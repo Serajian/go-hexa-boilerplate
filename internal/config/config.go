@@ -1,9 +1,11 @@
+// Package config reads every value the service takes from the environment.
+// main calls Load once and hands the parts to bootstrap; nothing else reads
+// the environment, and there is no package-level state.
 package config
 
 import (
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,103 +14,117 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func init() {
-	log.SetPrefix("[config] ")
-
-	stage, err := initStage()
-	if err != nil {
-		log.Fatal("stage: ", err)
-	}
-	log.Println("stage:", stage)
-
-	if stage.IsLocal() {
-		if err = loadDotEnv(); err != nil {
-			log.Fatal(err)
-		}
-		log.Println(".env file loaded")
-	}
-
-	app := initAppCFG(stage)
-	instance = &Config{
-		app:        app,
-		jwt:        initJWTConfig(app.Name),
-		httpServer: initHTTPServerCFG(),
-		databases:  initDatabasesCFG(),
-		mq:         initMessageQueueCFG(),
-	}
-
-	checkInstance()
-
-	log.Println("initialized successfully")
-}
-
-func App() *AppConfig { return instance.app }
-
-func JWT() *JWTConfig { return instance.jwt }
-
-func HTTPServer() *HTTPServerConfig { return instance.httpServer }
-
-func Databases() []DatabaseConfig {
-	dst := make([]DatabaseConfig, len(instance.databases))
-	copy(dst, instance.databases)
-	return dst
-}
-
-func MQ() []MQConfig {
-	dst := make([]MQConfig, len(instance.mq))
-	for i := range instance.mq {
-		dst[i] = instance.mq[i]
-		if instance.mq[i].topics != nil {
-			dst[i].topics = append([]string(nil), instance.mq[i].topics...)
-		}
-	}
-	return dst
-}
-
-var instance *Config
-
 // Config holds every value the service reads from the environment. Fixed
 // values live beside the package that uses them, in its const.go.
 type Config struct {
-	app        *AppConfig
-	jwt        *JWTConfig
-	httpServer *HTTPServerConfig
-	databases  []DatabaseConfig
-	mq         []MQConfig
+	App        AppConfig
+	JWT        JWTConfig
+	HTTPServer HTTPServerConfig
+	Databases  []DatabaseConfig
+	MQ         []MQConfig
 }
 
-func checkInstance() {
-	if instance == nil {
-		log.Panic("instance not initialized")
-	}
-}
-
-func lookupEnv(key string) (string, bool) { return os.LookupEnv(key) }
-
-func getEnv(key, defaultValue string) string {
-	if value, exists := lookupEnv(key); exists {
-		return value
-	}
-	return defaultValue
-}
-
-func getEnvAsInt(key string, defaultValue int) int {
-	valueStr := getEnv(key, "")
-	if valueStr == "" {
-		return defaultValue
-	}
-	value, err := strconv.Atoi(valueStr)
+// Load reads the configuration. The stage comes from the process environment;
+// on local, .env is loaded before the rest is read. A value that is set but
+// cannot be parsed, or one that is required and missing, is an error: Load
+// reports all of them at once, each naming its key.
+func Load() (*Config, error) {
+	stage, err := readStage(os.LookupEnv)
 	if err != nil {
-		log.Printf("invalid int for %s=%q, using default=%d: %v", key, valueStr, defaultValue, err)
-		return defaultValue
+		return nil, err
 	}
-	return value
+	if stage.IsLocal() {
+		if err := loadDotEnv(); err != nil {
+			return nil, err
+		}
+	}
+	return load(os.LookupEnv)
 }
 
-// getEnvAsList splits a comma-separated value; empty items are dropped.
-func getEnvAsList(key string) []string {
+// load builds the configuration from lookup; tests pass a map instead of the
+// process environment.
+func load(lookup func(string) (string, bool)) (*Config, error) {
+	stage, err := readStage(lookup)
+	if err != nil {
+		return nil, err
+	}
+
+	e := &env{lookup: lookup}
+	app := initAppConfig(e, stage)
+	cfg := &Config{
+		App:        app,
+		JWT:        initJWTConfig(e, app.Name),
+		HTTPServer: initHTTPServerConfig(e, app.Port),
+		Databases:  initDatabasesConfig(e),
+		MQ:         initMQConfig(e),
+	}
+	validate(e, cfg)
+
+	if err := errors.Join(e.errs...); err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	return cfg, nil
+}
+
+// validate checks the rules that span keys or depend on the stage.
+func validate(e *env, cfg *Config) {
+	// Swagger is served, behind basic auth, everywhere but prod; local may leave it open.
+	if !cfg.App.Stage.IsLocal() && !cfg.App.Stage.IsProd() && cfg.App.AdminToken == "" {
+		e.fail(envAppAdminToken, "required on stage "+string(cfg.App.Stage))
+	}
+}
+
+// env reads keys through lookup and collects every problem instead of
+// stopping at the first, or hiding it behind a default.
+type env struct {
+	lookup func(string) (string, bool)
+	errs   []error
+}
+
+func (e *env) fail(key, problem string) {
+	e.errs = append(e.errs, fmt.Errorf("%s: %s", key, problem))
+}
+
+// str returns the value of key, or def when it is not set.
+func (e *env) str(key, def string) string {
+	if v, ok := e.lookup(key); ok {
+		return v
+	}
+	return def
+}
+
+// int returns key as an int, or def when it is unset or empty.
+func (e *env) int(key string, def int) int {
+	v := strings.TrimSpace(e.str(key, ""))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		e.fail(key, fmt.Sprintf("%q is not an integer", v))
+		return def
+	}
+	return n
+}
+
+// bool returns key as a bool, or def when it is unset or empty.
+func (e *env) bool(key string, def bool) bool {
+	v := strings.TrimSpace(e.str(key, ""))
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		e.fail(key, fmt.Sprintf("%q is not a boolean", v))
+		return def
+	}
+	return b
+}
+
+// list splits a comma-separated value; empty items are dropped.
+func (e *env) list(key string) []string {
 	var out []string
-	for _, v := range strings.Split(getEnv(key, ""), ",") {
+	for _, v := range strings.Split(e.str(key, ""), ",") {
 		if v = strings.TrimSpace(v); v != "" {
 			out = append(out, v)
 		}
@@ -116,42 +132,23 @@ func getEnvAsList(key string) []string {
 	return out
 }
 
-func getEnvAsBool(key string, defaultValue bool) bool {
-	valueStr := getEnv(key, "")
-	if valueStr == "" {
-		return defaultValue
-	}
-	value, err := strconv.ParseBool(valueStr)
-	if err != nil {
-		log.Printf("invalid bool for %s=%q, using default=%v: %v", key, valueStr, defaultValue, err)
-		return defaultValue
-	}
-	return value
-}
-
+// loadDotEnv loads the first .env found from the working directory upwards;
+// it never overrides a variable the process already has.
 func loadDotEnv() error {
-	if err := godotenv.Load(); err == nil {
-		return nil
-	}
-
 	wd, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("get working directory: %w", err)
+		return fmt.Errorf("config: working directory: %w", err)
 	}
-
 	for dir := wd; ; dir = filepath.Dir(dir) {
-		envPath := filepath.Join(dir, ".env")
-		if _, statErr := os.Stat(envPath); statErr == nil {
-			if loadErr := godotenv.Load(envPath); loadErr == nil {
-				return nil
+		path := filepath.Join(dir, ".env")
+		if _, err := os.Stat(path); err == nil {
+			if err := godotenv.Load(path); err != nil {
+				return fmt.Errorf("config: load %s: %w", path, err)
 			}
+			return nil
 		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
+		if filepath.Dir(dir) == dir {
+			return errors.New("config: no .env found on stage local")
 		}
 	}
-
-	return errors.New("error loading .env file")
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
-	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -19,21 +18,27 @@ import (
 type GinAdapter struct {
 	Engine   *gin.Engine
 	usecases *driving.Container
+	opts     Options
 }
 
-func NewGinAdapter(usecases *driving.Container) (*GinAdapter, error) {
-	engine, err := ginEngine()
+// Options are the settings of the HTTP layer; bootstrap fills them from config.
+type Options struct {
+	Debug        bool   // gin debug mode and its request logger
+	Docs         bool   // serve Swagger under /api/swagger
+	DocsPassword string // basic-auth password of user "admin" for Swagger
+}
+
+func NewGinAdapter(usecases *driving.Container, opts Options) (*GinAdapter, error) {
+	engine, err := ginEngine(opts.Debug)
 	if err != nil {
 		return nil, err
 	}
-	adapter := &GinAdapter{Engine: engine, usecases: usecases}
+	adapter := &GinAdapter{Engine: engine, usecases: usecases, opts: opts}
 	adapter.handleRoutes()
 	return adapter, nil
 }
 
-func ginEngine() (*gin.Engine, error) {
-	isDebug := config.App().Debug
-
+func ginEngine(isDebug bool) (*gin.Engine, error) {
 	mode := gin.ReleaseMode
 	if isDebug {
 		mode = gin.DebugMode
@@ -80,13 +85,13 @@ func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 }
 
 func (g *GinAdapter) registerDocRoutes(apiGroup *gin.RouterGroup) {
-	if config.App().Stage.IsProd() {
+	if !g.opts.Docs {
 		return
 	}
 
 	swaggerGroup := apiGroup.Group(
 		"/swagger",
-		gin.BasicAuth(gin.Accounts{"admin": config.App().AdminToken}),
+		gin.BasicAuth(gin.Accounts{"admin": g.opts.DocsPassword}),
 	)
 
 	swaggerGroup.GET("/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

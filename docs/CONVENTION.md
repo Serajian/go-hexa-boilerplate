@@ -36,9 +36,9 @@ jobs) into them.
 | `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
-| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*`, `internal/config` | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
+| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*` | `internal/core/...`, driven adapters, `internal/infrastructure/...`, `internal/config` (settings come as constructor arguments) |
 | `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
-| `internal/infrastructure/...` | `internal/config`, other infrastructure packages, `pkg/*` | core, use cases, adapters |
+| `internal/infrastructure/...` | `internal/config` (its types only, received from bootstrap), other infrastructure packages, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
 | `pkg/...` | stdlib, third-party | `internal/...` |
@@ -396,15 +396,24 @@ Two kinds of value, two places:
 | read from the environment | `internal/config`, one `cfg_<area>.go` per area | DB host, HTTP timeouts, Kafka topics, JWT signature |
 | fixed in code (tuning, keys, defaults) | `const.go` beside the package that uses it | `cacher/const.go` (ristretto sizes, TTL tiers, invalidation keys), `ratelimiter/const.go` |
 
-- `internal/config` is the only package that reads the environment. A
-  `cfg_<area>.go` holds the `<Area>Config` struct and its `init<Area>Config()`;
-  key names are constants in `env.go` (`env<Area><Name>`), read with `getEnv`,
-  `getEnvAsInt`, `getEnvAsBool`, `getEnvAsList`.
-- The app's own settings, stage included, are `config.App()`; the stage comes from
-  `APP_ENV` (fallback `BART_ENV`), read from the process environment **before**
+- `internal/config` is the only package that reads the environment, and only when
+  `main` calls `config.Load()`: there is no `init()` and no package-level state.
+  `main` passes the `*config.Config` to `bootstrap.Initialize`, which hands each
+  constructor the part it needs (`cfg.Databases`, `cfg.App.Timezone`, …). Nothing
+  else reaches for config.
+- A `cfg_<area>.go` holds the `<Area>Config` struct and its
+  `init<Area>Config(e *env)`; key names are constants in `env.go`
+  (`env<Area><Name>`), read with `e.str`, `e.int`, `e.bool`, `e.list`.
+- The stage comes from `APP_ENV`, read from the process environment **before**
   `.env` is loaded — `.env` is loaded only when the stage is `local`.
-- `internal/infrastructure/<x>` reads its env values from `internal/config` and its
-  fixed values from its own `const.go`.
+- A default applies only to a key that is not set. A value that is set but does
+  not parse is an error, never silently replaced by the default. Rules that span
+  keys or depend on the stage go in `validate` (e.g. `APP_ADMIN_TOKEN` is
+  required on `test` and `dev`, where Swagger is served). `Load` returns every
+  problem at once, each naming its key.
+- Config is tested through `load(lookup)` with a map, never the real environment.
+- `internal/infrastructure/<x>` receives its env values as constructor arguments
+  (config types are fine) and keeps its fixed values in its own `const.go`.
 - `pkg/`, `logger`, `traceid` and `metrics` never import `internal/config`; they get
   their settings as arguments (`logger.Config{Level: …, Local: …}`).
 - Every key read by the code exists in `.env.example`, with the same name.

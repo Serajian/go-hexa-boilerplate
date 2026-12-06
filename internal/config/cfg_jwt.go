@@ -14,11 +14,11 @@ type JWTConfig struct {
 	ValidDuration time.Duration
 }
 
-func initJWTConfig(issuer string) *JWTConfig {
-	return &JWTConfig{
-		Signature:     []byte(strings.TrimSpace(getEnv(envJWTSignature, ""))),
+func initJWTConfig(e *env, issuer string) JWTConfig {
+	return JWTConfig{
+		Signature:     []byte(strings.TrimSpace(e.str(envJWTSignature, ""))),
 		Issuer:        issuer,
-		Leeway:        time.Duration(getEnvAsInt(envJWTLeeway, 1)) * time.Minute,
-		ValidDuration: time.Duration(getEnvAsInt(envJWTValidDuration, 1)) * time.Hour,
+		Leeway:        time.Duration(e.int(envJWTLeeway, 1)) * time.Minute,
+		ValidDuration: time.Duration(e.int(envJWTValidDuration, 1)) * time.Hour,
 	}
 }

@@ -16,15 +16,15 @@ type ServerHTTP struct {
 	server *http.Server
 }
 
-func New(handler http.Handler, cfg *config.HTTPServerConfig, log *logger.Logger) *ServerHTTP {
+func New(handler http.Handler, cfg config.HTTPServerConfig, log *logger.Logger) *ServerHTTP {
 	return &ServerHTTP{
 		log: log,
 		server: &http.Server{
 			Addr:         cfg.Address(),
 			Handler:      accessLog(log, handler),
-			ReadTimeout:  cfg.ReadTimeout(),
-			WriteTimeout: cfg.WriteTimeout(),
-			IdleTimeout:  cfg.IdleTimeout(),
+			ReadTimeout:  cfg.ReadTimeout,
+			WriteTimeout: cfg.WriteTimeout,
+			IdleTimeout:  cfg.IdleTimeout,
 		},
 	}
 }

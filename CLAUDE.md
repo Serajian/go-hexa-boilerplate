@@ -71,9 +71,11 @@ docs/              conventions, workflow, roadmap, generated swagger
   holds what two or more domains need in the same form, nothing used by one
   domain only, and imports nothing but the standard library.
 - **Config:** a value that comes from the environment is read only in
-  `internal/config`; a fixed value (tuning, keys, defaults) lives in a `const.go`
-  beside the package that uses it. `pkg/` never imports `internal/config`: it
-  receives its values as arguments. See CONVENTION §9.
+  `internal/config`, once, by `main` calling `config.Load()` (no `init()`, no
+  global); bootstrap passes each value to the constructor that needs it. A value
+  that does not parse fails the start-up. A fixed value (tuning, keys, defaults)
+  lives in a `const.go` beside the package that uses it. Driving adapters and
+  `pkg/` never import `internal/config`. See CONVENTION §9.
 - Every driven adapter carries a compile-time check:
   `var _ game.DrivenRepository = (*GameRepository)(nil)`.
 - Wiring happens only in `bootstrap/bootstrap.go` and the two containers

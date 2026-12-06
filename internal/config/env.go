@@ -1,16 +1,15 @@
 package config
 
 const (
-	envAppEnv         string = "APP_ENV"
-	envAppEnvFallback string = "BART_ENV" // read when APP_ENV is unset
-	envAppName        string = "APP_NAME"
-	envAppIsMaster    string = "APP_IS_MASTER"
-	envAppDebug       string = "APP_DEBUG"
-	envAppLogLevel    string = "APP_LOG_LEVEL"
-	envAppPort        string = "APP_PORT"
-	envAppSecretSalt  string = "APP_SECRET_SALT"
-	envAppAdminToken  string = "APP_ADMIN_TOKEN"
-	envAppTimezone    string = "APP_TIMEZONE"
+	envAppEnv        string = "APP_ENV"
+	envAppName       string = "APP_NAME"
+	envAppIsMaster   string = "APP_IS_MASTER"
+	envAppDebug      string = "APP_DEBUG"
+	envAppLogLevel   string = "APP_LOG_LEVEL"
+	envAppPort       string = "APP_PORT"
+	envAppSecretSalt string = "APP_SECRET_SALT"
+	envAppAdminToken string = "APP_ADMIN_TOKEN"
+	envAppTimezone   string = "APP_TIMEZONE"
 )
 
 const (

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/IBM/sarama"
-	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
@@ -16,6 +15,7 @@ type KafkaProducerConfig struct {
 	Name    string // Logical name of the producer
 	Port    int    // Kafka broker port
 	Address string // Kafka broker host or IP
+	Source  string // the service name, sent as the "source" metadata
 }
 
 // KafkaProducer sends messages to Kafka with Sarama's SyncProducer.
@@ -98,7 +98,7 @@ func (p *KafkaProducer) Produce(
 			},
 		},
 		Metadata: map[string]string{
-			"source": config.App().Name,
+			"source": p.Config.Source,
 		},
 		Partition: -1,
 	}

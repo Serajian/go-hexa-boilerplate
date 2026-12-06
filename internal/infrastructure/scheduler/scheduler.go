@@ -10,7 +10,6 @@ import (
 	"time"
 	_ "time/tzdata" // LoadLocation must work in images without a zoneinfo database
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
@@ -29,15 +28,14 @@ type Scheduler struct {
 	stopErr  error
 }
 
-// New builds the scheduler from the app config: its timezone, and whether this
-// instance is the master.
-func New(log *logger.Logger) (*Scheduler, error) {
-	app := config.App()
-	loc, err := time.LoadLocation(app.Timezone)
+// New builds the scheduler for timezone (an IANA name); jobs run only when
+// isMaster is true.
+func New(timezone string, isMaster bool, log *logger.Logger) (*Scheduler, error) {
+	loc, err := time.LoadLocation(timezone)
 	if err != nil {
-		return nil, fmt.Errorf("scheduler: load timezone %q: %w", app.Timezone, err)
+		return nil, fmt.Errorf("scheduler: load timezone %q: %w", timezone, err)
 	}
-	return newScheduler(loc, app.IsMaster, log)
+	return newScheduler(loc, isMaster, log)
 }
 
 func newScheduler(loc *time.Location, enabled bool, log *logger.Logger) (*Scheduler, error) {

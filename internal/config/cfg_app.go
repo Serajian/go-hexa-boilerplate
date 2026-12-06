@@ -30,11 +30,8 @@ func (s Stage) IsTest() bool  { return s == StageTest }
 func (s Stage) IsDev() bool   { return s == StageDev }
 func (s Stage) IsProd() bool  { return s == StageProd }
 
-func initStage() (Stage, error) {
-	v, ok := lookupEnv(envAppEnv)
-	if !ok {
-		v, ok = lookupEnv(envAppEnvFallback)
-	}
+func readStage(lookup func(string) (string, bool)) (Stage, error) {
+	v, ok := lookup(envAppEnv)
 	if !ok {
 		return "", errors.New(envAppEnv + " is not set")
 	}
@@ -46,16 +43,16 @@ func initStage() (Stage, error) {
 	}
 }
 
-func initAppCFG(stage Stage) *AppConfig {
-	return &AppConfig{
-		Name:       getEnv(envAppName, "boilerplate"),
+func initAppConfig(e *env, stage Stage) AppConfig {
+	return AppConfig{
+		Name:       e.str(envAppName, "boilerplate"),
 		Stage:      stage,
-		IsMaster:   getEnvAsBool(envAppIsMaster, false),
-		Debug:      getEnvAsBool(envAppDebug, false),
-		LogLevel:   getEnv(envAppLogLevel, ""),
-		Port:       getEnvAsInt(envAppPort, 2020),
-		SecretSalt: getEnv(envAppSecretSalt, ""),
-		AdminToken: getEnv(envAppAdminToken, ""),
-		Timezone:   getEnv(envAppTimezone, "Asia/Tehran"),
+		IsMaster:   e.bool(envAppIsMaster, false),
+		Debug:      e.bool(envAppDebug, false),
+		LogLevel:   e.str(envAppLogLevel, ""),
+		Port:       e.int(envAppPort, 2020),
+		SecretSalt: e.str(envAppSecretSalt, ""),
+		AdminToken: e.str(envAppAdminToken, ""),
+		Timezone:   e.str(envAppTimezone, "Asia/Tehran"),
 	}
 }

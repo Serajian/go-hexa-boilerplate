@@ -21,35 +21,35 @@ func (c *MQConfig) Topics() []string { return c.topics }
 func (c *MQConfig) Username() string { return c.username }
 func (c *MQConfig) Password() string { return c.password }
 
-func initMessageQueueCFG() []MQConfig {
+func initMQConfig(e *env) []MQConfig {
 	return []MQConfig{
-		getMQ1CFG(),
-		getMQ2CFG(),
+		getMQ1Config(e),
+		getMQ2Config(e),
 	}
 }
 
-func getMQ1CFG() MQConfig {
+func getMQ1Config(e *env) MQConfig {
 	return MQConfig{
-		name:     getEnv(envMQ1Name, ""),
-		typ:      getEnv(envMQ1Type, ""),
-		port:     getEnvAsInt(envMQ1Port, 0),
-		address:  getEnv(envMQ1Address, ""),
-		groupID:  getEnv(envMQ1GroupID, ""),
-		topics:   getEnvAsList(envMQ1Topics),
-		username: getEnv(envMQ1Username, ""),
-		password: getEnv(envMQ1Password, ""),
+		name:     e.str(envMQ1Name, ""),
+		typ:      e.str(envMQ1Type, ""),
+		port:     e.int(envMQ1Port, 0),
+		address:  e.str(envMQ1Address, ""),
+		groupID:  e.str(envMQ1GroupID, ""),
+		topics:   e.list(envMQ1Topics),
+		username: e.str(envMQ1Username, ""),
+		password: e.str(envMQ1Password, ""),
 	}
 }
 
-func getMQ2CFG() MQConfig {
+func getMQ2Config(e *env) MQConfig {
 	return MQConfig{
-		name:     getEnv(envMQ2Name, ""),
-		typ:      getEnv(envMQ2Type, ""),
-		port:     getEnvAsInt(envMQ2Port, 0),
-		address:  getEnv(envMQ2Address, ""),
-		groupID:  getEnv(envMQ2GroupID, ""),
-		topics:   getEnvAsList(envMQ2Topics),
-		username: getEnv(envMQ2Username, ""),
-		password: getEnv(envMQ2Password, ""),
+		name:     e.str(envMQ2Name, ""),
+		typ:      e.str(envMQ2Type, ""),
+		port:     e.int(envMQ2Port, 0),
+		address:  e.str(envMQ2Address, ""),
+		groupID:  e.str(envMQ2GroupID, ""),
+		topics:   e.list(envMQ2Topics),
+		username: e.str(envMQ2Username, ""),
+		password: e.str(envMQ2Password, ""),
 	}
 }
