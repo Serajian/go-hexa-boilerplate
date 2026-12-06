@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 
@@ -40,10 +42,16 @@ func (p *Postgres) Connect(ctx context.Context) error {
 		sslMode = "require"
 	}
 
-	connStr := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		p.Config.Host, p.Config.Port, p.Config.User, p.Config.Password, p.Config.Name, sslMode,
-	)
+	// A URL, because the driver's "password=x dbname=y" form misreads a value that
+	// is empty or holds a space, a quote or a backslash.
+	connStr := "postgres://?" + url.Values{
+		"host":     {p.Config.Host},
+		"port":     {strconv.Itoa(p.Config.Port)},
+		"user":     {p.Config.User},
+		"password": {p.Config.Password},
+		"dbname":   {p.Config.Name},
+		"sslmode":  {sslMode},
+	}.Encode()
 
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
