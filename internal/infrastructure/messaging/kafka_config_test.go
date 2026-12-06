@@ -42,7 +42,8 @@ func loginsOf(t *testing.T, connect func(KafkaConfig) error, username, password 
 	broker := sarama.NewMockBroker(t, 1)
 	defer broker.Close()
 	broker.SetHandlerByMap(map[string]sarama.MockResponse{
-		"ApiVersionsRequest": sarama.NewMockApiVersionsResponse(t),
+		// lists none of its APIs: Sarama calls no API a list leaves out
+		"ApiVersionsRequest": sarama.NewMockApiVersionsResponse(t).SetApiKeys(nil),
 		"SaslHandshakeRequest": sarama.NewMockSaslHandshakeResponse(t).
 			SetEnabledMechanisms([]string{"PLAIN"}),
 		"SaslAuthenticateRequest": sarama.NewMockSaslAuthenticateResponse(t),

@@ -3,7 +3,7 @@
 # The root .dockerignore keeps .git, .env and local volumes out of the context.
 
 # ---------- Stage 1: build ----------
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 
 # The module proxy; override where the default is not reachable:
 #   docker build --build-arg GOPROXY=https://goproxy.io,direct ...

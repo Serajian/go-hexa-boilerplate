@@ -24,11 +24,14 @@ TEST_TIMEOUT=10m
 # The one installed dev tool: golangci-lint lints, and formats (gofumpt, gci,
 # golines). Pinned so every machine and the hook agree; bump it here only. Taken
 # from PATH (e.g. Homebrew), else from where `make setup-dev` installs it.
-GOLANGCI_LINT_VERSION := v2.14.0
+GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $$(go env GOPATH)/bin/golangci-lint)
 
 # swag runs through go run at the version go.mod pins: nothing to install.
 SWAG := go run github.com/swaggo/swag/cmd/swag@$(shell go list -m -f '{{.Version}}' github.com/swaggo/swag)
+
+# govulncheck runs through go run too, at the version pinned here.
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 # Default target
 .DEFAULT_GOAL := help
@@ -169,6 +172,14 @@ check: ## [Lint] Everything a commit must pass; reads the code, never writes it
 	@echo "$(COLOR_YELLOW)🔎 Tests...$(COLOR_RESET)"
 	@go test -race -timeout=$(TEST_TIMEOUT) ./...
 	@echo "$(COLOR_GREEN)✅ All checks passed.$(COLOR_RESET)"
+
+# The vulnerability database is downloaded as a Go module, through GOPROXY:
+# vuln.go.dev, where govulncheck looks on its own, refuses some networks.
+.PHONY: vuln
+vuln: ## [Lint] Look for known vulnerabilities in Go and the modules (needs the network)
+	@echo "$(COLOR_YELLOW)🔎 Known vulnerabilities...$(COLOR_RESET)"
+	@go mod download golang.org/x/vulndb@master
+	@$(GOVULNCHECK) -db "file://$$(go list -m -f '{{.Dir}}' golang.org/x/vulndb@master)/data/osv" ./...
 
 .PHONY: precommit
 precommit: format check ## [Lint] Format in place, then run every check

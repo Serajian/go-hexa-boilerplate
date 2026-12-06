@@ -664,6 +664,11 @@ configured in `.golangci.yml`, lints and formats.
   while a Go file, `go.mod` or `go.sum` has unstaged changes or a Go file is
   untracked — the checks read the working tree, so it must equal the commit —
   then runs `make check`. It never rewrites files: run `make format` and stage.
+- `make vuln` runs govulncheck: it fails when the code calls something, in Go or
+  in a module, with a known vulnerability. It needs the network, so `make check`
+  leaves it out; run it after changing `go.mod` and before a release.
+- The `go` line of `go.mod` and the `golang` image of the Dockerfile name the
+  same version: the image builds nothing newer than itself.
 - A config key golangci-lint does not know fails `make lint`; never leave one
   in `.golangci.yml`.
 

@@ -107,6 +107,7 @@ docs/              conventions, workflow, roadmap, generated swagger
 | migrations | `make migrate`; the api and the worker refuse to start without them |
 | every commit check (format, go.mod, build, lint, tests; never writes) | `make check` |
 | format, then check | `make precommit` |
+| known vulnerabilities (needs the network) | `make vuln` |
 
 A change is done only when `make check` is green, and `make swag` was run if a
 handler's annotations changed. The pre-commit hook runs `make check` and refuses

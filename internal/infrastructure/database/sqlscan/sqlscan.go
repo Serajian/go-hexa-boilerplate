@@ -12,17 +12,13 @@ import (
 	"fmt"
 
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 )
-
-// uniqueViolation is the PostgreSQL error code of a write that breaks a unique
-// constraint or index.
-const uniqueViolation pq.ErrorCode = "23505"
 
 // IsUniqueViolation reports whether err, or an error it wraps, is PostgreSQL
 // refusing a write that breaks a unique constraint or index.
 func IsUniqueViolation(err error) bool {
-	var pqErr *pq.Error
-	return errors.As(err, &pqErr) && pqErr.Code == uniqueViolation
+	return pq.As(err, pqerror.UniqueViolation) != nil
 }
 
 // Row is what a scan function reads from: *sql.Row or *sql.Rows.
