@@ -26,3 +26,15 @@ func TestReceivedAtReportsFalseWhenNothingWasSet(t *testing.T) {
 		t.Errorf("ReceivedAt = %v, true; want false on a bare context", got)
 	}
 }
+
+func TestTraceIDIsWhatWasSet(t *testing.T) {
+	t.Parallel()
+	ctx := reqctx.SetTraceID(context.Background(), "t-9")
+
+	if got := reqctx.TraceID(ctx); got != "t-9" {
+		t.Errorf("TraceID = %q, want %q", got, "t-9")
+	}
+	if got := reqctx.TraceID(context.Background()); got != "" {
+		t.Errorf("TraceID of a bare context = %q, want empty", got)
+	}
+}

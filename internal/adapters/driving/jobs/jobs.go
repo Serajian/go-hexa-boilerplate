@@ -8,8 +8,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 const healthCheckEvery = 5 * time.Minute
@@ -24,24 +22,31 @@ type healthChecker interface {
 	Check(ctx context.Context) (bool, map[string]string)
 }
 
-type Jobs struct {
-	health healthChecker
+// tracer is the tracing use case method every run starts with.
+type tracer interface {
+	Start(ctx context.Context, incoming string) (context.Context, string)
 }
 
-func New(health healthChecker) *Jobs {
-	return &Jobs{health: health}
+type Jobs struct {
+	health healthChecker
+	tracer tracer
+}
+
+func New(health healthChecker, tr tracer) *Jobs {
+	return &Jobs{health: health, tracer: tr}
 }
 
 // Register adds every job to the scheduler.
 func (j *Jobs) Register(r registrar) error {
-	return r.Every("health-check", healthCheckEvery, traced(j.checkHealth))
+	return r.Every("health-check", healthCheckEvery, j.traced(j.checkHealth))
 }
 
 // traced gives every run of a job its own trace id: a run is a unit of work,
 // like a request.
-func traced(run func(context.Context) error) func(context.Context) error {
+func (j *Jobs) traced(run func(context.Context) error) func(context.Context) error {
 	return func(ctx context.Context) error {
-		return run(traceid.Set(ctx, traceid.Generate()))
+		ctx, _ = j.tracer.Start(ctx, "")
+		return run(ctx)
 	}
 }
 

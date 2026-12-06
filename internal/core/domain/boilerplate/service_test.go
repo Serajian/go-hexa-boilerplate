@@ -20,7 +20,7 @@ func (s *spyLimiter) Allow(_ context.Context, key string) bool {
 }
 
 func newService(l boilerplate.DrivenRateLimiter) *boilerplate.Service {
-	return boilerplate.NewService(nil, nil, nil, l, nil)
+	return boilerplate.NewService(nil, nil, nil, l, nil, nil)
 }
 
 func TestAdmitLetsAClientInWhileTheLimiterAllows(t *testing.T) {
@@ -108,7 +108,7 @@ func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
 	cause := errors.New("connection refused")
 	failure := boilerplate.ErrRateLimited.Wrap(cause) // any errs value with a cause
 
-	boilerplate.NewService(nil, nil, nil, nil, log).
+	boilerplate.NewService(nil, nil, nil, nil, log, nil).
 		ReportFailure(context.Background(), "GET /api/v1/games/:id", failure)
 
 	if len(log.errors) != 1 {
@@ -120,5 +120,34 @@ func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
 	}
 	if err, _ := field(line.keyVals, "error"); !errors.Is(err.(error), cause) {
 		t.Errorf("error = %v, want one that carries the cause %v", err, cause)
+	}
+}
+
+// spyTracer records the incoming ids it is given and answers with its own.
+type spyTracer struct{ incoming []string }
+
+type traceKey struct{}
+
+func (s *spyTracer) Start(ctx context.Context, incoming string) (context.Context, string) {
+	s.incoming = append(s.incoming, incoming)
+	return context.WithValue(ctx, traceKey{}, "t-1"), "t-1"
+}
+
+func TestStartTraceHandsTheIncomingIDToTheTracer(t *testing.T) {
+	t.Parallel()
+	spy := &spyTracer{}
+
+	ctx, id := boilerplate.NewService(nil, nil, nil, nil, nil, spy).
+		StartTrace(context.Background(), "upstream-42")
+
+	if len(spy.incoming) != 1 || spy.incoming[0] != "upstream-42" {
+		t.Errorf("tracer got %q, want [\"upstream-42\"]", spy.incoming)
+	}
+	if id != "t-1" || ctx.Value(traceKey{}) != "t-1" {
+		t.Errorf(
+			"StartTrace = (ctx with %v, %q), want the tracer's context and id",
+			ctx.Value(traceKey{}),
+			id,
+		)
 	}
 }

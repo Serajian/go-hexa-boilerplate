@@ -5,6 +5,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
 )
 
 // Container holds the use cases driving adapters are allowed to call.
@@ -13,4 +14,5 @@ type Container struct {
 	Monitoring *monitoring.UseCase
 	GameAdmin  *gameadmin.UseCase
 	RateLimit  *ratelimit.UseCase
+	Tracing    *tracing.UseCase
 }

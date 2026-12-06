@@ -14,7 +14,6 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 	"github.com/gin-gonic/gin"
 )
 
@@ -98,7 +97,7 @@ func meta(c *gin.Context, status int, message string) Metadata {
 	start, _ := reqctx.ReceivedAt(ctx)
 	now := time.Now()
 	m := Metadata{
-		TraceID:      traceid.Get(ctx),
+		TraceID:      reqctx.TraceID(ctx),
 		ResponseTime: now.Format(time.RFC3339),
 		Message:      message,
 		StatusCode:   status,

@@ -35,3 +35,11 @@ type DrivenLogger interface {
 	Info(ctx context.Context, msg string, keyVals ...any)
 	Error(ctx context.Context, msg string, keyVals ...any)
 }
+
+// DrivenTracer starts the trace of one unit of work (a request, a consumed
+// message, a job run).
+type DrivenTracer interface {
+	// Start returns ctx carrying the trace id, and the id: incoming when it is
+	// well formed, a new one otherwise.
+	Start(ctx context.Context, incoming string) (context.Context, string)
+}

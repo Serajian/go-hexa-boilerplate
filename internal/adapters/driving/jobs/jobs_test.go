@@ -3,10 +3,9 @@ package jobs
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
-
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
 // spyRegistrar records what was registered.
@@ -32,6 +31,17 @@ func (r *spyRegistrar) Every(
 	return nil
 }
 
+// countingTracer gives every trace a new id, carried by the context.
+type countingTracer struct{ n int }
+
+type traceKey struct{}
+
+func (c *countingTracer) Start(ctx context.Context, _ string) (context.Context, string) {
+	c.n++
+	id := "t-" + strconv.Itoa(c.n)
+	return context.WithValue(ctx, traceKey{}, id), id
+}
+
 type stubHealth struct{ healthy bool }
 
 func (h stubHealth) Check(context.Context) (bool, map[string]string) {
@@ -45,7 +55,7 @@ func TestRegisterSchedulesTheHealthCheck(t *testing.T) {
 	t.Parallel()
 	r := newSpyRegistrar()
 
-	if err := New(stubHealth{healthy: true}).Register(r); err != nil {
+	if err := New(stubHealth{healthy: true}, &countingTracer{}).Register(r); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
@@ -68,7 +78,7 @@ func TestHealthCheckJob(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			r := newSpyRegistrar()
-			_ = New(stubHealth{healthy: tc.healthy}).Register(r)
+			_ = New(stubHealth{healthy: tc.healthy}, &countingTracer{}).Register(r)
 
 			err := r.jobs["health-check"](context.Background())
 
@@ -83,7 +93,8 @@ func TestHealthCheckJob(t *testing.T) {
 type ctxHealth struct{ ids []string }
 
 func (h *ctxHealth) Check(ctx context.Context) (bool, map[string]string) {
-	h.ids = append(h.ids, traceid.Get(ctx))
+	id, _ := ctx.Value(traceKey{}).(string)
+	h.ids = append(h.ids, id)
 	return true, nil
 }
 
@@ -91,7 +102,7 @@ func TestEveryJobRunGetsItsOwnTraceID(t *testing.T) {
 	t.Parallel()
 	h := &ctxHealth{}
 	r := newSpyRegistrar()
-	_ = New(h).Register(r)
+	_ = New(h, &countingTracer{}).Register(r)
 
 	_ = r.jobs["health-check"](context.Background())
 	_ = r.jobs["health-check"](context.Background())

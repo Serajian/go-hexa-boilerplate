@@ -72,7 +72,7 @@ func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 	apiLayer.Use(
 		middleware.RequestTime(),
 		middleware.MetricsHTTP(g.usecases.Monitoring),
-		middleware.TraceID(),
+		middleware.TraceID(g.usecases.Tracing),
 		middleware.FailureLog(g.usecases.Monitoring),
 	)
 

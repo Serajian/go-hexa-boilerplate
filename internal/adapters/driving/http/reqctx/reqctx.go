@@ -18,6 +18,7 @@ type key int
 
 const (
 	receivedAtKey key = iota
+	traceIDKey
 )
 
 // SetReceivedAt returns a context carrying the moment the request arrived.
@@ -29,4 +30,15 @@ func SetReceivedAt(ctx context.Context, t time.Time) context.Context {
 func ReceivedAt(ctx context.Context) (time.Time, bool) {
 	t, ok := ctx.Value(receivedAtKey).(time.Time)
 	return t, ok
+}
+
+// SetTraceID returns a context carrying the request's trace id, for httpres.
+func SetTraceID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, traceIDKey, id)
+}
+
+// TraceID returns the request's trace id, or "" when none was set.
+func TraceID(ctx context.Context) string {
+	id, _ := ctx.Value(traceIDKey).(string)
+	return id
 }

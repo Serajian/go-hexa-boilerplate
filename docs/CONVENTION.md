@@ -36,7 +36,7 @@ jobs) into them.
 | `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
-| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*`, `internal/config` (and, until it moves behind a use case, `internal/infrastructure/traceid`) | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
+| `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*`, `internal/config` | `internal/core/...`, driven adapters, `internal/infrastructure/...` |
 | `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config`, other infrastructure packages, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
@@ -217,7 +217,8 @@ http/
   - `reqctx` is not a utilities package: helpers that do not live on the context
     get their own package, named after what they do.
 - Middleware order on `/api`: `RequestTime` first (so the duration covers the
-  whole chain), then `MetricsHTTP`, then `TraceID`.
+  whole chain), then `MetricsHTTP`, then `TraceID`, then `FailureLog` (so the
+  failure it reports carries the trace id).
 
 ### Kafka — `internal/adapters/driving/messageconsumer/`
 
@@ -417,14 +418,18 @@ A migration that is merged is never edited; a change is a new migration.
 - Log only what answers a question about the program's behaviour; counts belong
   in metrics.
 - `ctx` is passed down every call; never store it in a struct.
-- The trace id lives in `internal/infrastructure/traceid`: `Set` puts it in the
-  context, `Get` reads it. Every entry point sets one before anything else runs:
-  - HTTP: `middleware.TraceID` takes the `X-Trace-ID` request header through
-    `traceid.FromHeader` (1–128 chars of `[A-Za-z0-9._-]`, otherwise a fresh id)
-    and echoes it in the response header;
-  - Kafka: the producer writes it in the `trace_id` header; the consumer reads it
-    back the same way, or generates one;
-  - scheduled jobs: each run gets a fresh id.
+- The trace id is a technology like the others: `internal/infrastructure/traceid`
+  puts it in the context and reads it (the logger, `httpclient` and the Kafka
+  producer read it there). Entry points reach it the usual way — the `tracing`
+  use case → `boilerplate.StartTrace` → `DrivenTracer` → `driven/tracing` — and
+  call it before anything else runs. `Start(ctx, incoming)` returns the context
+  carrying the id, and the id: `incoming` when it is 1–128 chars of
+  `[A-Za-z0-9._-]`, a fresh one otherwise.
+  - HTTP: `middleware.TraceID` passes the `X-Trace-ID` request header, keeps the
+    id in `reqctx` for `httpres` and echoes it in the response header;
+  - Kafka: the producer writes it in the `trace_id` header; the consumer passes
+    that header back to `Start`;
+  - scheduled jobs: each run calls `Start` with no incoming id.
 - The trace id is never a Kafka message key nor any other business value.
 
 ## 12. Tests

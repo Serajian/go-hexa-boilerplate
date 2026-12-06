@@ -14,6 +14,7 @@ type Service struct {
 	metric    DrivenMetricCollector
 	limiter   DrivenRateLimiter
 	log       DrivenLogger
+	tracer    DrivenTracer
 }
 
 func NewService(
@@ -22,6 +23,7 @@ func NewService(
 	met DrivenMetricCollector,
 	l DrivenRateLimiter,
 	log DrivenLogger,
+	tracer DrivenTracer,
 ) *Service {
 	return &Service{
 		repo:      r,
@@ -29,7 +31,14 @@ func NewService(
 		metric:    met,
 		limiter:   l,
 		log:       log,
+		tracer:    tracer,
 	}
+}
+
+// StartTrace starts the trace of one unit of work: ctx comes back carrying its
+// trace id.
+func (s *Service) StartTrace(ctx context.Context, incoming string) (context.Context, string) {
+	return s.tracer.Start(ctx, incoming)
 }
 
 // ReportFailure records an operation that failed inside the app — a request

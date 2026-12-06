@@ -13,6 +13,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/logging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
+	tracingadapter "github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/tracing"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/jobs"
@@ -28,6 +29,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
 )
 
 // App encapsulates the application's core services.
@@ -99,6 +101,7 @@ func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 
 	// 9) initialize domain services and the use cases built on them
 	app.driving = app.initUseCases(ctx)
+	handler.SetTracer(app.driving.Tracing) // before Start begins consuming
 
 	// 10) initialize httpserver server
 	handlerHTTP, err := http.NewGinAdapter(app.driving)
@@ -113,7 +116,7 @@ func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = jobs.New(app.driving.Health).Register(sched); err != nil {
+	if err = jobs.New(app.driving.Health, app.driving.Tracing).Register(sched); err != nil {
 		return nil, err
 	}
 	app.scheduler = sched
@@ -174,6 +177,7 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		app.collector.Boilerplate,
 		app.limiter.Boilerplate,
 		logging.New(app.log),
+		tracingadapter.Tracer{},
 	)
 	gameService := game.NewService(app.repo.Game, logging.New(app.log))
 
@@ -184,6 +188,7 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		Monitoring: monitoring.New(boilerplateService),
 		GameAdmin:  gameadmin.New(gameService),
 		RateLimit:  ratelimit.New(boilerplateService),
+		Tracing:    tracing.New(boilerplateService),
 	}
 }
 
