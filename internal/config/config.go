@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -95,8 +96,8 @@ func (e *env) str(key, def string) string {
 	return def
 }
 
-// required returns the value of key, or def when it is not set; a key set to
-// an empty value is an error.
+// required returns the value of key, or def when it is not set; an empty value
+// is an error, so with an empty def the app does not start without the key.
 func (e *env) required(key, def string) string {
 	v := strings.TrimSpace(e.str(key, def))
 	if v == "" {
@@ -117,6 +118,30 @@ func (e *env) int(key string, def int) int {
 		return def
 	}
 	return n
+}
+
+// port returns key as a TCP port. It has no default: a key that is unset or
+// empty is an error.
+func (e *env) port(key string) int {
+	v := e.required(key, "")
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 65535 {
+		e.fail(key, "must be a number between 1 and 65535")
+	}
+	return n
+}
+
+// oneOf returns the value of key, or def when it is not set; a value that is
+// not in allowed is an error.
+func (e *env) oneOf(key, def string, allowed ...string) string {
+	v := strings.TrimSpace(e.str(key, def))
+	if !slices.Contains(allowed, v) {
+		e.fail(key, "must be one of "+strings.Join(allowed, ", "))
+	}
+	return v
 }
 
 // bool returns key as a bool, or def when it is unset or empty.

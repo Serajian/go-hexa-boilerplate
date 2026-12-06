@@ -43,11 +43,11 @@ func readStage(lookup func(string) (string, bool)) (Stage, error) {
 
 func initAppConfig(e *env, stage Stage) AppConfig {
 	return AppConfig{
-		Name:       e.str(envAppName, "boilerplate"),
+		Name:       e.required(envAppName, ""),
 		Stage:      stage,
 		IsMaster:   e.bool(envAppIsMaster, false),
 		LogLevel:   e.str(envAppLogLevel, ""),
-		Port:       e.int(envAppPort, 2020),
+		Port:       e.port(envAppPort),
 		AdminToken: e.str(envAppAdminToken, ""),
 		Timezone:   e.str(envAppTimezone, "Asia/Tehran"),
 	}

@@ -17,13 +17,16 @@ func initDatabasesConfig(e *env) []DatabaseConfig {
 	}
 }
 
+// Where a database is and how to log in to it have no default: a service that
+// misses a key must not reach another database, and migrate it.
 func getDB1Config(e *env) DatabaseConfig {
+	e.required(envDB1Password, "") // only the check: it trims, and a password is kept as it is
 	return DatabaseConfig{
-		Typ:      e.str(envDB1Type, "postgres"),
-		Host:     e.str(envDB1Host, "127.0.0.1"),
-		Name:     e.str(envDB1Name, "postgres"),
-		Port:     e.int(envDB1Port, 5432),
-		User:     e.str(envDB1User, "postgres"),
+		Typ:      e.oneOf(envDB1Type, "postgres", "postgres", "redis"),
+		Host:     e.required(envDB1Host, ""),
+		Name:     e.required(envDB1Name, ""),
+		Port:     e.port(envDB1Port),
+		User:     e.required(envDB1User, ""),
 		Password: e.str(envDB1Password, ""),
 		SSL:      e.bool(envDB1SSL, false),
 	}
@@ -31,9 +34,9 @@ func getDB1Config(e *env) DatabaseConfig {
 
 func getDB2Config(e *env) DatabaseConfig {
 	return DatabaseConfig{
-		Typ:      e.str(envDB2Type, "redis"),
-		Host:     e.str(envDB2Host, "127.0.0.1"),
-		Port:     e.int(envDB2Port, 6379),
+		Typ:      e.oneOf(envDB2Type, "redis", "postgres", "redis"),
+		Host:     e.required(envDB2Host, ""),
+		Port:     e.port(envDB2Port),
 		Password: e.str(envDB2Password, ""),
 	}
 }

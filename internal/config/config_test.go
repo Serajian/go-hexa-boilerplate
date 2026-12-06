@@ -1,38 +1,114 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// from builds a lookup over a fixed environment, so no test touches the real one.
+// required has a value for every key, besides APP_ENV, the app does not start without.
+var required = map[string]string{
+	envAppName:     "boilerplate",
+	envAppPort:     "2020",
+	envDB1Host:     "postgres",
+	envDB1Port:     "5432",
+	envDB1Name:     "games",
+	envDB1User:     "app",
+	envDB1Password: " a secret ",
+	envDB2Host:     "redis",
+	envDB2Port:     "6379",
+	envMQ1Address:  "kafka",
+	envMQ1Port:     "9092",
+	envMQ2Address:  "kafka",
+	envMQ2Port:     "9092",
+	envMQ2GroupID:  "test_group",
+}
+
+// from builds a lookup over a fixed environment, so no test touches the real one:
+// env, then required for the keys env does not set.
 func from(env map[string]string) func(string) (string, bool) {
 	return func(key string) (string, bool) {
 		v, ok := env[key]
+		if !ok {
+			v, ok = required[key]
+		}
 		return v, ok
 	}
 }
 
-func TestLoadUsesTheDefaultsWhenOnlyTheStageIsSet(t *testing.T) {
+func TestLoadRejectsARequiredKeyThatIsNotSet(t *testing.T) {
+	t.Parallel()
+	for key := range required {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			lookup := from(map[string]string{envAppEnv: "local"})
+			_, err := load(func(k string) (string, bool) {
+				if k == key {
+					return "", false
+				}
+				return lookup(k)
+			})
+			if n := strings.Count(errText(err), key); n != 1 {
+				t.Errorf("load without %s = %v, want an error naming it once, got %d", key, err, n)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsARequiredKeyThatIsEmpty(t *testing.T) {
+	t.Parallel()
+	for key := range required {
+		for _, empty := range []string{"", " "} {
+			t.Run(key+"="+empty, func(t *testing.T) {
+				t.Parallel()
+				_, err := load(from(map[string]string{envAppEnv: "local", key: empty}))
+				if n := strings.Count(errText(err), key); n != 1 {
+					t.Errorf("load with %s=%q = %v, want an error naming it once, got %d",
+						key, empty, err, n)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadKeepsTheDatabasePasswordAsItIs(t *testing.T) {
 	t.Parallel()
 	cfg, err := load(from(map[string]string{envAppEnv: "local"}))
 	if err != nil {
-		t.Fatalf("load with only APP_ENV=local = %v, want no error", err)
+		t.Fatalf("load = %v, want no error", err)
 	}
 
-	if cfg.App.Stage != StageLocal || cfg.App.Name != "boilerplate" || cfg.App.Port != 2020 {
-		t.Errorf("app = %+v, want stage local, name boilerplate, port 2020", cfg.App)
+	if got := cfg.Databases[0].Password; got != " a secret " {
+		t.Errorf("password = %q, want its spaces kept", got)
+	}
+}
+
+func TestLoadUsesTheDefaultsForWhatIsNotSet(t *testing.T) {
+	t.Parallel()
+	cfg, err := load(from(map[string]string{envAppEnv: "local"}))
+	if err != nil {
+		t.Fatalf("load with only the required keys = %v, want no error", err)
+	}
+
+	if cfg.App.IsMaster || cfg.App.Timezone != "Asia/Tehran" {
+		t.Errorf("app = %+v, want no master and timezone Asia/Tehran", cfg.App)
 	}
 	if cfg.Topics.Game.Created != "game.created" {
 		t.Errorf("game created topic = %q, want game.created", cfg.Topics.Game.Created)
 	}
-	if cfg.HTTPServer.Address() != ":2020" || cfg.HTTPServer.ShutdownTimeout != 10*time.Second {
-		t.Errorf(
-			"http server address %q shutdown %v, want :2020 and 10s",
-			cfg.HTTPServer.Address(),
-			cfg.HTTPServer.ShutdownTimeout,
-		)
+	if cfg.HTTPServer.ShutdownTimeout != 10*time.Second {
+		t.Errorf("http server shutdown %v, want 10s", cfg.HTTPServer.ShutdownTimeout)
+	}
+	wantMQ := []MQConfig{
+		{name: "kafka-producer", typ: "producer", address: "kafka", port: 9092},
+		{
+			name: "kafka-consumer", typ: "consumer", address: "kafka", port: 9092,
+			groupID: "test_group",
+		},
+	}
+	if !slices.Equal(cfg.MQ, wantMQ) {
+		t.Errorf("mq = %+v, want %+v", cfg.MQ, wantMQ)
 	}
 }
 
@@ -78,6 +154,52 @@ func TestLoadRejectsAValueItCannotParseInsteadOfUsingTheDefault(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), envHTTPTimeoutShutdown) {
 		t.Errorf("load with %s=1O = %v, want an error naming the key", envHTTPTimeoutShutdown, err)
+	}
+}
+
+func TestLoadRejectsAValueThatIsNotAllowed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ key, value string }{
+		{envAppPort, "0"},
+		{envAppPort, "65536"},
+		{envDB1Port, "-1"},
+		{envDB2Port, "99999"},
+		{envMQ1Port, "0"},
+		{envMQ2Port, "99999"},
+		{envHTTPTimeoutRead, "0"},
+		{envHTTPTimeoutWrite, "-1"},
+		{envHTTPTimeoutIdle, "0"},
+		{envHTTPTimeoutShutdown, "0"},
+		{envDB1Type, "mysql"},
+		{envDB2Type, ""},
+		{envMQ1Type, ""},
+		{envMQ2Type, "Consumer"},
+		{envMQ1Name, ""},
+		{envMQ2Name, ""},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			t.Parallel()
+			_, err := load(from(map[string]string{envAppEnv: "local", tc.key: tc.value}))
+			if err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("load with %s=%q = %v, want an error naming the key",
+					tc.key, tc.value, err)
+			}
+		})
+	}
+}
+
+func TestLoadAcceptsTheFirstAndLastValueOfARange(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ key, value string }{
+		{envAppPort, "1"},
+		{envAppPort, "65535"},
+		{envHTTPTimeoutRead, "1"},
+	} {
+		if _, err := load(
+			from(map[string]string{envAppEnv: "local", tc.key: tc.value}),
+		); err != nil {
+			t.Errorf("load with %s=%s = %v, want no error", tc.key, tc.value, err)
+		}
 	}
 }
 

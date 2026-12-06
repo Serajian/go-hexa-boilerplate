@@ -28,10 +28,10 @@ func initMQConfig(e *env) []MQConfig {
 
 func getMQ1Config(e *env) MQConfig {
 	return MQConfig{
-		name:     e.str(envMQ1Name, ""),
-		typ:      e.str(envMQ1Type, ""),
-		port:     e.int(envMQ1Port, 0),
-		address:  e.str(envMQ1Address, ""),
+		name:     e.required(envMQ1Name, "kafka-producer"),
+		typ:      e.oneOf(envMQ1Type, "producer", "producer", "consumer"),
+		port:     e.port(envMQ1Port),
+		address:  e.required(envMQ1Address, ""),
 		groupID:  e.str(envMQ1GroupID, ""),
 		username: e.str(envMQ1Username, ""),
 		password: e.str(envMQ1Password, ""),
@@ -40,11 +40,11 @@ func getMQ1Config(e *env) MQConfig {
 
 func getMQ2Config(e *env) MQConfig {
 	return MQConfig{
-		name:     e.str(envMQ2Name, ""),
-		typ:      e.str(envMQ2Type, ""),
-		port:     e.int(envMQ2Port, 0),
-		address:  e.str(envMQ2Address, ""),
-		groupID:  e.str(envMQ2GroupID, ""),
+		name:     e.required(envMQ2Name, "kafka-consumer"),
+		typ:      e.oneOf(envMQ2Type, "consumer", "producer", "consumer"),
+		port:     e.port(envMQ2Port),
+		address:  e.required(envMQ2Address, ""),
+		groupID:  e.required(envMQ2GroupID, ""),
 		username: e.str(envMQ2Username, ""),
 		password: e.str(envMQ2Password, ""),
 	}

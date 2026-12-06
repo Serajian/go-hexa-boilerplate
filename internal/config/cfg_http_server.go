@@ -21,7 +21,13 @@ type HTTPServerConfig struct {
 func (s HTTPServerConfig) Address() string { return ":" + strconv.Itoa(s.Port) }
 
 func initHTTPServerConfig(e *env, port int) HTTPServerConfig {
-	seconds := func(key string) time.Duration { return time.Duration(e.int(key, 10)) * time.Second }
+	seconds := func(key string) time.Duration {
+		n := e.int(key, 10)
+		if n < 1 { // net/http takes 0 as no timeout at all
+			e.fail(key, "must be at least 1")
+		}
+		return time.Duration(n) * time.Second
+	}
 	cfg := HTTPServerConfig{
 		Port:            port,
 		ReadTimeout:     seconds(envHTTPTimeoutRead),
