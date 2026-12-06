@@ -404,7 +404,10 @@ Adding anything that has a port touches exactly these places:
 Everything under `internal/` returns errors of one package: `internal/errs`.
 `infrastructure`, `config` and `pkg` may not import `internal/`; they return plain
 Go errors (`errors.New`, `fmt.Errorf("...: %w", err)`, exported sentinels), and
-the adapter that calls them wraps them onto a domain error.
+the adapter that calls them wraps them onto a domain error. Start-up and
+shutdown are the other exception: bootstrap, its lifecycle and the adapter
+constructors it calls return plain errors too — they end in `main`'s log and stop
+the process, and never reach a client.
 
 An `*errs.Error` carries:
 
@@ -429,10 +432,11 @@ Rules:
   `request.<snake_case>`; app-level ones are coded `app.<snake_case>`.
 - Kind → status is mapped in one place, `statusOf` in `httpres`; never build a
   status by hand. `internal/errs` itself knows no transport.
-- Handlers answer failures only with `httpres.Err(c, err)`. It sends status, code,
-  reason and message, and logs the full error and stack (Error for 5xx, Warn for
-  4xx). An error that is not an `*errs.Error` is answered as `500 internal` with a
-  generic message: a raw driver error never reaches a client.
+- Handlers answer failures only with `httpres.Err(w, r, err)`. It sends status,
+  code, reason and message, and keeps the error for `middleware.FailureLog`, which
+  reports every 5xx once, with its cause and stack; a 4xx is the client's mistake
+  and is not logged. An error that is not an `*errs.Error` is answered as
+  `500 internal` with a generic message: a raw driver error never reaches a client.
 
 Error body:
 

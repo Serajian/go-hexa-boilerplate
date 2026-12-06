@@ -37,7 +37,7 @@ func (gs *StatusType) MarshalJSON() ([]byte, error) {
 func (gs *StatusType) UnmarshalJSON(s []byte) error {
 	var status string
 	if err := json.Unmarshal(s, &status); err != nil {
-		return err
+		return ErrInvalidStatus.Wrap(err)
 	}
 
 	st, err := ParseStatus(status)

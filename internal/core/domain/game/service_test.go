@@ -267,3 +267,13 @@ func TestListHandsTheRepositoryANormalizedRequest(t *testing.T) {
 		t.Errorf("repository got cursor request %+v; want %+v", repo.cursorReq, want)
 	}
 }
+
+func TestStatusUnmarshalJSONRejectsAnythingButAKnownStatus(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`"done"`, `42`, `not json`} {
+		var st game.StatusType
+		if err := st.UnmarshalJSON([]byte(body)); !errors.Is(err, game.ErrInvalidStatus) {
+			t.Errorf("UnmarshalJSON(%s) error = %v, want %v", body, err, game.ErrInvalidStatus)
+		}
+	}
+}

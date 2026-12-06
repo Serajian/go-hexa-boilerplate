@@ -12,7 +12,7 @@ import (
 
 // errPanic is what a recovered panic becomes: an internal error whose cause
 // holds the panic value and whose stack is where the panic happened.
-var errPanic = errs.Internal("http.panic", "internal server error")
+var errPanic = errs.Internal("app.panic", "internal server error")
 
 // Recover turns a panic in the handler into an ordinary internal error,
 // answered with httpres.Err. Register it last, right before the handler, so

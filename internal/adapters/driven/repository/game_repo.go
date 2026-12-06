@@ -77,11 +77,11 @@ WHERE id = $1 AND d_at IS NULL
 `
 	result, err := g.pg.ExecContext(ctx, query, id)
 	if err != nil {
-		return err
+		return game.ErrInternal.Wrap(err)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return game.ErrInternal.Wrap(err)
 	}
 	if rows == 0 {
 		return game.ErrNotFound
