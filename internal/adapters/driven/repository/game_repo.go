@@ -31,7 +31,7 @@ func (g *GameRepository) Create(ctx context.Context, gameData *game.Entity) erro
 	const query string = `
 INSERT INTO games (name,default_league_id,start_date,end_date,game_status)
 VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (name, start_date, end_date) DO NOTHING 
+ON CONFLICT (name, start_date, end_date) DO NOTHING
 `
 	result, err := g.pg.
 		ExecContext(
@@ -44,9 +44,6 @@ ON CONFLICT (name, start_date, end_date) DO NOTHING
 			gameData.Status,
 		)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return game.ErrNotFound.Wrap(err)
-		}
 		return game.ErrInternal.Wrap(err)
 	}
 	rows, err := result.RowsAffected()
@@ -60,29 +57,21 @@ ON CONFLICT (name, start_date, end_date) DO NOTHING
 }
 
 func (g *GameRepository) ReadByID(ctx context.Context, id int) (*game.Entity, error) {
-	const query string = `
-SELECT id,name,default_league_id,start_date,end_date,game_status,i_at,u_at,d_at
-FROM games
-WHERE id = $1 AND d_at IS NULL
-`
+	const query string = `SELECT ` + gameColumns + ` FROM games WHERE id = $1 AND d_at IS NULL`
 
 	return readGame(sqlscan.One(ctx, g.pg, query, scanGame, id))
 }
 
-func (g *GameRepository) UpdateByID(ctx context.Context, game *game.Entity) (*game.Entity, error) {
+// UpdateByID writes every field of e; the service has already merged the
+// changes into the stored game.
+func (g *GameRepository) UpdateByID(ctx context.Context, e *game.Entity) (*game.Entity, error) {
 	const query string = `
 UPDATE games
-SET
-    name = COALESCE($2, name),
-    default_league_id = COALESCE($3, default_league_id),
-    start_date = COALESCE($4, start_date),
-    end_date = COALESCE($5, end_date),
-    game_status = COALESCE($6, game_status)
+SET name = $2, default_league_id = $3, start_date = $4, end_date = $5, game_status = $6
 WHERE id = $1 AND d_at IS NULL
-RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, u_at, d_at;
-`
+RETURNING ` + gameColumns
 	return readGame(sqlscan.One(ctx, g.pg, query, scanGame,
-		game.ID, game.Name, game.DefaultLeagueID, game.StartDate, game.EndDate, game.Status))
+		e.ID, e.Name, e.DefaultLeagueID, e.StartDate, e.EndDate, e.Status))
 }
 
 func (g *GameRepository) DeleteByID(ctx context.Context, id int) error {
@@ -106,6 +95,7 @@ WHERE id = $1 AND d_at IS NULL
 	return nil
 }
 
+// gameColumns are the columns scanGame reads, in its order.
 const gameColumns = `id,name,default_league_id,start_date,end_date,game_status,i_at,u_at,d_at`
 
 func (g *GameRepository) List(
