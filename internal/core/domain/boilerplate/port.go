@@ -2,7 +2,6 @@ package boilerplate
 
 import (
 	"context"
-	"net/http"
 	"time"
 )
 
@@ -20,7 +19,6 @@ type DrivenMetricCollector interface {
 	ActiveConnectionsInc()
 	ActiveConnectionsDec()
 	TrackRequest(method, path, status string, start time.Time)
-	HttpHandler() http.Handler
 }
 
 // DrivenRateLimiter decides whether the client behind key may make one more

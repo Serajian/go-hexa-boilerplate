@@ -24,10 +24,14 @@ func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 	t.Parallel()
 	r := &spyRouter{mux: http.NewServeMux()}
 
-	Register(r, &driving.Container{}, Options{Docs: http.NotFoundHandler()})
+	Register(r, &driving.Container{}, Options{
+		Docs:    http.NotFoundHandler(),
+		Metrics: http.NotFoundHandler(),
+	})
 
 	for _, want := range []string{
 		"GET /api/swagger/",
+		"GET /api/metrics",
 		"GET /api/healthz",
 		"GET /api/web/a",
 		"POST /api/v1/admin/game/{$}",
@@ -39,13 +43,15 @@ func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 	}
 }
 
-func TestRegisterLeavesTheDocsOutWithoutAHandler(t *testing.T) {
+func TestRegisterLeavesTheDocsAndMetricsOutWithoutAHandler(t *testing.T) {
 	t.Parallel()
 	r := &spyRouter{mux: http.NewServeMux()}
 
 	Register(r, &driving.Container{}, Options{})
 
-	if slices.Contains(r.patterns, "GET /api/swagger/") {
-		t.Errorf("patterns %q mount the docs, want them off", r.patterns)
+	for _, off := range []string{"GET /api/swagger/", "GET /api/metrics"} {
+		if slices.Contains(r.patterns, off) {
+			t.Errorf("patterns %q mount %q, want it off", r.patterns, off)
+		}
 	}
 }

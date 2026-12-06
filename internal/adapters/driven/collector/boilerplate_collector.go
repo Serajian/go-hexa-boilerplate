@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"net/http"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
@@ -13,7 +12,6 @@ import (
 // BoilerplateMetricCollector records the app domain's metrics: open
 // connections and served HTTP requests.
 type BoilerplateMetricCollector struct {
-	registry          *metrics.Registry
 	activeConnections prometheus.Gauge
 	requestsTotal     *prometheus.CounterVec
 	requestDuration   *prometheus.HistogramVec
@@ -22,7 +20,6 @@ type BoilerplateMetricCollector struct {
 // NewBoilerplateMetricCollector defines the app domain's metrics on r.
 func NewBoilerplateMetricCollector(r *metrics.Registry) *BoilerplateMetricCollector {
 	return &BoilerplateMetricCollector{
-		registry: r,
 		activeConnections: r.MustGauge(
 			"app_active_connections", "Current number of active connections.",
 		).WithLabelValues(),
@@ -45,7 +42,5 @@ func (c *BoilerplateMetricCollector) TrackRequest(method, path, status string, s
 	c.requestsTotal.WithLabelValues(method, path, status).Inc()
 	c.requestDuration.WithLabelValues(method, path).Observe(time.Since(start).Seconds())
 }
-
-func (c *BoilerplateMetricCollector) HttpHandler() http.Handler { return c.registry.Handler() }
 
 var _ boilerplate.DrivenMetricCollector = (*BoilerplateMetricCollector)(nil)

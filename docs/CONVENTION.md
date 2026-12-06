@@ -173,7 +173,7 @@ adapter directly.
 
 ```
 http/
-  system/        unversioned, the app's own endpoints: probes, metrics, web (/api)
+  system/        unversioned, the app's own endpoints: probes, web (/api)
   v1/
     api/         the v1 client contract: handlers (/api/v1)
     dto/         its request and response types
@@ -188,8 +188,8 @@ http/
   new version: copy `v<n>/` to `v<n+1>/`, change only what breaks, register it
   under `/api/v<n+1>`, and leave `v<n>` untouched until its clients are gone. Use
   cases are not versioned; a new version maps the same use case types differently.
-  The app's own routes (probes, metrics, web) live in the unversioned `system/`
-  package, so probes and scrapers never move; `api` is only ever a versioned
+  The app's own routes (probes, web) live in the unversioned `system/` package,
+  so probes never move; `api` is only ever a versioned
   client contract. While one version exists `http_handler.go` imports it as
   `api`; once two exist, each is imported as `apiv<n>`.
 - One handler file per resource and audience: `v<n>/api/api_<audience>_<resource>.go`
@@ -324,6 +324,8 @@ are the only layer that uses `internal/infrastructure`.
   buckets — with `metrics.Registry.MustCounter`/`MustGauge`/`MustHistogram` and
   keeps them as fields. `internal/infrastructure/metrics` is only the tool: one
   Prometheus registry and its `/metrics` handler; it holds no metric of its own.
+  Bootstrap hands that handler to the HTTP layer (`Options.Metrics`), which
+  mounts it at `/api/metrics`: the scrape format is the tool's, not a use case's.
   Metric names are `app_<what>_<unit>`, counters end in `_total`, and every label
   has a small, bounded set of values (a route template, never a raw URL or an id).
 
@@ -396,8 +398,8 @@ Rules:
 - Errors of the transport itself (bad body, missing id, rate limit) are sentinels
   of the adapter (`api/errors.go`, the middleware's own file), coded
   `request.<snake_case>`; app-level ones are coded `app.<snake_case>`.
-- Kind → status is mapped in one place, `Kind.HTTPStatus()`; never build a status
-  by hand.
+- Kind → status is mapped in one place, `statusOf` in `httpres`; never build a
+  status by hand. `internal/errs` itself knows no transport.
 - Handlers answer failures only with `httpres.Err(c, err)`. It sends status, code,
   reason and message, and logs the full error and stack (Error for 5xx, Warn for
   4xx). An error that is not an `*errs.Error` is answered as `500 internal` with a

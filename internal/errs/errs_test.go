@@ -3,7 +3,6 @@ package errs_test
 import (
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -71,27 +70,6 @@ func TestKindOf(t *testing.T) {
 				t.Errorf("KindOf = %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestKindHTTPStatus(t *testing.T) {
-	t.Parallel()
-	tests := map[errs.Kind]int{
-		errs.KindInternal:        http.StatusInternalServerError,
-		errs.KindInvalid:         http.StatusBadRequest,
-		errs.KindUnauthorized:    http.StatusUnauthorized,
-		errs.KindForbidden:       http.StatusForbidden,
-		errs.KindNotFound:        http.StatusNotFound,
-		errs.KindConflict:        http.StatusConflict,
-		errs.KindTooManyRequests: http.StatusTooManyRequests,
-		errs.KindUnavailable:     http.StatusServiceUnavailable,
-		errs.KindTimeout:         http.StatusGatewayTimeout,
-		errs.Kind(200):           http.StatusInternalServerError,
-	}
-	for kind, want := range tests {
-		if got := kind.HTTPStatus(); got != want {
-			t.Errorf("%v.HTTPStatus() = %d, want %d", kind, got, want)
-		}
 	}
 }
 

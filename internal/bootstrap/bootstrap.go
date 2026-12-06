@@ -122,7 +122,7 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	if err != nil {
 		return nil, err
 	}
-	httpOpts := http.Options{Pages: pages}
+	httpOpts := http.Options{Pages: pages, Metrics: app.metrics.Handler()}
 	if !cfg.App.Stage.IsProd() {
 		httpOpts.Docs = httpserver.Docs(cfg.App.AdminToken)
 	}

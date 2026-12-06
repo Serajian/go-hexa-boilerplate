@@ -13,14 +13,8 @@ type healthChecker interface {
 	Check(ctx context.Context) (bool, map[string]string)
 }
 
-// metricsExposer is what this handler needs from the monitoring use case.
-type metricsExposer interface {
-	MetricsHandler() http.Handler
-}
-
 type BoilerplateHandler struct {
 	health      healthChecker
-	metricsSrc  metricsExposer
 	startupDone atomic.Bool // startupDone indicates the app has completed its startup sequence.
 }
 
@@ -29,13 +23,12 @@ type HcResponse struct {
 	Status    map[string]string
 }
 
-func NewBoilerplateHandler(health healthChecker, metrics metricsExposer) *BoilerplateHandler {
-	return &BoilerplateHandler{health: health, metricsSrc: metrics}
+func NewBoilerplateHandler(health healthChecker) *BoilerplateHandler {
+	return &BoilerplateHandler{health: health}
 }
 
 // RegisterRoutes hands each route to handle, which mounts it under its group.
 func (h *BoilerplateHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
-	handle(http.MethodGet, "/metrics", h.metrics)
 	// Probes
 	handle(http.MethodGet, "/hc", h.readinessCheck) // optional (human/debug)
 	handle(http.MethodGet, "/healthz", h.livenessCheck)
@@ -88,10 +81,6 @@ func (h *BoilerplateHandler) livenessCheck(w http.ResponseWriter, _ *http.Reques
 // @Router /startupz [get]
 func (h *BoilerplateHandler) startupCheck(w http.ResponseWriter, _ *http.Request) {
 	plain(w, "OK")
-}
-
-func (h *BoilerplateHandler) metrics(w http.ResponseWriter, r *http.Request) {
-	h.metricsSrc.MetricsHandler().ServeHTTP(w, r)
 }
 
 // plain answers 200 with a text body, for the probes.

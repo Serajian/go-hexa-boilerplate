@@ -111,3 +111,24 @@ func TestErrHandsTheErrorToAWriterThatKeepsIt(t *testing.T) {
 		t.Errorf("kept %v, want the error answered, for FailureLog", w.kept)
 	}
 }
+
+func TestStatusOfMapsEveryKind(t *testing.T) {
+	t.Parallel()
+	tests := map[errs.Kind]int{
+		errs.KindInternal:        http.StatusInternalServerError,
+		errs.KindInvalid:         http.StatusBadRequest,
+		errs.KindUnauthorized:    http.StatusUnauthorized,
+		errs.KindForbidden:       http.StatusForbidden,
+		errs.KindNotFound:        http.StatusNotFound,
+		errs.KindConflict:        http.StatusConflict,
+		errs.KindTooManyRequests: http.StatusTooManyRequests,
+		errs.KindUnavailable:     http.StatusServiceUnavailable,
+		errs.KindTimeout:         http.StatusGatewayTimeout,
+		errs.Kind(200):           http.StatusInternalServerError,
+	}
+	for kind, want := range tests {
+		if got := statusOf(kind); got != want {
+			t.Errorf("statusOf(%v) = %d, want %d", kind, got, want)
+		}
+	}
+}

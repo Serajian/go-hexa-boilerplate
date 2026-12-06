@@ -220,7 +220,7 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 3. **Collector** — `internal/adapters/driven/collector/<domain>_collector.go`
    defines the metric in its constructor (`r.MustCounter("app_orders_placed_total",
    ..., "channel")`), keeps it as a field and implements the port method; a test
-   scrapes `HttpHandler()` and checks the line.
+   scrapes the registry's `Handler()` and checks the line.
 4. **Bootstrap** — pass `app.metrics` to the collector and the collector to the
    service.
 

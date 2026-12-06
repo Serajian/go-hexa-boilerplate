@@ -91,7 +91,7 @@ func Err(w http.ResponseWriter, r *http.Request, err error) {
 		kind = e.Kind()
 		body = ErrorBody{Code: string(e.Code()), Reason: kind.String(), Message: e.Message()}
 	}
-	status := kind.HTTPStatus()
+	status := statusOf(kind)
 	if k, ok := w.(errorKeeper); ok && err != nil {
 		k.KeepError(err)
 	}
@@ -122,4 +122,28 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.WriteHeader(status)
 	// The status is already sent; an encode error can only be a broken connection.
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// statusOf is the one place that maps an error kind to an HTTP status.
+func statusOf(k errs.Kind) int {
+	switch k {
+	case errs.KindInvalid:
+		return http.StatusBadRequest
+	case errs.KindUnauthorized:
+		return http.StatusUnauthorized
+	case errs.KindForbidden:
+		return http.StatusForbidden
+	case errs.KindNotFound:
+		return http.StatusNotFound
+	case errs.KindConflict:
+		return http.StatusConflict
+	case errs.KindTooManyRequests:
+		return http.StatusTooManyRequests
+	case errs.KindUnavailable:
+		return http.StatusServiceUnavailable
+	case errs.KindTimeout:
+		return http.StatusGatewayTimeout
+	default:
+		return http.StatusInternalServerError
+	}
 }

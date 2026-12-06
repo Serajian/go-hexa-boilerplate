@@ -1,9 +1,8 @@
-// Package monitoring holds the use cases that record and expose app metrics.
+// Package monitoring holds the use cases that record the app's metrics and failures.
 package monitoring
 
 import (
 	"context"
-	"net/http"
 	"time"
 )
 
@@ -12,7 +11,6 @@ type recorder interface {
 	IncActiveConn()
 	DecActiveConn()
 	TrackReq(method, path, status string, start time.Time)
-	HttpHandler() http.Handler
 	ReportFailure(ctx context.Context, op string, err error)
 }
 
@@ -36,6 +34,3 @@ func (u *UseCase) RequestServed(method, path, status string, start time.Time) {
 func (u *UseCase) RequestFailed(ctx context.Context, op string, err error) {
 	u.app.ReportFailure(ctx, op, err)
 }
-
-// MetricsHandler serves the collected metrics.
-func (u *UseCase) MetricsHandler() http.Handler { return u.app.HttpHandler() }

@@ -22,8 +22,9 @@ type router interface {
 // Options are what the HTTP layer gets from infrastructure besides the router;
 // bootstrap fills them.
 type Options struct {
-	Docs  http.Handler // serves Swagger under /api/swagger/; nil turns it off
-	Pages interface {  // the HTML templates of the web pages
+	Docs    http.Handler // serves Swagger under /api/swagger/; nil turns it off
+	Metrics http.Handler // serves the metrics at /api/metrics; nil turns it off
+	Pages   interface {  // the HTML templates of the web pages
 		ExecuteTemplate(w io.Writer, name string, data any) error
 	}
 }
@@ -47,10 +48,13 @@ func Register(r router, usecases *driving.Container, opts Options) {
 	if opts.Docs != nil {
 		r.Handle("GET /api/swagger/", chain(opts.Docs, base))
 	}
+	if opts.Metrics != nil {
+		r.Handle("GET /api/metrics", chain(opts.Metrics, base))
+	}
 
 	public := group("/api", base)
 	system.NewWebHandler(opts.Pages).RegisterRoutes(public)
-	system.NewBoilerplateHandler(usecases.Health, usecases.Monitoring).RegisterRoutes(public)
+	system.NewBoilerplateHandler(usecases.Health).RegisterRoutes(public)
 
 	v1 := append(base[:len(base):len(base)], middleware.RateLimit(usecases.RateLimit))
 	api.NewGameAdminHandler(usecases.GameAdmin).RegisterRoutes(group("/api/v1/admin/game", v1))

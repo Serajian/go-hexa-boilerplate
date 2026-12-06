@@ -13,7 +13,8 @@ import (
 
 func TestBoilerplateCollectorRecordsConnectionsAndRequests(t *testing.T) {
 	t.Parallel()
-	c := NewBoilerplateMetricCollector(metrics.New())
+	reg := metrics.New()
+	c := NewBoilerplateMetricCollector(reg)
 
 	c.ActiveConnectionsInc()
 	c.ActiveConnectionsInc()
@@ -21,7 +22,7 @@ func TestBoilerplateCollectorRecordsConnectionsAndRequests(t *testing.T) {
 	c.TrackRequest(http.MethodGet, "/api/health", "200", time.Now().Add(-time.Second))
 
 	w := httptest.NewRecorder()
-	c.HttpHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	reg.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	b, _ := io.ReadAll(w.Body)
 	out := string(b)
 	for _, want := range []string{

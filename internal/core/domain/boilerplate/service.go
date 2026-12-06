@@ -2,7 +2,6 @@ package boilerplate
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
@@ -97,8 +96,4 @@ func (s *Service) DecActiveConn() { s.metric.ActiveConnectionsDec() }
 
 func (s *Service) TrackReq(method, path, status string, start time.Time) {
 	s.metric.TrackRequest(method, path, status, start)
-}
-
-func (s *Service) HttpHandler() http.Handler {
-	return s.metric.HttpHandler()
 }
