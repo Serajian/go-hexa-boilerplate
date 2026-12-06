@@ -1,5 +1,12 @@
 # Go hexagonal boilerplate
 
+<!-- START_HERE -->
+> **Starting a new project? Begin by reading [START_HERE.md](START_HERE.md)**, before the
+> rest of this page and before any code. It says where to begin, what to change and what
+> to leave alone, and in what order. The same goes for an agent: it is the first file to
+> read.
+<!-- END_START_HERE -->
+
 A Go service built on hexagonal architecture (ports & adapters), and the starting
 point of new ones: a project begins as a copy of it and keeps its structure.
 
@@ -13,10 +20,6 @@ What it has, working and tested:
 - **scheduled jobs**;
 - **operation**: probes, metrics, structured logs, trace ids, a clean shutdown, one image;
 - a worked example of all of it, the domain `game`.
-
-## Start a new project
-
-Follow [docs/WORKFLOW.md, section A](docs/WORKFLOW.md#a-start-a-new-project-from-this-boilerplate).
 
 ## Run it
 

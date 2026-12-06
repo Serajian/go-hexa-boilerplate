@@ -6,7 +6,8 @@ them, and a change that breaks one changes this file in the same commit.
 How the parts work together is in [ARCHITECTURE.md](ARCHITECTURE.md); the steps for
 adding something are in [WORKFLOW.md](WORKFLOW.md). Every rule below can be seen at
 work in the `game` domain: `internal/core/domain/game` and the adapters that serve
-it (`git ls-files | grep game`).
+it (`git ls-files | grep game`). In a project that began as a copy of the boilerplate,
+`game` has become the first domain; where the example is then, WORKFLOW says as it begins.
 
 1. [Layers and the direction of imports](#1-layers-and-the-direction-of-imports)
 2. [Interfaces belong to the consumer](#2-interfaces-belong-to-the-consumer)
@@ -266,7 +267,8 @@ http/
 - Request and response types live in `v<n>/dto/<resource>_dto.go`, named
   `<Action><Resource>Request` / `<Action><Resource>Response`. A request's `Validate()`
   says which fields must be there, and nothing about what they mean: that is the
-  domain's. The fields of a partial update are pointers: nil leaves the value alone.
+  domain's. The fields of a partial update are pointers: nil leaves the value alone. So
+  is a required number that may be 0, which would otherwise look like one left out.
 - Every handler method:
   1. reads the request with `httpreq` (`ID`, `Decode`, `Page`, `Cursor`);
   2. maps the DTO to the use case's input type and calls the use case with

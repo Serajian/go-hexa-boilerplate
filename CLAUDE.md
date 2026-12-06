@@ -1,5 +1,13 @@
 # CLAUDE.md
 
+<!-- START_HERE -->
+> **While [START_HERE.md](START_HERE.md) is here, read it before anything else**: this
+> project has just been copied from the boilerplate, and that file says how to begin. Only
+> in the boilerplate itself (`git remote get-url origin` ends in
+> `Serajian/go-boilerplate.git`) it is ignored, unless the user wants to start a new
+> project.
+<!-- END_START_HERE -->
+
 Go service built on hexagonal architecture (ports & adapters). This repository is
 also a **boilerplate**: new projects start as a copy of it and keep its structure.
 
@@ -12,9 +20,9 @@ also a **boilerplate**: new projects start as a copy of it and keep its structur
   tests, commits and branches. Every rule there is binding. §17 is how the
   structure is kept while the app grows: read it before making an exception.
 - [docs/WORKFLOW.md](docs/WORKFLOW.md) — *Where does it go?*, a table of what goes
-  where, and a step-by-step recipe for everything in it: a new project, a domain, an
-  endpoint, a field, a migration, a config value, a Kafka topic, a job. **Follow the
-  recipe; copy the shape of `game`, never invent one.**
+  where, and a step-by-step recipe for everything in it: a domain, an endpoint, a
+  field, a migration, a config value, a Kafka topic, a job. **Follow the recipe; copy
+  the shape of `game`, never invent one.**
 - [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TODO.md](docs/TODO.md) — what is
   planned and what is pending.
 

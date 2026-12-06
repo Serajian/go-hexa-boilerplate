@@ -1,12 +1,16 @@
 # Workflow
 
-How to start a project from this boilerplate, and how to add to one without losing
-its structure. Each recipe lists every file it touches, in the order to touch them;
-the rules behind them are in [CONVENTION.md](CONVENTION.md), and how the parts work
-together is in [ARCHITECTURE.md](ARCHITECTURE.md).
+How to add to the app without losing its structure. Each recipe lists every file it
+touches, in the order to touch them; the rules behind them are in
+[CONVENTION.md](CONVENTION.md), and how the parts work together is in
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
-- [Where does it go?](#where-does-it-go)
-- [A. Start a new project from this boilerplate](#a-start-a-new-project-from-this-boilerplate)
+The examples speak of `game`, the domain the boilerplate comes with. In a project that
+began as a copy of it, `game` has become the first domain and has lost what that one does
+not need; **the whole example** is still in the project's first commit
+(`git show <commit>:<file>`), or in the boilerplate.
+
+- [A. Where does it go?](#a-where-does-it-go)
 - [B. Add a domain](#b-add-a-domain) · [B2. Delete a domain](#b2-delete-a-domain)
 - [C. Add an endpoint](#c-add-an-endpoint) · [C2. A list](#c2-a-list) · [C3. A field of an entity](#c3-a-field-of-an-entity) · [C4. A middleware](#c4-a-middleware)
 - [D. Add a migration](#d-add-a-migration)
@@ -22,7 +26,7 @@ together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
-## Where does it go?
+## A. Where does it go?
 
 | You have | It goes in | How |
 |---|---|---|
@@ -55,187 +59,22 @@ it.
 
 ---
 
-## A. Start a new project from this boilerplate
-
-A new project is a copy. The steps change the copy's own documents too, so **read them
-in the boilerplate**, not in the copy.
-
-What becomes of each part:
-
-| Part | In the new project |
-|---|---|
-| the layers, `bootstrap`, `config`, `infrastructure`, `errs`, the HTTP and Kafka plumbing, the Makefile, the local stack | stays as it is |
-| `boilerplate`, the app domain: probes, metrics, rate limit, traces, dead letters | stays, under the app's name (A2) |
-| `user`, with the login and the first admin | stays; registering users and more roles are the project's to add |
-| `game`, the example | becomes the first real domain (A5) |
-| the HTML page at `/api/web/a` | stays as the example, or goes: `system/web_system.go`, `Pages` in `http.go` and `bootstrap/api.go`, `httpserver.Templates`, `public/`, and its line in the Dockerfile |
-| Postgres, Redis, Kafka | all three are needed for the app to start. Taking one out is [recipe G](#g-add-a-technology) backwards |
-
-You need: Go of the version in `go.mod`, Docker with Compose, `make`, `git`, `perl`.
-
-### A1. Copy
-
-```bash
-git clone --depth 1 <the boilerplate's repository> payments
-cd payments
-rm -rf .git && git init -b master && git add -A
-```
-
-The history stays behind: the project starts its own.
-
-### A2. Names
-
-Choose two names. **Everything below is one shell session**, since the commands use
-them.
-
-```bash
-export MODULE=github.com/acme/payments   # the Go module
-export APP=payments                      # the app: lowercase letters and digits, nothing else,
-                                         # since it is also a Go package; not the name of a domain
-```
-
-The module, the names people see, and the app domain:
-
-```bash
-git grep -lz github.com/Serajian/go-hexa-boilerplate |
-  xargs -0 perl -pi -e 's{github\.com/Serajian/go-hexa-boilerplate}{$ENV{MODULE}}g'
-
-perl -pi -e 's/hexag_bp|\bboiler\b|go-hexa-boilerplate/$ENV{APP}/g; s/\bBOILER\b|\bBoiler\b/\u$ENV{APP}/g;
-             s/^APP_NAME=$/APP_NAME=$ENV{APP}/; s/boilerplate_group/$ENV{APP}_group/' \
-  Makefile .env.example cmd/api/main.go public/templates/index.html docs/asyncapi.yaml \
-  deployment/docker/docker-compose.yml deployment/docker/gen-ports.sh
-
-git ls-files | grep boilerplate | while read -r f; do
-  to=${f//boilerplate/$APP}; mkdir -p "$(dirname "$to")" && git mv "$f" "$to"
-done
-git ls-files -z '*.go' '*.md' | xargs -0 perl -pi -e 's/Boilerplate/\u$ENV{APP}/g;
-  s/\bboilerplate(?=[A-Z_`]|\.[A-Z]|"$)/$ENV{APP}/g; s/^package \Kboilerplate$/$ENV{APP}/;
-  s{domain/\Kboilerplate\b}{$ENV{APP}}g'
-```
-
-Then install the tools and see that everything still holds:
-
-```bash
-make at-first                  # golangci-lint, the modules, the git hook
-make format && make swag
-git add -A && make check       # must be green before going on
-```
-
-### A3. Ports
-
-Only when another project on the machine already uses them (1000–1011 and 2010), or
-Docker runs without root and refuses ports under 1024:
-
-| Port | Where |
-|---|---|
-| the first port of the local stack | `BASE_PORT` in the `Makefile`, 4000 for instance |
-| Postgres (`BASE_PORT` + 1), Redis (+ 4), Kafka (+ 7) | `.env.example`: `DATABASE_1_PORT`, `DATABASE_2_PORT`, `MQ_1_PORT`, `MQ_2_PORT` |
-| Kafka, as other services read it | `docs/asyncapi.yaml`, under `servers` |
-| the api | `.env.example`: `APP_PORT`; `deployment/docker/prometheus/prometheus.yml` |
-
-### A4. The first run
-
-```bash
-cp .env.example .env
-```
-
-Fill in the keys that are empty and required (all the keys: ARCHITECTURE §6):
-
-| Key | Value |
-|---|---|
-| `JWT_SIGNATURE` | what `openssl rand -base64 48` prints |
-| `FIRST_ADMIN_PASSWORD` | 8 characters or more; it logs you in below |
-
-```bash
-make docker-up                 # Postgres, Redis, Kafka, Prometheus, …; waits until they are healthy
-make run                       # migrates, then runs the api and the worker
-```
-
-In another terminal:
-
-```bash
-curl -s localhost:2010/api/readyz
-curl -s localhost:2010/api/v1/auth/login -d '{"username":"admin","password":"<FIRST_ADMIN_PASSWORD>"}'
-curl -s localhost:2010/api/v1/admin/game -H 'Authorization: Bearer <the token of the line above>'
-```
-
-The last one answers an empty list. Swagger is at
-`http://localhost:2010/api/swagger/index.html`; its user is `admin`, and its password
-is `APP_ADMIN_TOKEN`, empty on `local`. When the app does not start, its last line
-says why: the table is in ARCHITECTURE §3.1.
-
-### A5. The first domain
-
-Rename the example to the first thing the project is about. Every file, table, topic,
-route, test and document that says `game` follows:
-
-```bash
-export OLD=game NEW=order      # singular, lowercase letters only
-git ls-files | grep "$OLD" | while read -r f; do
-  to=${f//$OLD/$NEW}; mkdir -p "$(dirname "$to")" && git mv "$f" "$to"
-done
-git ls-files -z | xargs -0 perl -pi -e \
-  's/$ENV{OLD}/$ENV{NEW}/g; s/\u$ENV{OLD}/\u$ENV{NEW}/g; s/\U$ENV{OLD}/\U$ENV{NEW}/g'
-make format && make swag
-git add -A && make check
-```
-
-The plural is made by adding an `s`: for `category`, go over
-`git grep -n -i categorys` by hand. A `.env` that already exists is not in git, so
-rename its `MQ_TOPIC_GAME_CREATED` too.
-
-It still holds what a game holds. Make it the real thing:
-
-1. its fields: take out the ones of a game and put in its own, along the files of
-   [C3](#c3-a-field-of-an-entity);
-2. its rules: `validate` in `entity.go`, the values of `types.go`, the errors of
-   `errors.go`, and the tests that describe them in `service_test.go`;
-3. its table: edit `migrations/0001_…` itself, since nothing is deployed yet, and
-   start over with an empty database (`make reset-docker`);
-4. what it does not need (the cache, the event, the feed): delete it the way
-   [B](#b-add-a-domain) says under *Take out what it does not have*.
-
-### A6. The documents
-
-| File | Do |
-|---|---|
-| `README.md` | the project's name and one paragraph about what it does; delete *Start a new project* |
-| `CLAUDE.md` | the first paragraph; the project's own rules below the ones there |
-| `docs/ARCHITECTURE.md` | a paragraph on what the project is for, the table of the domains in §2, the routes in §3.2 |
-| `docs/CONVENTION.md` | nothing: it holds as it is |
-| `docs/WORKFLOW.md` | delete section A; its line in the contents too |
-| `docs/ROADMAP.md`, `docs/TODO.md` | the project's own |
-
-`git grep -n -i boiler` shows what still speaks of the boilerplate.
-
-### A7. The first commit
-
-```bash
-make format && git add -A && make check
-git commit -m "chore: start from the boilerplate"     # the hook runs make check again
-git remote add origin <the new repository> && git push -u origin master
-```
-
-Before the first deploy, go through the checklist of ARCHITECTURE §7.
-
----
-
 ## B. Add a domain
 
-Is it a domain of its own? CONVENTION §17, *One domain or two*. If it is, **copy
-`game`** (or whatever A5 made of it) rather than start from empty files: the copy
-compiles at once, has its tests, and has the shape everyone knows. The example adds
-`league`.
+Is it a domain of its own? CONVENTION §17, *One domain or two*. If it is, **copy one
+that is there** rather than start from empty files: the copy compiles at once, has its
+tests, and has the shape everyone knows. The example copies `game` and makes `league`;
+what the new domain needs and the copied one does not have comes from the example, above.
 
 ### Copy
 
 ```bash
-export OLD=game NEW=league
+export OLD=game NEW=league      # OLD: a domain you have
 git ls-files internal tests migrations | grep -E "(^|[/_])$OLD" | while read -r f; do
   to=${f//$OLD/$NEW}; mkdir -p "$(dirname "$to")"
   perl -pe 's/(?<![a-z])$ENV{OLD}/$ENV{NEW}/g; s/\u$ENV{OLD}/\u$ENV{NEW}/g' "$f" >"$to"
 done
-mv migrations/0001_create_league_table.up.sql migrations/0003_create_league_table.up.sql   # the next free number
+mv migrations/000?_create_league_table.up.sql migrations/0003_create_league_table.up.sql   # the next free number
 ```
 
 That makes the files of a domain. All of them, from the inside out:
@@ -251,14 +90,16 @@ That makes the files of a domain. All of them, from the inside out:
 
 ### Take out what it does not have
 
-A domain has only what it needs. Delete the files, and what the compiler then
-complains about:
+A domain has only what it needs. Delete the files, and what the compiler and the linter
+then complain about; below, under *Wire it*, skip their lines:
 
 | It has no | Delete |
 |---|---|
 | event that it sends | `league_publisher.go`, `DrivenEventPublisher` and its use in `service.go`; with it goes the next row |
 | event that it reads | `leagueevents/`, `league_event.go`, the `dto` of `messageconsumer`, the service method they call (`Announce`) |
-| cache | `league_cache.go` |
+| log line of its own | `DrivenLogger`, and its use in `service.go` |
+| cache | `league_cache.go`; `ReadForEdit`, from the port to the repository (`EditByID` then begins with `ReadByID`) |
+| delete | `RemoveByID`, `DeleteByID` and `leagueadmin/delete.go`, from the port to the handler |
 | endless list | `ListAfter`, `ListLeaguesAfter` and the `/feed` route, from the port to the handler |
 | enum | `types.go` |
 
@@ -307,8 +148,16 @@ compiler and `make check` name whatever is left.
 
 - Its **migration** is deleted only before the first deploy. After it, its table is
   dropped by a new migration, one deploy later.
-- When it was the last that read a topic, take the consumer out of
-  `bootstrap/worker.go` too: with nothing to read, it fails over and over.
+- When it was the last that **read** an event, the consumer goes too: with nothing to
+  read, it fails over and over. Take `initConsumer` and its component out of
+  `bootstrap/worker.go` (the empty router stays), and delete the folder
+  `driving/messageconsumer`.
+- When it was the last that **sent** one, so do `driven/publisher/producer.go`, what
+  `internal/config` says of topics (`Topics`, `TopicsConfig`, `initTopicsConfig`), and the
+  channels, operations and messages of `docs/asyncapi.yaml`.
+
+Kafka itself stays, and the app still does not start without it. The next event brings
+both parts back, from the example.
 
 ---
 
@@ -320,7 +169,9 @@ To a domain that exists. The example closes a game: `POST /api/v1/admin/game/{id
    with a business verb (`Close`); the rule ("only an active game can be closed") in
    `entity.go` or `service.go`, its error in `errors.go` (`ErrNotActive`, coded
    `game.not_active`). When it needs something new from the database, a method on
-   `DrivenRepository` in `port.go`.
+   `DrivenRepository` in `port.go`. **A state with no way back** (closed for good) needs
+   one: it writes that column alone, and `UpdateByID` no longer does. An edit writes back
+   all it has read, so one that began before the closing would undo it.
 2. **Repository** — that method, if there is one, in `game_repository.go` and in
    `game_cache.go`; a test in `tests/integration`.
 3. **Use case** — `gameadmin/close.go`: a method `CloseGame`, an input type when it
@@ -356,7 +207,9 @@ wiring (CONVENTION §7).
 **A filter** (`?status=ACTIVE`) is a field of a struct the domain declares
 (`type Filter struct { Status *StatusType }`), which the list takes beside the page;
 the repository turns each field that is set into a condition with an argument (`$1`),
-never into text put together.
+never into text put together. The handler reads it from `r.URL.Query()`; left out, it
+filters nothing. The query that counts has the same conditions: `sqlscan.Page` gives both
+the same arguments.
 
 ### C3. A field of an entity
 
