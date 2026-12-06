@@ -221,6 +221,25 @@ test-unit: ## [Test] Run unit tests
 	@go test -v -race -timeout=$(TEST_TIMEOUT) ./...
 	@echo "$(COLOR_GREEN)✓ Unit tests passed$(COLOR_RESET)"
 
+# The image is the one docker-compose.yml runs. Its data stays in memory, and the
+# container goes when the tests end, however they end.
+.PHONY: test-integration
+test-integration: ## [Test] Run integration tests on a throwaway Postgres (needs Docker)
+	@echo "$(COLOR_BLUE)→ Running integration tests...$(COLOR_RESET)"
+	@id=$$(docker run -d --rm --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 \
+		-e POSTGRES_USER=test -e POSTGRES_PASSWORD=test postgres:17-alpine) || exit 1; \
+	trap "docker rm -f $$id >/dev/null" EXIT; trap 'exit 1' INT TERM; \
+	tries=0; \
+	until docker exec $$id pg_isready -q -h 127.0.0.1; do \
+		tries=$$((tries + 1)); \
+		[ $$tries -lt 60 ] || { echo "Postgres did not start"; docker logs $$id; exit 1; }; \
+		sleep 0.5; \
+	done; \
+	port=$$(docker port $$id 5432/tcp); \
+	go test -v -race -count=1 -timeout=$(TEST_TIMEOUT) -tags=integration ./tests/integration \
+		-args -postgres-port=$${port##*:}
+	@echo "$(COLOR_GREEN)✓ Integration tests passed$(COLOR_RESET)"
+
 .PHONY: test-coverage
 test-coverage: ## [Test] Generate coverage report
 	@echo "$(COLOR_BLUE)→ Running tests with coverage...$(COLOR_RESET)"

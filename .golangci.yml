@@ -3,6 +3,8 @@ version: "2"
 run:
   timeout: 2m
   tests: true # test files are code: lint them too
+  build-tags:
+    - integration # the tests in tests/integration
 
 linters:
   enable:
