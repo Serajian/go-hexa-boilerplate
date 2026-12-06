@@ -225,6 +225,8 @@ http/
   required fields in Swagger.
 - Routes are attached in `http_handler.go`: public routes under `/api`, versioned
   routes under `/api/v1` (rate-limited), admin routes under `/api/v1/admin/<resource>`.
+  `Register` ends with the catch-all `/`, so a request no route takes is answered
+  like any failure: 404, or 405 when its URL has a route for another method.
 - Request and response types live in `v<n>/dto/dto_<resource>.go`, named
   `<Action><Resource>Request` / `<Action><Resource>Response`. Validation is done with
   `binding:"..."` tags; partial updates use pointer fields.
@@ -486,7 +488,7 @@ An `*errs.Error` carries:
 
 | Part | What it is | Who sees it |
 |---|---|---|
-| Kind | the category: `KindInvalid`, `KindUnauthorized`, `KindForbidden`, `KindNotFound`, `KindConflict`, `KindTooManyRequests`, `KindUnavailable`, `KindTimeout`, `KindInternal` (zero value) | client, as `error.reason` and the HTTP status |
+| Kind | the category: `KindInvalid`, `KindUnauthorized`, `KindForbidden`, `KindNotFound`, `KindConflict`, `KindTooManyRequests`, `KindUnavailable`, `KindTimeout`, `KindMethodNotAllowed`, `KindInternal` (zero value) | client, as `error.reason` and the HTTP status |
 | Code | stable machine-readable code, part of the API contract: `<domain>.<snake_case>` (`game.not_found`); defaults to the kind's name | client, as `error.code` |
 | Message | a short sentence safe to show to a user | client, as `error.message` |
 | Cause + stack | the underlying error and where `Wrap` was called | logs only, **never** the client |

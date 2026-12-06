@@ -1,28 +1,34 @@
 package http
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
 )
 
 // spyRouter records the patterns and mounts them on a real ServeMux, which
 // panics on a malformed or conflicting pattern.
 type spyRouter struct {
-	mux      *http.ServeMux
+	*http.ServeMux
 	patterns []string
 }
 
 func (s *spyRouter) Handle(pattern string, h http.Handler) {
 	s.patterns = append(s.patterns, pattern)
-	s.mux.Handle(pattern, h)
+	s.ServeMux.Handle(pattern, h)
 }
 
 func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 	t.Parallel()
-	r := &spyRouter{mux: http.NewServeMux()}
+	r := &spyRouter{ServeMux: http.NewServeMux()}
 
 	Register(r, &driving.Container{}, Options{
 		Docs:    http.NotFoundHandler(),
@@ -45,13 +51,110 @@ func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 
 func TestRegisterLeavesTheDocsAndMetricsOutWithoutAHandler(t *testing.T) {
 	t.Parallel()
-	r := &spyRouter{mux: http.NewServeMux()}
+	r := &spyRouter{ServeMux: http.NewServeMux()}
 
 	Register(r, &driving.Container{}, Options{})
 
 	for _, off := range []string{"GET /api/swagger/", "GET /api/metrics"} {
 		if slices.Contains(r.patterns, off) {
 			t.Errorf("patterns %q mount %q, want it off", r.patterns, off)
+		}
+	}
+}
+
+// spyApp stands for the app domain; it records the requests counted.
+type spyApp struct{ counted []string }
+
+func (s *spyApp) IncActiveConn() {}
+func (s *spyApp) DecActiveConn() {}
+func (s *spyApp) TrackReq(method, route, status string, _ time.Time) {
+	s.counted = append(s.counted, method+" "+route+" "+status)
+}
+func (s *spyApp) ReportFailure(context.Context, string, error) {}
+func (s *spyApp) StartTrace(ctx context.Context, _ string) (context.Context, string) {
+	return ctx, "trace-1"
+}
+
+// answer is what a client gets: the response, and the parts of its envelope
+// the tests look at.
+type answer struct {
+	*httptest.ResponseRecorder
+	Metadata struct {
+		TraceID string `json:"trace_id"`
+	} `json:"metadata"`
+	Error struct {
+		Code string `json:"code"`
+	} `json:"error"`
+}
+
+// send has the app's routes, and /thing/{id} read with GET and deleted with
+// DELETE, serve one request.
+func send(method, path string) (answer, *spyApp) {
+	app, mux := &spyApp{}, http.NewServeMux()
+	ok := func(http.ResponseWriter, *http.Request) {}
+	mux.HandleFunc("GET /thing/{id}", ok)
+	mux.HandleFunc("DELETE /thing/{id}", ok)
+	Register(mux, &driving.Container{
+		Monitoring: monitoring.New(app),
+		Tracing:    tracing.New(app),
+	}, Options{})
+
+	a := answer{ResponseRecorder: httptest.NewRecorder()}
+	mux.ServeHTTP(a, httptest.NewRequest(method, path, nil))
+	_ = json.Unmarshal(a.Body.Bytes(), &a) // a body that is not JSON leaves the parts empty
+	return a, app
+}
+
+func TestAnUnknownURLIsAnswered404LikeAnyFailure(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"/", "/nope", "/api/nope", "/api/v1/nope", "/thing/5/nope"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			got, app := send(http.MethodGet, path)
+
+			if got.Code != http.StatusNotFound || got.Error.Code != "request.route_not_found" {
+				t.Errorf("status %d body %q, want 404 request.route_not_found", got.Code, got.Body)
+			}
+			if got.Metadata.TraceID != "trace-1" {
+				t.Errorf("trace id %q, want the one the request got", got.Metadata.TraceID)
+			}
+			if want := []string{"GET unmatched 404"}; !slices.Equal(app.counted, want) {
+				t.Errorf("counted %q, want %q", app.counted, want)
+			}
+		})
+	}
+}
+
+func TestAMethodNoRouteOfTheURLTakesIsAnswered405WithTheOnesTaken(t *testing.T) {
+	t.Parallel()
+	for _, method := range []string{http.MethodPost, http.MethodOptions, "MADEUP"} {
+		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+
+			got, app := send(method, "/thing/5")
+
+			if got.Code != http.StatusMethodNotAllowed ||
+				got.Error.Code != "request.method_not_allowed" {
+				t.Errorf("status %d body %q, want 405 request.method_not_allowed",
+					got.Code, got.Body)
+			}
+			if allow := got.Header().Get("Allow"); allow != "GET, HEAD, DELETE" {
+				t.Errorf("Allow %q, want the methods of /thing/{id}", allow)
+			}
+			if got.Metadata.TraceID != "trace-1" || len(app.counted) != 1 {
+				t.Errorf("trace id %q, counted %q, want both, like any request",
+					got.Metadata.TraceID, app.counted)
+			}
+		})
+	}
+}
+
+func TestARequestARouteTakesStillReachesIt(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"/thing/5", "/api/healthz"} {
+		if got, _ := send(http.MethodGet, path); got.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", path, got.Code)
 		}
 	}
 }

@@ -25,7 +25,18 @@ func MetricsHTTP(m requestRecorder) Middleware {
 			rec := record(w)
 			next.ServeHTTP(rec, r)
 
-			m.RequestServed(r.Method, routeOf(r), strconv.Itoa(rec.status), start)
+			m.RequestServed(methodOf(r), routeOf(r), strconv.Itoa(rec.status), start)
 		})
+	}
+}
+
+// methodOf is the method of the request, or otherMethod.
+func methodOf(r *http.Request) string {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return r.Method
+	default:
+		return otherMethod
 	}
 }

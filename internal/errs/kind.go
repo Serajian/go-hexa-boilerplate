@@ -16,6 +16,7 @@ const (
 	KindTooManyRequests
 	KindUnavailable
 	KindTimeout
+	KindMethodNotAllowed
 )
 
 func (k Kind) String() string {
@@ -36,6 +37,8 @@ func (k Kind) String() string {
 		return "unavailable"
 	case KindTimeout:
 		return "timeout"
+	case KindMethodNotAllowed:
+		return "method_not_allowed"
 	default:
 		return "internal"
 	}

@@ -46,9 +46,13 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 // routeOf is the path of the route pattern the request matched ("GET
 // /games/{id}" gives "/games/{id}"), or unmatchedRoute: a template, not the raw
-// path, so ids in URLs do not each become a metric series.
+// path, so ids in URLs do not each become a metric series. "/" is the pattern
+// that takes what no route does; a home page is "GET /{$}".
 func routeOf(r *http.Request) string {
 	p := r.Pattern
+	if p == "/" {
+		return unmatchedRoute
+	}
 	if _, path, ok := strings.Cut(p, " "); ok {
 		p = path
 	}

@@ -62,6 +62,10 @@ func Unavailable(code Code, message string) *Error { return New(KindUnavailable,
 
 func Timeout(code Code, message string) *Error { return New(KindTimeout, code, message) }
 
+func MethodNotAllowed(code Code, message string) *Error {
+	return New(KindMethodNotAllowed, code, message)
+}
+
 // Wrap returns a copy of e with cause attached and the caller's stack recorded.
 // The copy still matches e with errors.Is. e itself is not modified, so
 // sentinels are safe to wrap concurrently. Wrap(nil) returns e.

@@ -6,8 +6,10 @@ package http
 import (
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
@@ -17,6 +19,8 @@ import (
 // Patterns are "METHOD /path", with {name} wildcards read by r.PathValue.
 type router interface {
 	Handle(pattern string, handler http.Handler)
+	// Handler returns the pattern that takes r.
+	Handler(r *http.Request) (h http.Handler, pattern string)
 }
 
 // Options are what the HTTP layer gets from infrastructure besides the router;
@@ -58,6 +62,41 @@ func Register(r router, usecases *driving.Container, opts Options) {
 
 	v1 := append(base[:len(base):len(base)], middleware.RateLimit(usecases.RateLimit))
 	api.NewGameAdminHandler(usecases.GameAdmin).RegisterRoutes(group("/api/v1/admin/game", v1))
+
+	r.Handle(catchAll, chain(noRoute(r), base))
+}
+
+// catchAll is the pattern that takes every request no route takes.
+const catchAll = "/"
+
+// noRoute answers a request no route of r takes: 405, with the methods it could
+// have used, when a route takes its URL, and 404 otherwise.
+func noRoute(r router) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		allowed := methodsOf(r, req)
+		if len(allowed) == 0 {
+			httpres.Err(w, req, errRouteNotFound)
+			return
+		}
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		httpres.Err(w, req, errMethodNotAllowed)
+	}
+}
+
+// methodsOf returns the methods the routes of r take at the URL of req.
+func methodsOf(r router, req *http.Request) []string {
+	var methods []string
+	probe := req.WithContext(req.Context()) // a copy: req keeps its own method
+	for _, method := range []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions,
+	} {
+		probe.Method = method
+		if _, pattern := r.Handler(probe); pattern != catchAll {
+			methods = append(methods, method)
+		}
+	}
+	return methods
 }
 
 // chain wraps h in mws, the first one outermost.
