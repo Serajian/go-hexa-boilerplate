@@ -25,7 +25,7 @@ internal/bootstrap/ wiring: what the api and the worker share (bootstrap.go), ea
                    program's own part (api.go, worker.go, migrate.go), how every
                    program starts (process.go) and stops (lifecycle.go)
 migrations/        SQL migrations (golang-migrate)
-internal/config/   every value read from the environment, one cfg_<area>.go per area
+internal/config/   every value read from the environment, one <area>_config.go per area
 internal/infrastructure/  technical clients (postgres, redis, kafka, cache, http router,
                    rate limiter, scheduler, outbound HTTP, jwt, password, logger,
                    traceid, metrics); each keeps its fixed

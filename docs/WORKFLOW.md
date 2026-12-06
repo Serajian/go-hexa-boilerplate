@@ -62,7 +62,7 @@ metrics) and stays under the new app's name. For a new project:
   `_` or `-`; e.g. `payments`):
   ```bash
   git mv internal/core/domain/boilerplate internal/core/domain/<app>
-  for f in internal/adapters/driven/*/boilerplate_*.go internal/adapters/driving/http/system/boilerplate.go; do
+  for f in internal/adapters/driven/*/boilerplate_*.go internal/adapters/driving/http/system/boilerplate_*.go; do
     git mv "$f" "${f//boilerplate/<app>}"
   done
   grep -rl --include='*.go' -e 'domain/boilerplate"' -e 'boilerplate\.' -e 'Boilerplate' . \
@@ -71,8 +71,8 @@ metrics) and stays under the new app's name. For a new project:
   ```
 
 - keep `game` until the first real domain exists (copy it — recipe B), then delete
-  it: `internal/core/domain/game`, `http/v1/api/api_admin_game.go`, `http/v1/dto/dto_game.go`,
-  `repository/game_repo.go`, `cache/game_cache.go`, its container fields, its
+  it: `internal/core/domain/game`, `http/v1/api/game_admin_api.go`, `http/v1/dto/game_dto.go`,
+  `repository/game_repository.go`, `cache/game_cache.go`, its container fields, its
   wiring in `internal/bootstrap`, its routes, and migration `0001_create_game_table`
   (only before the project's first deploy).
 
@@ -109,7 +109,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    - `errors.go`: sentinels via `internal/errs`, coded `league.<name>` (`ErrNotFound = errs.NotFound("league.not_found", "league not found")`).
    - `service_test.go`: table tests against fake driven ports.
 2. **Migration** — recipe D.
-3. **Driven adapter** — `internal/adapters/driven/repository/league_repo.go`
+3. **Driven adapter** — `internal/adapters/driven/repository/league_repository.go`
    (and `publisher/league_publisher.go`), ending with the `var _` check.
 4. **Use case** — `internal/usecase/<capability>/` (e.g. `leagueadmin`), copied
    from `gameadmin`:
@@ -124,11 +124,11 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 6. **Bootstrap** — `internal/bootstrap/bootstrap.go`: build the repository in
    `initDrivenRepositoryAdapters`; the service and the use case in `initUseCases`.
 7. **HTTP**
-   - `internal/adapters/driving/http/v1/dto/dto_league.go`.
-   - `internal/adapters/driving/http/v1/api/api_<audience>_league.go`: its own
+   - `internal/adapters/driving/http/v1/dto/league_dto.go`.
+   - `internal/adapters/driving/http/v1/api/league_<audience>_api.go`: its own
      unexported interface for the use case methods it calls, DTO ↔ use case type
      mapping, Swagger annotations. No import of `internal/core`.
-   - `internal/adapters/driving/http/http_handler.go`: register under `/api/v1/...`.
+   - `internal/adapters/driving/http/http.go`: register under `/api/v1/...`.
 8. `make swag`, then the [definition of done](#definition-of-done).
 
 ## C. Add an endpoint to an existing domain
@@ -138,7 +138,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 2. Repository method in the driven adapter.
 3. Use case: an action method (and input type) in the capability's package, the
    new service method added to its service interface; test first.
-4. DTOs in `v<n>/dto/dto_<resource>.go`.
+4. DTOs in `v<n>/dto/<resource>_dto.go`.
 5. Handler: the new method on the handler's use case interface; handler method
    answering through `httpres`, Swagger annotations; route in its `RegisterRoutes`.
 6. `make swag`, then the definition of done.
@@ -177,7 +177,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
 From the environment:
 
 1. Constant in `internal/config/env.go`: `env<Area><Name> string = "<AREA>_<NAME>"`.
-2. Field in `internal/config/cfg_<area>.go`, read in `init<Area>Config(e)` with
+2. Field in `internal/config/<area>_config.go`, read in `init<Area>Config(e)` with
    `e.str`/`e.int`/`e.bool`/`e.list`; a rule across keys or stages goes in
    `validate`. Add a case to `config_test.go`.
 3. Pass it from `bootstrap` to the constructor that uses it (`cfg.<Area>.<Field>`);
@@ -191,7 +191,7 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
 
 1. **Name and contract, once:**
    - config: one key per topic, named after its event (`MQ_TOPIC_GAME_CREATED`,
-     default `game.created`), read in `internal/config/cfg_mq.go` into its
+     default `game.created`), read in `internal/config/mq_config.go` into its
      domain's group of `TopicsConfig` (`Topics.Game.Created`), listed in `.env.example` and the compose `migrate` service;
      bootstrap passes it to the publisher and the consumer, never a constant;
    - contract: a channel in `docs/asyncapi.yaml` with its message schema — what
@@ -220,12 +220,12 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
      can arrive twice;
    - message: its type in `internal/adapters/driving/messageconsumer/dto/`
      (`dto.GameMessage`), matching the AsyncAPI schema;
-   - handler: in `messageconsumer/event/event_<domain>.go`, a field in the
+   - handler: in `messageconsumer/event/<domain>_event.go`, a field in the
      domain's topics struct (`GameTopics`, the mirror of `TopicsConfig.Game`,
      converted whole by bootstrap), a line in the handler's `RegisterRoutes`,
      and the function that decodes the message and calls the use case through
      the handler's own interface. A new domain also adds its group to
-     `Topics` and one line to `Register` in `consumer_handler.go`. The
+     `Topics` and one line to `Register` in `messageconsumer.go`. The
      consumer subscribes to the router's `Topics()` by itself;
    - contract: a `receive` operation on the channel in `docs/asyncapi.yaml`,
      and a channel for its dead-letter topic `<topic>.dlt`, which is created
@@ -238,8 +238,8 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 `object store` used by `game`.
 
 1. **Infrastructure** — `internal/infrastructure/<tech>/`: the client; env values
-   in `internal/config/cfg_<tech>.go`, fixed values in `<tech>/const.go`; its
-   lifecycle in `internal/infrastructure/registry/registry_<tech>.go`. Export
+   in `internal/config/<tech>_config.go`, fixed values in `<tech>/const.go`; its
+   lifecycle in `internal/infrastructure/registry/<tech>_registry.go`. Export
    concrete types; declare no interface beside them (CONVENTION §2).
 2. **Port** — in the domain's `port.go`, named for what the domain needs, not for
    the technology (`DrivenFileStore`, not `DrivenS3`).
@@ -276,7 +276,7 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 - **A business event** of a domain: add `DrivenLogger` (`Info`, `Error`) to its
   `port.go`, take it in `NewService`, log from the service; add
   `var _ <domain>.DrivenLogger = (*Logger)(nil)` to
-  `internal/adapters/driven/logging/logger.go`; bootstrap passes
+  `internal/adapters/driven/logging/logging.go`; bootstrap passes
   `logging.New(app.log)`. Test it with a spy that records the messages.
 - Driving adapters and use cases never log.
 
@@ -324,7 +324,7 @@ required field, a changed meaning):
 1. `cp -r internal/adapters/driving/http/v1 internal/adapters/driving/http/v2`
    and fix the import paths inside `v2/` (`/v1/dto` → `/v2/dto`).
 2. Change in `v2/` only what breaks; `v1/` is not touched.
-3. `http_handler.go`: import the two versions as `apiv1` and `apiv2`, add
+3. `http.go`: import the two versions as `apiv1` and `apiv2`, add
    `registerV2Routes` under `/api/v2`, with the same middleware as v1.
 4. Swagger `@Router` paths of `v2` handlers start with `/v2/`; `make swag`.
 5. Remove `v1/` only when no client calls it.
@@ -344,7 +344,7 @@ required field, a changed meaning):
 ## J. Call an external HTTP service
 
 1. **Config** (recipe E): the service's base URL — and its key, if any — in
-   `internal/config/cfg_<service>.go`, with the keys in `.env.example`.
+   `internal/config/<service>_config.go`, with the keys in `.env.example`.
 2. **Port**: in the domain that needs the call, `port.go`:
    `type Driven<Service> interface { ... }` in the domain's own terms, and the
    errors it may return in `errors.go` (`ErrUnavailable`, …).

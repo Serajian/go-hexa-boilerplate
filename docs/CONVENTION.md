@@ -183,7 +183,7 @@ http/
   httpreq/       reading a request: its body, the id in its URL, the part of a list
   httpres/       the response envelope
   reqctx/        values worked out once per request and kept on its context
-  http_handler.go  Register: middleware, /api and each /api/v<n>, on the router infrastructure built
+  http.go        Register: middleware, /api and each /api/v<n>, on the router infrastructure built
 ```
 
 - **Versioning.** Everything a client depends on lives under `v<n>/` — handlers,
@@ -207,11 +207,11 @@ http/
   readinessProbe: {httpGet: {path: /api/readyz,   port: http}, periodSeconds: 5, failureThreshold: 1}
   # HTTP_SERVER_SHUTDOWN_DRAIN >= the readiness period (5);
   # drain + HTTP_SERVER_TIMEOUT_SHUTDOWN < terminationGracePeriodSeconds (30)
-  ``` While one version exists `http_handler.go` imports it as
+  ``` While one version exists `http.go` imports it as
   `api`; once two exist, each is imported as `apiv<n>`.
-- One handler file per resource and audience: `v<n>/api/api_<audience>_<resource>.go`
-  (`v1/api/api_admin_game.go`); in `system/`, one file per concern
-  (`boilerplate.go`, `web.go`).
+- One handler file per resource and audience: `v<n>/api/<resource>_<audience>_api.go`
+  (`v1/api/game_admin_api.go`); in `system/`, one file per concern
+  (`boilerplate_system.go`, `web_system.go`).
 - A handler declares, in its own file, an unexported interface with the use case
   methods it calls (§2), holds a value of that interface, and maps DTOs to and
   from the use case's types (`toGameDTO`). It never imports `internal/core`. It is
@@ -227,14 +227,14 @@ http/
   A request body is read only with `httpreq.Decode`, which limits its size and
   checks it with the DTO's `Validate()`; the `binding:"required"` tags only mark
   required fields in Swagger.
-- Routes are attached in `http_handler.go`: public routes under `/api`, versioned
+- Routes are attached in `http.go`: public routes under `/api`, versioned
   routes under `/api/v1` (rate-limited by client address, which a proxy in front of
   the app hides unless `HTTP_SERVER_TRUSTED_PROXIES` names its network), admin routes
   under `/api/v1/admin/<resource>` (behind `middleware.AdminOnly`, which asks for the
   token of an admin).
   `Register` ends with the catch-all `/`, so a request no route takes is answered
   like any failure: 404, or 405 when its URL has a route for another method.
-- Request and response types live in `v<n>/dto/dto_<resource>.go`, named
+- Request and response types live in `v<n>/dto/<resource>_dto.go`, named
   `<Action><Resource>Request` / `<Action><Resource>Response`. Validation is done with
   `binding:"..."` tags; partial updates use pointer fields.
 - Every handler method:
@@ -278,10 +278,10 @@ cases through their own interfaces.
 
 ```
 messageconsumer/
-  event/         handlers, one file per domain (event_game.go): RegisterRoutes, one function per topic
+  event/         handlers, one file per domain (game_event.go): RegisterRoutes, one function per topic
   dto/           the messages it reads, matching docs/asyncapi.yaml
   middleware/    shared by every handler: TraceID
-  consumer_handler.go  Register: middleware and every handler, on the router infrastructure built
+  messageconsumer.go  Register: middleware and every handler, on the router infrastructure built
 ```
 
 - The router is `infrastructure/messaging.Router`, the message counterpart of
@@ -360,7 +360,7 @@ A job is a driving adapter:
 
 ## 6. Driven adapters (outbound)
 
-`internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
+`internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repository.go`,
 `cache/game_cache.go`, `publisher/<domain>_publisher.go`, `collector/boilerplate_collector.go`,
 `limiter/boilerplate_limiter.go`, `hasher/user_hasher.go`, `token/user_token.go`,
 `gateway/<service>_gateway.go`. Driven adapters are the only layer that uses `internal/infrastructure`. What the adapters of one
@@ -368,7 +368,7 @@ package share — the seam on their infrastructure client, the package doc — l
 in a file of its own named after it (`publisher/producer.go`), never in one
 domain's file, so adding or deleting a domain's adapter leaves it in place.
 The app's health check goes through one port, `boilerplate.DrivenHealthChecker`,
-implemented where each technology already lives: `repository/boilerplate_repo.go`
+implemented where each technology already lives: `repository/boilerplate_repository.go`
 returns one checker per store (Postgres, Redis), `publisher/boilerplate_publisher.go`
 one for the message queue. Each asks its dependency to answer and changes
 nothing in it — the Kafka one asks for metadata and produces nothing. A new
@@ -453,7 +453,7 @@ dependency adds a checker; the service loops over them and does not change.
 in this repository) and holds what belongs to the app as a whole rather than to a
 business domain: health checks, readiness, connection and request metrics, rate
 limiting. Its
-adapters follow the same naming (`system/<app>.go`, `<app>_repo.go`, …).
+adapters follow the same naming (`<app>_system.go`, `<app>_repository.go`, …).
 
 ## 7. Wiring
 
@@ -466,7 +466,7 @@ Adding anything that has a port touches exactly these places:
    field. The container holds use cases only, never domain services.
 3. `internal/bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the
    domain service and the use cases over it in `initUseCases`.
-4. `internal/adapters/driving/http/http_handler.go` — register the routes.
+4. `internal/adapters/driving/http/http.go` — register the routes.
 
 ### Start-up and shutdown
 
@@ -556,7 +556,7 @@ Two kinds of value, two places:
 
 | Value | Lives in | Example |
 |---|---|---|
-| read from the environment | `internal/config`, one `cfg_<area>.go` per area | DB host, HTTP timeouts, Kafka topics, JWT signature |
+| read from the environment | `internal/config`, one `<area>_config.go` per area | DB host, HTTP timeouts, Kafka topics, JWT signature |
 | fixed in code (tuning, keys, defaults) | `const.go` beside the package that uses it | `cacher/const.go` (ristretto sizes, TTL tiers, invalidation keys), `ratelimiter/const.go` |
 
 - `internal/config` is the only package that reads the environment, and only when
@@ -564,7 +564,7 @@ Two kinds of value, two places:
   `init()` and no package-level state. Bootstrap hands each
   constructor the part it needs (`cfg.Databases`, `cfg.App.Timezone`, …). Nothing
   else reaches for config.
-- A `cfg_<area>.go` holds the `<Area>Config` struct and its
+- An `<area>_config.go` holds the `<Area>Config` struct and its
   `init<Area>Config(e *env)`; key names are constants in `env.go`
   (`env<Area><Name>`), read with `e.str`, `e.int`, `e.bool`, `e.list`.
 - The stage comes from `APP_ENV`, read from the process environment **before**
@@ -640,7 +640,7 @@ change is a new migration.
 
 ## 12. Tests
 
-- Test files sit beside the code: `<file>_test.go`.
+- Test files sit beside the code: `<file>_test.go` (§16).
 - Table-driven, with at least one failure case per table.
 - Services are tested against fakes of their `Driven*` ports, not real databases.
 - Integration tests (real Postgres/Redis/Kafka) live under `tests/integration/`,
@@ -682,3 +682,38 @@ configured in `.golangci.yml`, lints and formats.
 
 Everything in the repository — code, identifiers, comments, docs, commit messages,
 merge requests — is in English.
+
+## 16. File names
+
+The name of a file says what is in it, and one of these rules makes it:
+
+1. **A folder with one file per subject** (a domain, an endpoint, an area of
+   config): the subject first, then the folder, `<subject>_<folder>.go`. Every
+   file of a domain then begins with its name, and the name alone tells which
+   folder it is from.
+
+   | Folder | File |
+   |---|---|
+   | `driven/repository`, `cache`, `publisher`, … | `game_repository.go`, `game_cache.go`, `game_publisher.go` |
+   | `http/v<n>/api` | `game_admin_api.go`, `auth_api.go` |
+   | `dto` | `game_dto.go` |
+   | `messageconsumer/event` | `game_event.go` |
+   | `http/system` | `web_system.go` |
+   | `middleware` | `rate_limit_middleware.go` |
+   | `config` | `jwt_config.go` |
+   | `registry` | `db_registry.go` |
+
+   What the files of such a folder share is named after itself
+   (`publisher/producer.go`, `middleware/recorder.go`, `config/env.go`).
+2. **A folder that is one thing**: its main file has the folder's name
+   (`jwt/jwt.go`, `gameadmin/gameadmin.go`). Another file is named after its part
+   of it, without the folder (`database/postgres.go`, `gameadmin/create.go`).
+3. **Names that mean the same everywhere**: `main.go`, `container.go`, `const.go`,
+   `errors.go`, and in a domain `entity.go`, `types.go`, `port.go`, `service.go`
+   (§3). Never `utils.go`, `helpers.go` or `common.go`.
+4. **Tests**: the file's name with `_test` (`game_cache_test.go`). What the tests
+   of a folder share goes in `helpers_test.go`.
+
+Words are lowercase, with `_` between them; a folder is a package name, so it has
+none. No name ends in a system or a processor (`_linux.go`, `_arm64.go`): Go builds
+such a file only there.

@@ -109,8 +109,8 @@ curl -s http://localhost:2010/api/readyz
 │       └── volumes                   # داده‌های persist شده سرویس‌های لوکال (runtime data)
 ├── infrastructure                    # پیاده‌سازی‌های infra و lifecycle management
 │   ├── database                      # اتصال دیتابیس‌ها + migrationها
-│   │   ├── database_postgres.go      # init/pool/connection برای Postgres
-│   │   ├── database_redis.go         # init/client برای Redis
+│   │   ├── postgres.go               # init/pool/connection برای Postgres
+│   │   ├── redis.go                  # init/client برای Redis
 │   │   └── migrations                # فایل‌های migration (schema evolution)
 │   │       ├── 0000_create_update_u_at_function.up.sql  # تابع مشترک u_at
 │   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
@@ -118,15 +118,15 @@ curl -s http://localhost:2010/api/readyz
 │   ├── cache                         # پیاده‌سازی cache engine
 │   │   └── cache.go                  # per-instance cache, invalidated across instances via Redis
 │   ├── httpserver                    # setup سرور HTTP در سطح infra
-│   │   └── http_server.go            # HTTP server: serve, then Shutdown waiting for requests in flight
+│   │   └── httpserver.go             # HTTP server: serve, then Shutdown waiting for requests in flight
 │   ├── messaging                     # آداپترهای messaging (Kafka)
 │   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
 │   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)
 │   └── registry                      # رجیستری lifecycle منابع (db/cache/http/messaging)
-│       ├── registry_cache.go         # مدیریت cache shared در کل اپ
-│       ├── registry_db.go            # مدیریت چرخه عمر DBها
-│       ├── registry_http.go          # مدیریت چرخه عمر HTTP server
-│       └── registry_messaging.go     # مدیریت چرخه عمر consumer/producerها
+│       ├── cache_registry.go         # مدیریت cache shared در کل اپ
+│       ├── db_registry.go            # مدیریت چرخه عمر DBها
+│       ├── http_registry.go          # مدیریت چرخه عمر HTTP server
+│       └── messaging_registry.go     # مدیریت چرخه عمر consumer/producerها
 ├── internal                          # هسته hexagonal + آداپترها
 │   ├── bootstrap                     # wire کردن dependencyها، start/stop
 │   ├── adapters                      # adapters (driving/driven)
@@ -136,14 +136,14 @@ curl -s http://localhost:2010/api/readyz
 │   │   │   │   ├── game_publisher.go # publisher دامنه game
 │   │   │   │   └── hc_publisher.go   # publisher health-check/heartbeat
 │   │   │   └── repository            # persistence adapters (DB/Cache)
-│   │   │       ├── game_repo.go      # repo دامنه game
+│   │   │       ├── game_repository.go # repo دامنه game
 │   │   │       └── hc_repo.go        # repo health-check
 │   │   └── driving                   # inbound adapters (بیرون -> هسته)
 │   │       ├── container.go          # ساخت و نگه‌داری inbound adapterها
 │   │       ├── http                  # HTTP adapter (API + middleware + dto)
 │   │       │   ├── api               # handlerها/routeهای API
 │   │       │   ├── dto               # DTOهای request/response و mapping
-│   │       │   ├── http_handler.go   # Register: ثبت middleware و routeها روی router
+│   │       │   ├── http.go           # Register: ثبت middleware و routeها روی router
 │   │       │   └── middleware        # middlewareها (auth/log/trace/recovery/...)
 │   │       └── messageconsumer       # دریافت پیام‌ها به عنوان ورودی سیستم
 │   │           └── message_consumer.go # consumer inbound که usecase/service را صدا می‌زند
@@ -437,20 +437,20 @@ flowchart TD
         B2["NewHTTPServerRegistry(handler=router)"]
     end
 
-    subgraph Registry [internal/infrastructure/registry/registry_http.go]
+    subgraph Registry [internal/infrastructure/registry/http_registry.go]
         R1["NewHTTPServerRegistry(handler)"]
         R2["Create & store httpserver.ServerHTTP"]
         R3["Hold reference to handler (router)"]
     end
 
-    subgraph HTTPServer [internal/infrastructure/httpserver/http_server.go]
+    subgraph HTTPServer [internal/infrastructure/httpserver/httpserver.go]
         S1["ServerHTTP.Start(ctx, handler)"]
         S2["http.Server{Handler: access log around the router}"]
         S3["ListenAndServe()"]
         S4["Stop(ctx): Graceful Shutdown"]
     end
 
-    subgraph Router [internal/adapters/driving/http/http_handler.go]
+    subgraph Router [internal/adapters/driving/http/http.go]
         G1["Register(router, use cases, opts)"]
         G2["each route behind its middleware chain; swagger handler"]
     end
