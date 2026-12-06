@@ -15,6 +15,7 @@ type gameAdmin interface {
 	CreateGame(ctx context.Context, in gameadmin.CreateGameInput) error
 	GetGame(ctx context.Context, id int) (*gameadmin.Game, error)
 	UpdateGame(ctx context.Context, in gameadmin.UpdateGameInput) (*gameadmin.Game, error)
+	DeleteGame(ctx context.Context, id int) error
 }
 
 type GameAdminHandler struct {
@@ -41,6 +42,7 @@ func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h h
 	handle(http.MethodPost, "", gah.create)
 	handle(http.MethodGet, "/{id}", gah.get)
 	handle(http.MethodPatch, "/{id}", gah.update)
+	handle(http.MethodDelete, "/{id}", gah.remove)
 }
 
 // @Summary Create game
@@ -148,4 +150,28 @@ func (gah *GameAdminHandler) update(w http.ResponseWriter, r *http.Request) {
 		Game:    toGameDTO(g),
 	}
 	httpres.OK(w, r, resp, "game updated")
+}
+
+// @Summary Delete game
+// @Description Deletes a game
+// @Tags Admin_Game
+// @Produce json
+// @Param id path int true "Game ID"
+// @Success 204
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 404 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
+// @Router /v1/admin/game/{id} [delete]
+func (gah *GameAdminHandler) remove(w http.ResponseWriter, r *http.Request) {
+	id, err := httpreq.ID(r)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
+	if err = gah.uc.DeleteGame(r.Context(), id); err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+	httpres.NoContent(w)
 }

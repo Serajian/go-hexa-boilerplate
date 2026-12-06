@@ -235,7 +235,7 @@ http/
 - Every handler method:
   1. takes `ctx := c.Request.Context()`;
   2. binds input, maps the DTO to the use case's input type, calls the use case;
-  3. answers only with `httpres.OK`, `httpres.Created` or `httpres.Err` — a
+  3. answers only with `httpres.OK`, `Created`, `NoContent` or `Err` — a
      failure is logged by `httpres.Err`, so the handler does not log it again.
 - Every handler method has Swagger annotations (`@Summary`, `@Tags`, `@Param`,
   `@Success`, `@Failure`, `@Router`). After changing them run `make swag`.

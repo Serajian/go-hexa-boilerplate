@@ -230,6 +230,34 @@ paths:
       tags:
       - Admin_Game
   /v1/admin/game/{id}:
+    delete:
+      description: Deletes a game
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Delete game
+      tags:
+      - Admin_Game
     get:
       description: Returns a game by id
       parameters:

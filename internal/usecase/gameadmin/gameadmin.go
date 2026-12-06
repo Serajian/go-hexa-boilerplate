@@ -13,6 +13,7 @@ type gameService interface {
 	Make(ctx context.Context, g *game.Entity) error
 	GetByID(ctx context.Context, id int) (*game.Entity, error)
 	EditByID(ctx context.Context, id int, changes game.Changes) (*game.Entity, error)
+	RemoveByID(ctx context.Context, id int) error
 }
 
 type UseCase struct {

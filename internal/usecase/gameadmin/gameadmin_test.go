@@ -2,6 +2,8 @@ package gameadmin_test
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,7 +16,9 @@ type spyGames struct {
 	made    *game.Entity
 	editID  int
 	changes game.Changes
+	removed []int
 	stored  game.Entity
+	err     error // what RemoveByID returns
 }
 
 func (s *spyGames) Make(_ context.Context, g *game.Entity) error {
@@ -31,6 +35,11 @@ func (s *spyGames) EditByID(_ context.Context, id int, c game.Changes) (*game.En
 	s.editID, s.changes = id, c
 	g := s.stored
 	return &g, nil
+}
+
+func (s *spyGames) RemoveByID(_ context.Context, id int) error {
+	s.removed = append(s.removed, id)
+	return s.err
 }
 
 func TestCreateGameNormalisesStatusAndPassesTheGameOn(t *testing.T) {
@@ -94,5 +103,28 @@ func TestUpdateGameSendsOnlyTheGivenFieldsAndReturnsTheResult(t *testing.T) {
 	want := gameadmin.Game{ID: 5, Name: "new", Status: "INACTIVE"}
 	if *got != want {
 		t.Errorf("UpdateGame = %+v, want %+v", *got, want)
+	}
+}
+
+func TestDeleteGameRemovesThatGameOnly(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{}
+
+	if err := gameadmin.New(spy).DeleteGame(context.Background(), 5); err != nil {
+		t.Fatalf("DeleteGame returned error %v", err)
+	}
+	if !slices.Equal(spy.removed, []int{5}) {
+		t.Errorf("removed games %v, want [5]", spy.removed)
+	}
+}
+
+func TestDeleteGameReportsAGameThatIsNotThere(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{err: game.ErrNotFound}
+
+	err := gameadmin.New(spy).DeleteGame(context.Background(), 5)
+
+	if !errors.Is(err, game.ErrNotFound) {
+		t.Errorf("DeleteGame = %v, want %v", err, game.ErrNotFound)
 	}
 }
