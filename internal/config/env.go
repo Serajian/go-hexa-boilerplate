@@ -37,6 +37,9 @@ const (
 	envMQ2Username string = "MQ_2_USERNAME"
 	envMQ2Password string = "MQ_2_PASSWORD"
 	envMQ2Topics   string = "MQ_2_TOPICS"
+
+	// Topics, one key per topic, named after its event
+	envTopicGameCreated string = "MQ_TOPIC_GAME_CREATED"
 )
 
 const (

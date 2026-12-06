@@ -22,6 +22,7 @@ type Config struct {
 	HTTPServer HTTPServerConfig
 	Databases  []DatabaseConfig
 	MQ         []MQConfig
+	Topics     TopicsConfig
 }
 
 // Load reads the configuration. The stage comes from the process environment;
@@ -57,6 +58,7 @@ func load(lookup func(string) (string, bool)) (*Config, error) {
 		HTTPServer: initHTTPServerConfig(e, app.Port),
 		Databases:  initDatabasesConfig(e),
 		MQ:         initMQConfig(e),
+		Topics:     initTopicsConfig(e),
 	}
 	validate(e, cfg)
 
@@ -91,6 +93,16 @@ func (e *env) str(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// required returns the value of key, or def when it is not set; a key set to
+// an empty value is an error.
+func (e *env) required(key, def string) string {
+	v := strings.TrimSpace(e.str(key, def))
+	if v == "" {
+		e.fail(key, "must not be empty")
+	}
+	return v
 }
 
 // int returns key as an int, or def when it is unset or empty.

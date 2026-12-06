@@ -173,6 +173,10 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publis
 
 	return &driven.Publisher{
 		Boilerplate: publisher.NewBoilerplateAdapter(producer),
+		Game: publisher.NewGamePublisher(
+			producer,
+			publisher.GameTopics(app.cfg.Topics.Game),
+		),
 	}, nil
 }
 
@@ -205,7 +209,7 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		logging.New(app.log),
 		tracingadapter.Tracer{},
 	)
-	gameService := game.NewService(app.repo.Game, logging.New(app.log))
+	gameService := game.NewService(app.repo.Game, app.publisher.Game, logging.New(app.log))
 
 	app.log.Info(ctx, "use cases initialized")
 

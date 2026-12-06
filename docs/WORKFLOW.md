@@ -183,10 +183,30 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
 
 ## F. Add a Kafka topic or consumer
 
-1. Topic name in `.env.example` / `.env` (`MQ_2_TOPICS`); a constant for it lives
-   in the adapter that produces or consumes it.
-2. Producing: a `DrivenPublisher` method on the domain's port and its adapter in
-   `internal/adapters/driven/publisher/`.
+1. **Name and contract, once:**
+   - config: one key per topic, named after its event (`MQ_TOPIC_GAME_CREATED`,
+     default `game.created`), read in `internal/config/cfg_mq.go` into its
+     domain's group of `TopicsConfig` (`Topics.Game.Created`), listed in `.env.example` and the compose `app` service;
+     bootstrap passes it to the publisher and the consumer, never a constant;
+   - contract: a channel in `docs/asyncapi.yaml` with its message schema — what
+     a consumer here or in another service reads to learn the topic.
+2. Producing — `game.created` is the worked example:
+   - port: a `DrivenEventPublisher` method per business event on the domain's
+     `port.go` (`GameCreated(ctx, *Entity) error`), called by the service after
+     the change is stored;
+   - adapter: `internal/adapters/driven/publisher/<domain>_publisher.go` takes
+     its domain's topics as one struct, `GameTopics{Created}`, the mirror of
+     config's `TopicsConfig.Game`; bootstrap converts the whole group
+     (`publisher.GameTopics(cfg.Topics.Game)`), so a new event adds a field to
+     both structs, never a constructor argument — and holds an unexported
+     event struct that
+     matches the AsyncAPI schema: the whole entity (a fact event), fields only
+     ever added; it marshals JSON and keys the message by the entity id, so one
+     entity's events stay in order;
+   - the store and the publish are two steps, not one transaction: a failed
+     publish is logged and the event is lost. When consumers must never miss
+     one, write the event to an outbox table in the same transaction and let a
+     job publish it.
 3. Consuming: handle the topic in `internal/adapters/driving/messageconsumer/`, calling a
    use case through the handler's own interface.
 

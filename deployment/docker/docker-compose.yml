@@ -236,6 +236,7 @@ services:
       MQ_2_PORT: 9092
       MQ_2_GROUP_ID: "${APP_NAME}_group"
       MQ_2_TOPICS: HC
+      MQ_TOPIC_GAME_CREATED: game.created
 
       JWT_SIGNATURE: local-only-jwt-signature-of-32-bytes!
       JWT_LEEWAY: 1

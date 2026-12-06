@@ -53,3 +53,24 @@ func getMQ2Config(e *env) MQConfig {
 		password: e.str(envMQ2Password, ""),
 	}
 }
+
+// TopicsConfig names each Kafka topic once, grouped by the domain whose events
+// it carries, for the publisher that writes it and the consumer that reads it;
+// docs/asyncapi.yaml describes its messages.
+type TopicsConfig struct {
+	Game GameTopicsConfig
+}
+
+// GameTopicsConfig has one field per game event. The game publisher's
+// GameTopics mirrors it field for field, so bootstrap hands it over whole.
+type GameTopicsConfig struct {
+	Created string
+}
+
+func initTopicsConfig(e *env) TopicsConfig {
+	return TopicsConfig{
+		Game: GameTopicsConfig{
+			Created: e.required(envTopicGameCreated, "game.created"),
+		},
+	}
+}

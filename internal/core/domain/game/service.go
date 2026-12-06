@@ -7,12 +7,13 @@ import (
 )
 
 type Service struct {
-	repo DrivenRepository
-	log  DrivenLogger
+	repo   DrivenRepository
+	events DrivenEventPublisher
+	log    DrivenLogger
 }
 
-func NewService(repo DrivenRepository, log DrivenLogger) *Service {
-	return &Service{repo: repo, log: log}
+func NewService(repo DrivenRepository, events DrivenEventPublisher, log DrivenLogger) *Service {
+	return &Service{repo: repo, events: events, log: log}
 }
 
 func (s *Service) Make(ctx context.Context, gameData *Entity) error {
@@ -22,7 +23,16 @@ func (s *Service) Make(ctx context.Context, gameData *Entity) error {
 	if err := s.repo.Create(ctx, gameData); err != nil {
 		return err
 	}
-	s.log.Info(ctx, "game created", "name", gameData.Name)
+	s.log.Info(ctx, "game created", "id", gameData.ID, "name", gameData.Name)
+
+	// shortcut: the game is stored and its event sent in two steps, not one
+	// transaction, so a failed publish loses the event; the game stays created
+	// and the failure is logged. Upgrade to a transactional outbox when other
+	// systems must never miss an event (WORKFLOW F).
+	if err := s.events.GameCreated(ctx, gameData); err != nil {
+		s.log.Error(ctx, "game created but its event was not published",
+			"id", gameData.ID, "error", err)
+	}
 	return nil
 }
 

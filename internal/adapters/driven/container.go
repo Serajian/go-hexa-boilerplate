@@ -12,6 +12,7 @@ type Repository struct {
 
 type Publisher struct {
 	Boilerplate boilerplate.DrivenPublisher
+	Game        game.DrivenEventPublisher
 }
 
 type MetricCollector struct {

@@ -248,6 +248,12 @@ http/
 The consumer handler; it translates messages into calls on use cases, through its
 own interfaces, like any driving adapter.
 
+Every topic, written or read, is named once — a config key per topic
+(`TopicsConfig`), passed by bootstrap to the publisher and the consumer — and
+described once, as a channel with its message schema in `docs/asyncapi.yaml`.
+That file is the contract other services read; the publisher's event struct
+matches it, and a change to a message only adds fields.
+
 ### Scheduled jobs — `internal/adapters/driving/jobs/`
 
 Time is an input like a request or a message. The engine is

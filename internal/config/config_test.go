@@ -24,6 +24,9 @@ func TestLoadUsesTheDefaultsWhenOnlyTheStageIsSet(t *testing.T) {
 	if cfg.App.Stage != StageLocal || cfg.App.Name != "boilerplate" || cfg.App.Port != 2020 {
 		t.Errorf("app = %+v, want stage local, name boilerplate, port 2020", cfg.App)
 	}
+	if cfg.Topics.Game.Created != "game.created" {
+		t.Errorf("game created topic = %q, want game.created", cfg.Topics.Game.Created)
+	}
 	if cfg.HTTPServer.Address() != ":2020" || cfg.HTTPServer.ShutdownTimeout != 10*time.Second {
 		t.Errorf(
 			"http server address %q shutdown %v, want :2020 and 10s",
@@ -127,4 +130,12 @@ func errText(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+func TestLoadRejectsAnEmptyTopicName(t *testing.T) {
+	t.Parallel()
+	_, err := load(from(map[string]string{envAppEnv: "local", envTopicGameCreated: " "}))
+	if err == nil || !strings.Contains(err.Error(), envTopicGameCreated) {
+		t.Errorf("load = %v, want an error naming %s", err, envTopicGameCreated)
+	}
 }

@@ -18,6 +18,12 @@ type DrivenRepository interface {
 	ListAfter(ctx context.Context, req page.CursorRequest) (page.CursorResult[*Entity], error)
 }
 
+// DrivenEventPublisher tells the rest of the system what happened to games.
+// Each method is one business event; how it travels is the adapter's affair.
+type DrivenEventPublisher interface {
+	GameCreated(ctx context.Context, g *Entity) error
+}
+
 // DrivenLogger records the business events of the game domain. Technical
 // failures are logged by the adapter where they happen, not here.
 type DrivenLogger interface {

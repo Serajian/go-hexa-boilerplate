@@ -1,0 +1,81 @@
+# The contract of every Kafka topic this service writes or reads: the one place
+# a consumer, here or in another service, learns a topic and its messages.
+# Each channel's address is the default of its config key; a stage may rename
+# the topic through that key without changing this contract. A new topic adds
+# its config key (internal/config/cfg_mq.go) and a channel here, in the same
+# change (CONVENTION §5, WORKFLOW F).
+asyncapi: 3.0.0
+
+info:
+  title: go-hexa-boilerplate events
+  version: 1.0.0
+  description: |
+    Messages are JSON, keyed by the id of the entity they describe, so the
+    events of one entity stay in order on one partition. Every message carries
+    a trace_id header. Fields are only ever added, never renamed or retyped;
+    a consumer ignores fields it does not know.
+
+servers:
+  local:
+    host: 127.0.0.1:1007
+    protocol: kafka
+    description: the local stack (PORT_KAFKA of deployment/docker/.env)
+
+channels:
+  gameCreated:
+    address: game.created # MQ_TOPIC_GAME_CREATED
+    description: One message per game created through the admin API.
+    messages:
+      gameCreated:
+        $ref: '#/components/messages/GameCreated'
+
+operations:
+  publishGameCreated:
+    action: send
+    channel:
+      $ref: '#/channels/gameCreated'
+    summary: The game service publishes it once the game is stored.
+    messages:
+      - $ref: '#/channels/gameCreated/messages/gameCreated'
+
+components:
+  messages:
+    GameCreated:
+      name: GameCreated
+      title: A game was created
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          trace_id:
+            type: string
+            description: the trace of the request that created the game
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: the game id, in decimal
+      payload:
+        $ref: '#/components/schemas/Game'
+
+  schemas:
+    Game:
+      type: object
+      description: The whole game at the moment of the event (a fact event).
+      required: [id, name, default_league_id, start_date, end_date, status]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        default_league_id:
+          type: integer
+        start_date:
+          type: string
+          format: date-time
+        end_date:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]

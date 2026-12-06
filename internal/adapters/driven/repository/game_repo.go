@@ -27,31 +27,26 @@ func NewGameRepository(
 	return &GameRepository{pg: pg, cache: cache}, nil
 }
 
+// Create stores gameData and sets its ID; a game with the same name and dates
+// is ErrDuplicate.
 func (g *GameRepository) Create(ctx context.Context, gameData *game.Entity) error {
 	const query string = `
 INSERT INTO games (name,default_league_id,start_date,end_date,game_status)
 VALUES ($1,$2,$3,$4,$5)
 ON CONFLICT (name, start_date, end_date) DO NOTHING
-`
-	result, err := g.pg.
-		ExecContext(
-			ctx,
-			query,
-			gameData.Name,
-			gameData.DefaultLeagueID,
-			gameData.StartDate,
-			gameData.EndDate,
-			gameData.Status,
-		)
-	if err != nil {
-		return game.ErrInternal.Wrap(err)
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return game.ErrInternal.Wrap(err)
-	}
-	if rows == 0 {
+RETURNING id`
+	err := g.pg.QueryRowContext(ctx, query,
+		gameData.Name,
+		gameData.DefaultLeagueID,
+		gameData.StartDate,
+		gameData.EndDate,
+		gameData.Status,
+	).Scan(&gameData.ID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows): // ON CONFLICT DO NOTHING returns no row
 		return game.ErrDuplicate
+	case err != nil:
+		return game.ErrInternal.Wrap(err)
 	}
 	return nil
 }
