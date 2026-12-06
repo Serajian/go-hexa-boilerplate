@@ -21,10 +21,9 @@ type fakeDB struct {
 }
 
 type fakeResult struct {
-	cols    []string
-	rows    [][]driver.Value
-	failAt  int // a row index at which iteration fails; -1 never
-	nothing bool
+	cols   []string
+	rows   [][]driver.Value
+	failAt int // a row index at which iteration fails; -1 never
 }
 
 type fakeCall struct {

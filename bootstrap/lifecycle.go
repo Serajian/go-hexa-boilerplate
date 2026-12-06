@@ -17,7 +17,7 @@ type component struct {
 	// run blocks until ctx is done or stop is called, and returns nil after
 	// such a requested stop. Returning earlier, nil or not, is a failure.
 	run func(ctx context.Context) error
-	// stop, if set, stops what cancelling ctx does not (an HTTP server). It
+	// stop, if set, stops what canceling ctx does not (an HTTP server). It
 	// should wait for the work in flight until its ctx is done.
 	stop func(ctx context.Context) error
 }

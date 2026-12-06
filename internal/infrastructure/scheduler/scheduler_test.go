@@ -13,9 +13,9 @@ import (
 // once; it is a failure ceiling, not a sleep.
 const waitLimit = 5 * time.Second
 
-func newTestScheduler(t *testing.T, enabled bool) *Scheduler {
+func newTestScheduler(t *testing.T) *Scheduler {
 	t.Helper()
-	s, err := newScheduler(time.UTC, enabled, logger.Nop())
+	s, err := newScheduler(time.UTC, true, logger.Nop())
 	if err != nil {
 		t.Fatalf("newScheduler: %v", err)
 	}
@@ -24,7 +24,7 @@ func newTestScheduler(t *testing.T, enabled bool) *Scheduler {
 
 func TestARegisteredJobRunsWithItsOwnDeadline(t *testing.T) {
 	t.Parallel()
-	s := newTestScheduler(t, true)
+	s := newTestScheduler(t)
 	hasDeadline := make(chan bool, 1)
 	err := s.Every("probe", time.Millisecond, func(ctx context.Context) error {
 		_, ok := ctx.Deadline()
@@ -53,7 +53,7 @@ func TestARegisteredJobRunsWithItsOwnDeadline(t *testing.T) {
 
 func TestStopWaitsForARunningJobToFinish(t *testing.T) {
 	t.Parallel()
-	s := newTestScheduler(t, true)
+	s := newTestScheduler(t)
 	started := make(chan struct{}, 1)
 	var finished atomic.Bool
 	err := s.Every("slow", time.Millisecond, func(ctx context.Context) error {
@@ -61,7 +61,7 @@ func TestStopWaitsForARunningJobToFinish(t *testing.T) {
 		case started <- struct{}{}:
 		default:
 		}
-		<-ctx.Done() // cancelled by Stop
+		<-ctx.Done() // canceled by Stop
 		finished.Store(true)
 		return nil
 	})
@@ -86,7 +86,7 @@ func TestStopWaitsForARunningJobToFinish(t *testing.T) {
 
 func TestStartReturnsWhenTheContextIsCancelled(t *testing.T) {
 	t.Parallel()
-	s := newTestScheduler(t, true)
+	s := newTestScheduler(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	returned := make(chan struct{})
 
@@ -96,7 +96,7 @@ func TestStartReturnsWhenTheContextIsCancelled(t *testing.T) {
 	select {
 	case <-returned:
 	case <-time.After(waitLimit):
-		t.Fatal("Start did not return after the context was cancelled")
+		t.Fatal("Start did not return after the context was canceled")
 	}
 }
 
@@ -132,9 +132,13 @@ func TestStartOffTheMasterRunsNothingAndReturnsWhenCtxIsDone(t *testing.T) {
 
 func TestCronRejectsAnInvalidExpression(t *testing.T) {
 	t.Parallel()
-	s := newTestScheduler(t, true)
+	s := newTestScheduler(t)
 
-	if err := s.Cron("broken", "not a cron line", func(context.Context) error { return nil }); err == nil {
+	if err := s.Cron(
+		"broken",
+		"not a cron line",
+		func(context.Context) error { return nil },
+	); err == nil {
 		t.Error("Cron accepted an invalid expression")
 	}
 }

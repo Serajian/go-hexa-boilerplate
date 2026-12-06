@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
+
 	"github.com/redis/go-redis/v9"
 )
 

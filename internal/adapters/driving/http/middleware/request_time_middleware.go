@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
+
 	"github.com/gin-gonic/gin"
 )
 

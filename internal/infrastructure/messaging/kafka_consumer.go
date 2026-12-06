@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/IBM/sarama"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
+	"github.com/IBM/sarama"
 )
 
 // KafkaConsumerConfig holds the configuration for a Kafka consumer instance.

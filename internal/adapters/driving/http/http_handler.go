@@ -10,6 +10,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
+
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"

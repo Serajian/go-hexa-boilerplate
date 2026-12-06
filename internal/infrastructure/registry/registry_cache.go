@@ -6,6 +6,7 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/cacher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
 	"github.com/redis/go-redis/v9"
 )
 

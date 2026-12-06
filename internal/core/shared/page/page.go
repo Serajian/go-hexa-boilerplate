@@ -22,7 +22,7 @@ func (p Request) Normalize() Request {
 // Offset is how many items come before this page; call it on a normalized request.
 func (p Request) Offset() int { return (p.Number - 1) * p.Size }
 
-// Page is one page of a list and the size of the whole list.
+// Result is one page of a list and the size of the whole list.
 type Result[T any] struct {
 	Items  []T
 	Total  int

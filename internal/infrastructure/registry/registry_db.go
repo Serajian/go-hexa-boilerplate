@@ -9,6 +9,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/database"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
 	"github.com/redis/go-redis/v9"
 )
 

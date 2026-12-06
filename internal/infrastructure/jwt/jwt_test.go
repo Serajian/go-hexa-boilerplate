@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
+
 	gojwt "github.com/golang-jwt/jwt/v5"
 )
 

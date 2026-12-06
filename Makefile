@@ -24,7 +24,10 @@ COLOR_BLUE=\033[34m
 TEST_TIMEOUT=10m
 INTEGRATION_TEST_TIMEOUT=15m
 
-# on PATH (e.g. Homebrew), else where `make setup-dev` installs it
+# The one dev tool: golangci-lint lints, and formats (gofumpt, gci, golines).
+# Pinned so every machine and the hook agree; bump it here only. Taken from
+# PATH (e.g. Homebrew), else from where `make setup-dev` installs it.
+GOLANGCI_LINT_VERSION := v2.14.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $$(go env GOPATH)/bin/golangci-lint)
 
 # Default target
@@ -71,14 +74,9 @@ help: ## [Help] Show this help
 at-first: setup-dev deps git-precommit ## [Setup] First-time setup (tools + deps + git hook)
 
 .PHONY: setup-dev
-setup-dev: ## [Setup] Install dev tools (gofumpt, gci, golangci-lint, misspell, ...)
-	@echo "$(COLOR_YELLOW)📦 Installing development tools...$(COLOR_RESET)"
-	@go install github.com/segmentio/golines@latest
-	@go install github.com/daixiang0/gci@latest
-	@go install mvdan.cc/gofumpt@latest
-	@go install github.com/gordonklaus/ineffassign@latest
-	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
-	@go install github.com/client9/misspell/cmd/misspell@latest
+setup-dev: ## [Setup] Install the pinned golangci-lint (linter and formatter)
+	@echo "$(COLOR_YELLOW)📦 Installing golangci-lint $(GOLANGCI_LINT_VERSION)...$(COLOR_RESET)"
+	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	@echo "$(COLOR_GREEN)✅ Dev tools installed successfully.$(COLOR_RESET)"
 
 .PHONY: deps
@@ -122,69 +120,47 @@ swag: ## [Doc] Generate doc for api by swagger
 
 
 # ==================================================================================== #
-# FORMAT & BASIC CHECKS
+# FORMAT, LINT, CHECK
 # ==================================================================================== #
 .PHONY: format
-format: gofumpt gci golines misspell govet ineffassign ## [Format] Format code + run basic checks
-	@echo "$(COLOR_GREEN)✅ Code formatted & checked successfully.$(COLOR_RESET)"
+format: ## [Format] Format the code in place (gofumpt, gci, golines) and tidy go.mod
+	@echo "$(COLOR_YELLOW)🧹 Formatting...$(COLOR_RESET)"
+	@$(GOLANGCI_LINT) fmt ./...
+	@go mod tidy
+	@echo "$(COLOR_GREEN)✅ Formatted.$(COLOR_RESET)"
 
-.PHONY: gofumpt
-gofumpt: ## [Format] Format Go files using gofumpt (-extra)
-	@echo "$(COLOR_YELLOW)🧹 gofumpt...$(COLOR_RESET)"
-	@gofumpt -extra -w .
-
-.PHONY: gci
-gci: ## [Format] Sort/group imports using gci
-	@echo "$(COLOR_YELLOW)🧹 gci...$(COLOR_RESET)"
-	@gci write --skip-generated \
-		-s standard \
-		-s "prefix($(APP_NAME))" \
-		-s default \
-		--custom-order \
-		$$(go list -f '{{.Dir}}' ./...)
-
-.PHONY: golines
-golines: ## [Format] Wrap long lines using golines (max 100)
-	@echo "$(COLOR_YELLOW)🧹 golines...$(COLOR_RESET)"
-	@golines --max-len=100 -w .
-
-.PHONY: misspell
-misspell: ## [Format] Fix common misspellings (Go files only)
-	@echo "$(COLOR_YELLOW)🔎 misspell (Go files only)...$(COLOR_RESET)"
-	@find . -type f -name '*.go' \
-		-not -path './vendor/*' \
-		-not -path './build/*' \
-		-not -path './deployment/*' \
-		-not -path './.git/*' \
-		-print0 | xargs -0 misspell -w
-
-.PHONY: govet
-govet: ## [Format] Run go vet
-	@echo "$(COLOR_YELLOW)🔎 go vet...$(COLOR_RESET)"
-	@go vet ./...
-
-.PHONY: ineffassign
-ineffassign: ## [Format] Detect ineffectual assignments
-	@echo "$(COLOR_YELLOW)🔎 ineffassign...$(COLOR_RESET)"
-	@ineffassign ./...
-
-# ==================================================================================== #
-# LINT
-# ==================================================================================== #
 .PHONY: lint
-lint: ## [Lint] Run golangci-lint
+lint: ## [Lint] Run golangci-lint, test files included
 	@echo "$(COLOR_YELLOW)🧹 Running golangci-lint...$(COLOR_RESET)"
-	@$(GOLANGCI_LINT) run --timeout 2m ./...
+	@$(GOLANGCI_LINT) config verify
+	@$(GOLANGCI_LINT) run ./...
 	@echo "$(COLOR_GREEN)✅ Lint passed.$(COLOR_RESET)"
 
 .PHONY: lint-fix
-lint-fix: format ## [Lint] Run format then golangci-lint --fix
+lint-fix: format ## [Lint] Format, then golangci-lint --fix
 	@echo "$(COLOR_YELLOW)🔧 Running golangci-lint with --fix...$(COLOR_RESET)"
-	@$(GOLANGCI_LINT) run --fix --timeout 2m ./...
+	@$(GOLANGCI_LINT) run --fix ./...
 	@echo "$(COLOR_GREEN)✅ Lint autofix done.$(COLOR_RESET)"
 
+.PHONY: check
+check: ## [Lint] Everything a commit must pass; reads the code, never writes it
+	@echo "$(COLOR_YELLOW)🔎 Format...$(COLOR_RESET)"
+	@diff="$$($(GOLANGCI_LINT) fmt --diff ./... 2>&1)"; if [ -n "$$diff" ]; then \
+		echo "$$diff"; \
+		echo "$(COLOR_RED)✋ Not formatted: run make format, then stage the result.$(COLOR_RESET)"; \
+		exit 1; \
+	fi
+	@echo "$(COLOR_YELLOW)🔎 go.mod...$(COLOR_RESET)"
+	@go mod tidy -diff || { echo "$(COLOR_RED)✋ go.mod/go.sum not tidy: run make format.$(COLOR_RESET)"; exit 1; }
+	@echo "$(COLOR_YELLOW)🔎 Build...$(COLOR_RESET)"
+	@go build ./...
+	@$(MAKE) --no-print-directory lint
+	@echo "$(COLOR_YELLOW)🔎 Tests...$(COLOR_RESET)"
+	@go test -race -timeout=$(TEST_TIMEOUT) ./...
+	@echo "$(COLOR_GREEN)✅ All checks passed.$(COLOR_RESET)"
+
 .PHONY: precommit
-precommit: deps format lint ## [Lint] Pre-commit pipeline (deps + format + lint)
+precommit: format check ## [Lint] Format in place, then run every check
 
 # ==================================================================================== #
 # GIT

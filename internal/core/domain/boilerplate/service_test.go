@@ -93,13 +93,14 @@ func (l *spyLog) Error(_ context.Context, msg string, keyVals ...any) {
 	l.errors = append(l.errors, logLine{msg, keyVals})
 }
 
-func field(keyVals []any, key string) (any, bool) {
+// field returns the value logged under key, or nil.
+func field(keyVals []any, key string) any {
 	for i := 0; i+1 < len(keyVals); i += 2 {
 		if keyVals[i] == key {
-			return keyVals[i+1], true
+			return keyVals[i+1]
 		}
 	}
-	return nil, false
+	return nil
 }
 
 func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
@@ -115,10 +116,10 @@ func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
 		t.Fatalf("logged %d error lines, want 1", len(log.errors))
 	}
 	line := log.errors[0]
-	if op, _ := field(line.keyVals, "op"); op != "GET /api/v1/games/:id" {
+	if op := field(line.keyVals, "op"); op != "GET /api/v1/games/:id" {
 		t.Errorf("op = %v, want the failed operation", op)
 	}
-	if err, _ := field(line.keyVals, "error"); !errors.Is(err.(error), cause) {
+	if err, _ := field(line.keyVals, "error").(error); !errors.Is(err, cause) {
 		t.Errorf("error = %v, want one that carries the cause %v", err, cause)
 	}
 }

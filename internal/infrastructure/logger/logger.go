@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
+
 	"github.com/rs/zerolog"
 )
 

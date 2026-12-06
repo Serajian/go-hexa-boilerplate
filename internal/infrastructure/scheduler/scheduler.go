@@ -11,6 +11,7 @@ import (
 	_ "time/tzdata" // LoadLocation must work in images without a zoneinfo database
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
 )
@@ -127,7 +128,7 @@ func (s *Scheduler) add(
 	return nil
 }
 
-// Start runs the jobs and blocks until ctx is cancelled or Stop is called; it
+// Start runs the jobs and blocks until ctx is canceled or Stop is called; it
 // returns only after running jobs have finished. Off the master it runs
 // nothing but still blocks, so the app does not read its return as a failure.
 func (s *Scheduler) Start(ctx context.Context) {

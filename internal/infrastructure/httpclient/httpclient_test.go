@@ -123,7 +123,10 @@ func TestDoFailsWhenTheResponseIsLargerThanTheLimit(t *testing.T) {
 	})
 	c.maxBody = 10
 
-	if _, err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/big"}); err == nil {
+	if _, err := c.Do(
+		context.Background(),
+		Request{Method: http.MethodGet, Path: "/big"},
+	); err == nil {
 		t.Error("want an error for a body over the limit, got nil")
 	}
 }
@@ -139,7 +142,10 @@ func TestHeadersCannotBeChangedThroughTheMapGivenToNew(t *testing.T) {
 	)
 	headers["X-Api-Key"] = "changed"
 
-	if _, err := c.Do(context.Background(), Request{Method: http.MethodGet, Path: "/"}); err != nil {
+	if _, err := c.Do(
+		context.Background(),
+		Request{Method: http.MethodGet, Path: "/"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if seen != "k1" {

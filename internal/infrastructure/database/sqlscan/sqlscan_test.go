@@ -74,7 +74,12 @@ func TestAllFailsWhenIterationBreaksHalfway(t *testing.T) {
 		failAt: 1,
 	}
 
-	if got, err := All(context.Background(), db, "SELECT id, name FROM items", scanItem); err == nil {
+	if got, err := All(
+		context.Background(),
+		db,
+		"SELECT id, name FROM items",
+		scanItem,
+	); err == nil {
 		t.Errorf("All = %+v, nil; want the iteration error, not a short list", got)
 	}
 }
@@ -156,7 +161,13 @@ func TestAfterReportsNoMoreOnTheLastPage(t *testing.T) {
 	f, db := newFakeDB(t)
 	f.answer("SELECT", cols, row(5, "e"))
 
-	if items, more, err := After(context.Background(), db, "SELECT id, name FROM items", 2, scanItem); err != nil ||
+	if items, more, err := After(
+		context.Background(),
+		db,
+		"SELECT id, name FROM items",
+		2,
+		scanItem,
+	); err != nil ||
 		more ||
 		len(items) != 1 {
 		t.Errorf("After = %+v, %v, %v; want one item and no more", items, more, err)

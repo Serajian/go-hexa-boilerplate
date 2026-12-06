@@ -195,7 +195,10 @@ func TestListHandsTheRepositoryANormalizedRequest(t *testing.T) {
 	if _, err := svc.List(context.Background(), page.Request{Number: 0, Size: 1000}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ListAfter(context.Background(), page.CursorRequest{After: "c", Size: -1}); err != nil {
+	if _, err := svc.ListAfter(
+		context.Background(),
+		page.CursorRequest{After: "c", Size: -1},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if want := (page.Request{Number: 1, Size: page.MaxSize}); repo.pageReq != want {

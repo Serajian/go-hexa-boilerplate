@@ -478,9 +478,22 @@ A migration that is merged is never edited; a change is a new migration.
 
 ## 13. Formatting and lint
 
-`make format` (gofumpt -extra, gci, golines, misspell, go vet, ineffassign) and
-`make lint` (golangci-lint, `.golangci.yml`). The pre-commit hook runs
-`make precommit`; enable it once with `make at-first`.
+One tool, pinned in the Makefile (`GOLANGCI_LINT_VERSION`): golangci-lint v2,
+configured in `.golangci.yml`, lints and formats.
+
+- `make format` rewrites the code (gofumpt with extra rules, gci with the
+  module's imports in their own group, golines at 100 columns) and tidies
+  `go.mod`.
+- `make lint` verifies the config, then lints, test files included.
+- `make check` is what a commit must pass, and never writes a file: format
+  diff, `go mod tidy -diff`, `go build`, `make lint`, `go test -race`.
+  `make precommit` is `format` then `check`.
+- The pre-commit hook (enable it once with `make at-first`) refuses a commit
+  while a Go file, `go.mod` or `go.sum` has unstaged changes or a Go file is
+  untracked — the checks read the working tree, so it must equal the commit —
+  then runs `make check`. It never rewrites files: run `make format` and stage.
+- A config key golangci-lint does not know fails `make lint`; never leave one
+  in `.golangci.yml`.
 
 ## 14. Commits and branches
 

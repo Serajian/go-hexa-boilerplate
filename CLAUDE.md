@@ -97,12 +97,14 @@ docs/              conventions, workflow, roadmap, generated swagger
 | local stack | `make docker-up` / `make docker-down` |
 | run | `make run` |
 | build | `make build` (or `go build ./...`) |
-| format + vet | `make format` |
+| format (writes) | `make format` |
 | lint | `make lint` |
 | unit tests | `make test-unit` |
 | swagger | `make swag` |
 | migrations | `make migrate-up` / `make migrate-down` |
-| pre-commit pipeline | `make precommit` |
+| every commit check (format, go.mod, build, lint, tests; never writes) | `make check` |
+| format, then check | `make precommit` |
 
-A change is done only when `go build ./...`, `make lint` and `make test-unit` are
-green, and `make swag` was run if a handler's annotations changed.
+A change is done only when `make check` is green, and `make swag` was run if a
+handler's annotations changed. The pre-commit hook runs `make check` and refuses
+a commit while Go files have unstaged changes: format, then stage, then commit.

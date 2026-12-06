@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
 	"github.com/redis/go-redis/v9"
 )
 

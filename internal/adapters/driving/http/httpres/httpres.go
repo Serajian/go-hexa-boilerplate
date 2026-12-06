@@ -14,6 +14,7 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
+
 	"github.com/gin-gonic/gin"
 )
 

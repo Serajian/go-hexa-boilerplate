@@ -157,7 +157,9 @@ func (g *GameRepository) ListAfter(
 	}
 	out := page.CursorResult[*game.Entity]{Items: items}
 	if more {
-		if out.Next, err = sqlscan.EncodeCursor(gameCursor{ID: items[len(items)-1].ID}); err != nil {
+		if out.Next, err = sqlscan.EncodeCursor(
+			gameCursor{ID: items[len(items)-1].ID},
+		); err != nil {
 			return page.CursorResult[*game.Entity]{}, game.ErrInternal.Wrap(err)
 		}
 	}

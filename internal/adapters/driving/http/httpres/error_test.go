@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
+
 	"github.com/gin-gonic/gin"
 )
 

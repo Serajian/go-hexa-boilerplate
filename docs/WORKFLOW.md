@@ -318,10 +318,9 @@ required field, a changed meaning):
 
 ## Definition of done
 
-- `go build ./...`
-- `make format` leaves no diff
-- `make lint`
-- `make test-unit` (and `make test-integration` when storage or messaging changed)
+- `make check` (format, `go.mod`, build, lint, unit tests — the pre-commit hook
+  runs it)
+- `make test-integration` too when storage or messaging changed
 - `make swag` was run when handler annotations changed, and the result committed
 - `.env.example`, `ARCHITECTURE.md`, `CONVENTION.md` and this file still describe
   the code
