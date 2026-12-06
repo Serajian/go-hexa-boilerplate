@@ -42,18 +42,15 @@ type GetGameResponse struct {
 }
 
 type UpdateGameRequest struct {
-	ID              int        `json:"id"                          binding:"required"`
 	Name            *string    `json:"name,omitempty"`
 	DefaultLeagueID *int       `json:"default_league_id,omitempty"`
 	StartDate       *time.Time `json:"start_date,omitempty"`
 	EndDate         *time.Time `json:"end_date,omitempty"`
-	Status          *string    `json:"status,omitempty"                               enums:"ACTIVE,INACTIVE"`
+	Status          *string    `json:"status,omitempty"            enums:"ACTIVE,INACTIVE"`
 }
 
-// Validate reports every required field the request lacks.
-func (r *UpdateGameRequest) Validate() error {
-	return required(map[string]bool{"id": r.ID != 0})
-}
+// Validate accepts every request: each field is optional.
+func (r *UpdateGameRequest) Validate() error { return nil }
 
 type UpdateGameResponse struct {
 	Message string `json:"message"`

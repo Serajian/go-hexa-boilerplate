@@ -105,64 +105,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/admin/game/": {
-            "get": {
-                "description": "Returns a game by id",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin_Game"
-                ],
-                "summary": "Get game by id",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "Game ID",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/httpres.SuccessResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dto.GetGameResponse"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpres.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/httpres.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/httpres.ErrorResponse"
-                        }
-                    }
-                }
-            },
+        "/v1/admin/game": {
             "post": {
                 "description": "Creates a new game",
                 "consumes": [
@@ -224,6 +167,65 @@ const docTemplate = `{
                         }
                     }
                 }
+            }
+        },
+        "/v1/admin/game/{id}": {
+            "get": {
+                "description": "Returns a game by id",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin_Game"
+                ],
+                "summary": "Get game by id",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.GetGameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
             },
             "patch": {
                 "description": "Updates an existing game",
@@ -238,6 +240,13 @@ const docTemplate = `{
                 ],
                 "summary": "Update game",
                 "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "description": "Update game payload",
                         "name": "body",
@@ -368,18 +377,12 @@ const docTemplate = `{
         },
         "dto.UpdateGameRequest": {
             "type": "object",
-            "required": [
-                "id"
-            ],
             "properties": {
                 "default_league_id": {
                     "type": "integer"
                 },
                 "end_date": {
                     "type": "string"
-                },
-                "id": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"

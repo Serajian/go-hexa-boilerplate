@@ -1,7 +1,6 @@
 package dto
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -26,14 +25,5 @@ func TestCreateGameRequestValidateAcceptsACompleteRequest(t *testing.T) {
 
 	if err := req.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
-	}
-}
-
-func TestUpdateGameRequestValidateRequiresTheID(t *testing.T) {
-	t.Parallel()
-	err := (&UpdateGameRequest{}).Validate()
-
-	if err == nil || !strings.Contains(err.Error(), "id is required") {
-		t.Errorf("Validate() = %v, want id is required", err)
 	}
 }

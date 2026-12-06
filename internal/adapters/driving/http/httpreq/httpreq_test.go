@@ -91,3 +91,29 @@ func TestDecodeRejectsABodyThatIsNotValid(t *testing.T) {
 		})
 	}
 }
+
+// requestFor is a request whose route has id as its {id}.
+func requestFor(id string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.SetPathValue("id", id)
+	return r
+}
+
+func TestIDReturnsTheIDInTheURL(t *testing.T) {
+	t.Parallel()
+
+	got, err := ID(requestFor("5"))
+
+	if err != nil || got != 5 {
+		t.Errorf("ID = %d, %v, want 5", got, err)
+	}
+}
+
+func TestIDRejectsWhatIsNotAnInteger(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"", "abc", "5x", "5.0", " 5", "99999999999999999999"} {
+		if got, err := ID(requestFor(id)); !errors.Is(err, errInvalidID) {
+			t.Errorf("ID of %q = %d, %v, want %v", id, got, err, errInvalidID)
+		}
+	}
+}

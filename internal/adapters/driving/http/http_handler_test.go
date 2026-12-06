@@ -40,8 +40,9 @@ func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 		"GET /api/metrics",
 		"GET /api/healthz",
 		"GET /api/web/a",
-		"POST /api/v1/admin/game/{$}",
-		"PATCH /api/v1/admin/game/{$}",
+		"POST /api/v1/admin/game",
+		"GET /api/v1/admin/game/{id}",
+		"PATCH /api/v1/admin/game/{id}",
 	} {
 		if !slices.Contains(r.patterns, want) {
 			t.Errorf("patterns %q lack %q", r.patterns, want)

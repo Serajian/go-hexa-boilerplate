@@ -53,8 +53,6 @@ definitions:
         type: integer
       end_date:
         type: string
-      id:
-        type: integer
       name:
         type: string
       start_date:
@@ -64,8 +62,6 @@ definitions:
         - ACTIVE
         - INACTIVE
         type: string
-    required:
-    - id
     type: object
   dto.UpdateGameResponse:
     properties:
@@ -194,84 +190,7 @@ paths:
       summary: Startup
       tags:
       - Devops
-  /v1/admin/game/:
-    get:
-      description: Returns a game by id
-      parameters:
-      - description: Game ID
-        in: query
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/httpres.SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dto.GetGameResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-      summary: Get game by id
-      tags:
-      - Admin_Game
-    patch:
-      consumes:
-      - application/json
-      description: Updates an existing game
-      parameters:
-      - description: Update game payload
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/dto.UpdateGameRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/httpres.SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dto.UpdateGameResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-        "409":
-          description: a live game has the same name and dates
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/httpres.ErrorResponse'
-      summary: Update game
-      tags:
-      - Admin_Game
+  /v1/admin/game:
     post:
       consumes:
       - application/json
@@ -308,6 +227,89 @@ paths:
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
       summary: Create game
+      tags:
+      - Admin_Game
+  /v1/admin/game/{id}:
+    get:
+      description: Returns a game by id
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.GetGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Get game by id
+      tags:
+      - Admin_Game
+    patch:
+      consumes:
+      - application/json
+      description: Updates an existing game
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Update game payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateGameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.UpdateGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "409":
+          description: a live game has the same name and dates
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Update game
       tags:
       - Admin_Game
 swagger: "2.0"

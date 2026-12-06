@@ -351,7 +351,7 @@ curl -s http://localhost:2010/api/readyz
 ### Create Game
 
 ```bash
-curl -X POST http://localhost:2010/api/v1/admin/game/ \
+curl -X POST http://localhost:2010/api/v1/admin/game \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Champions League 2026",
@@ -365,16 +365,15 @@ curl -X POST http://localhost:2010/api/v1/admin/game/ \
 ### Get Game By ID
 
 ```bash
-curl -s "http://localhost:2010/api/v1/admin/game/?id=1"
+curl -s http://localhost:2010/api/v1/admin/game/1
 ```
 
 ### Update Game
 
 ```bash
-curl -X PATCH http://localhost:2010/api/v1/admin/game/ \
+curl -X PATCH http://localhost:2010/api/v1/admin/game/1 \
   -H "Content-Type: application/json" \
   -d '{
-    "id": 1,
     "name": "Updated Name",
     "default_league_id": 2,
     "start_date": "2026-01-12T00:00:00Z",

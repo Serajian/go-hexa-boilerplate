@@ -180,7 +180,7 @@ http/
     api/         the v1 client contract: handlers (/api/v1)
     dto/         its request and response types
   middleware/    shared by every version
-  httpreq/       reading a request: its body
+  httpreq/       reading a request: its body, the id in its URL
   httpres/       the response envelope
   reqctx/        values worked out once per request and kept on its context
   http_handler.go  Register: middleware, /api and each /api/v<n>, on the router infrastructure built
@@ -219,7 +219,9 @@ http/
   `New<Resource><Audience>Handler(srv)`, and exposes
   `RegisterRoutes(handle func(method, path string, h http.HandlerFunc))`: `Register`
   binds the group's prefix and middleware. Patterns follow `http.ServeMux`:
-  `{id}` wildcards read with `r.PathValue`, `{$}` to match a path exactly.
+  `{id}` is read with `httpreq.ID`, any other wildcard with `r.PathValue`. A
+  resource's routes are `/<resource>` and, for one of it, `/<resource>/{id}`, with
+  no slash at the end.
   A request body is read only with `httpreq.Decode`, which limits its size and
   checks it with the DTO's `Validate()`; the `binding:"required"` tags only mark
   required fields in Swagger.
@@ -502,8 +504,8 @@ Rules:
   true through `Wrap` and any `fmt.Errorf("%w")` on the way up.
 - Callers branch with `errors.Is` against sentinels, never by comparing strings.
 - A code, once released, never changes meaning; a new case gets a new code.
-- Errors of the transport itself (bad body, missing id, rate limit) are sentinels
-  of the adapter (`api/errors.go`, the middleware's own file), coded
+- Errors of the transport itself (bad body, bad id, rate limit) are sentinels
+  of the adapter (`httpreq/errors.go`, the middleware's own file), coded
   `request.<snake_case>`; app-level ones are coded `app.<snake_case>`.
 - Kind → status is mapped in one place, `statusOf` in `httpres`; never build a
   status by hand. `internal/errs` itself knows no transport.

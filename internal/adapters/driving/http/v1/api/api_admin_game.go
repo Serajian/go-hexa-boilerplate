@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpreq"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
@@ -39,9 +38,9 @@ func toGameDTO(g *gameadmin.Game) *dto.Game {
 
 // RegisterRoutes hands each route to handle, which mounts it under its group.
 func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
-	handle(http.MethodPost, "/{$}", gah.create)
-	handle(http.MethodGet, "/{$}", gah.get)
-	handle(http.MethodPatch, "/{$}", gah.update)
+	handle(http.MethodPost, "", gah.create)
+	handle(http.MethodGet, "/{id}", gah.get)
+	handle(http.MethodPatch, "/{id}", gah.update)
 }
 
 // @Summary Create game
@@ -54,7 +53,7 @@ func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h h
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 409 {object} httpres.ErrorResponse "a live game has the same name and dates"
 // @Failure 500 {object} httpres.ErrorResponse
-// @Router /v1/admin/game/ [post]
+// @Router /v1/admin/game [post]
 func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 	var reqData dto.CreateGameRequest
 	if err := httpreq.Decode(w, r, &reqData); err != nil {
@@ -82,24 +81,16 @@ func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 // @Description Returns a game by id
 // @Tags Admin_Game
 // @Produce json
-// @Param id query int true "Game ID"
+// @Param id path int true "Game ID"
 // @Success 200 {object} httpres.SuccessResponse{data=dto.GetGameResponse}
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 404 {object} httpres.ErrorResponse
 // @Failure 500 {object} httpres.ErrorResponse
-// @Router /v1/admin/game/ [get]
+// @Router /v1/admin/game/{id} [get]
 func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
-	gameID := r.URL.Query().Get("id")
-
-	if gameID == "" {
-		httpres.Err(w, r, errMissingID)
-		return
-	}
-
-	// Otherwise, use id
-	id, err := strconv.Atoi(gameID)
+	id, err := httpreq.ID(r)
 	if err != nil {
-		httpres.Err(w, r, errInvalidID.Wrap(err))
+		httpres.Err(w, r, err)
 		return
 	}
 
@@ -118,22 +109,29 @@ func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
 // @Tags Admin_Game
 // @Accept json
 // @Produce json
+// @Param id path int true "Game ID"
 // @Param body body dto.UpdateGameRequest true "Update game payload"
 // @Success 200 {object} httpres.SuccessResponse{data=dto.UpdateGameResponse}
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 404 {object} httpres.ErrorResponse
 // @Failure 409 {object} httpres.ErrorResponse "a live game has the same name and dates"
 // @Failure 500 {object} httpres.ErrorResponse
-// @Router /v1/admin/game/ [patch]
+// @Router /v1/admin/game/{id} [patch]
 func (gah *GameAdminHandler) update(w http.ResponseWriter, r *http.Request) {
+	id, err := httpreq.ID(r)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
 	var reqData dto.UpdateGameRequest
-	if err := httpreq.Decode(w, r, &reqData); err != nil {
+	if err = httpreq.Decode(w, r, &reqData); err != nil {
 		httpres.Err(w, r, err)
 		return
 	}
 
 	g, err := gah.uc.UpdateGame(r.Context(), gameadmin.UpdateGameInput{
-		ID:              reqData.ID,
+		ID:              id,
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
 		StartDate:       reqData.StartDate,
