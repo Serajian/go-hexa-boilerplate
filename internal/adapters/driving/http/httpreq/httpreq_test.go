@@ -117,3 +117,64 @@ func TestIDRejectsWhatIsNotAnInteger(t *testing.T) {
 		}
 	}
 }
+
+// requestWith is a request with that query string.
+func requestWith(query string) *http.Request {
+	return httptest.NewRequest(http.MethodGet, "/?"+query, nil)
+}
+
+func TestPageReturnsTheNumberAndSizeInTheQuery(t *testing.T) {
+	t.Parallel()
+	for query, want := range map[string][2]int{
+		"page=2&size=10": {2, 10},
+		"page=2":         {2, 0},
+		"size=10":        {0, 10},
+		"":               {0, 0},
+		"page=&size=":    {0, 0},
+	} {
+		number, size, err := Page(requestWith(query))
+
+		if got := [2]int{number, size}; err != nil || got != want {
+			t.Errorf("Page of %q = %v, %v, want %v", query, got, err, want)
+		}
+	}
+}
+
+func TestPageRejectsWhatIsNotAnInteger(t *testing.T) {
+	t.Parallel()
+	for _, query := range []string{
+		"page=two", "size=ten", "page=2&size=1.5", "page=2x", "page=99999999999999999999",
+	} {
+		if number, size, err := Page(requestWith(query)); !errors.Is(err, errInvalidQuery) {
+			t.Errorf("Page of %q = %d, %d, %v, want %v", query, number, size, err, errInvalidQuery)
+		}
+	}
+}
+
+func TestCursorReturnsTheCursorAndSizeInTheQuery(t *testing.T) {
+	t.Parallel()
+
+	after, size, err := Cursor(requestWith("after=eyJpZCI6Mn0&size=10"))
+
+	if after != "eyJpZCI6Mn0" || size != 10 || err != nil {
+		t.Errorf("Cursor = %q, %d, %v, want eyJpZCI6Mn0 and 10", after, size, err)
+	}
+}
+
+func TestCursorStartsAtTheBeginningWithoutACursor(t *testing.T) {
+	t.Parallel()
+
+	after, size, err := Cursor(requestWith(""))
+
+	if after != "" || size != 0 || err != nil {
+		t.Errorf("Cursor = %q, %d, %v, want no cursor and no size", after, size, err)
+	}
+}
+
+func TestCursorRejectsASizeThatIsNotAnInteger(t *testing.T) {
+	t.Parallel()
+
+	if _, size, err := Cursor(requestWith("size=ten")); !errors.Is(err, errInvalidQuery) {
+		t.Errorf("Cursor = size %d, %v, want %v", size, err, errInvalidQuery)
+	}
+}

@@ -1,6 +1,9 @@
 package page
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestRequestNormalizeFillsDefaultsAndCapsTheSize(t *testing.T) {
 	t.Parallel()
@@ -24,6 +27,16 @@ func TestRequestOffsetSkipsTheEarlierPages(t *testing.T) {
 
 	if got := (Request{Number: 3, Size: 10}).Offset(); got != 20 {
 		t.Errorf("Offset() = %d; want 20", got)
+	}
+}
+
+func TestRequestNormalizeKeepsTheOffsetOfAHugePageNumberFromOverflowing(t *testing.T) {
+	t.Parallel()
+
+	got := Request{Number: math.MaxInt, Size: MaxSize}.Normalize()
+
+	if got.Offset() < 0 {
+		t.Errorf("%+v.Offset() = %d; want it positive", got, got.Offset())
 	}
 }
 

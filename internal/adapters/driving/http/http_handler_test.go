@@ -41,6 +41,8 @@ func TestRegisterMountsEveryRouteOnAServeMux(t *testing.T) {
 		"GET /api/healthz",
 		"GET /api/web/a",
 		"POST /api/v1/admin/game",
+		"GET /api/v1/admin/game",
+		"GET /api/v1/admin/game/feed",
 		"GET /api/v1/admin/game/{id}",
 		"PATCH /api/v1/admin/game/{id}",
 		"DELETE /api/v1/admin/game/{id}",

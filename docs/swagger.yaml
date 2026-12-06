@@ -27,6 +27,16 @@ definitions:
       message:
         type: string
     type: object
+  dto.Feed-dto_Game:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.Game'
+        type: array
+      next:
+        description: the cursor to read on from; empty at the end of the list
+        type: string
+    type: object
   dto.Game:
     properties:
       default_league_id:
@@ -46,6 +56,16 @@ definitions:
     properties:
       game:
         $ref: '#/definitions/dto.Game'
+    type: object
+  dto.Page-dto_Game:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.Game'
+        type: array
+      total:
+        description: how many items the whole list has
+        type: integer
     type: object
   dto.UpdateGameRequest:
     properties:
@@ -191,6 +211,43 @@ paths:
       tags:
       - Devops
   /v1/admin/game:
+    get:
+      description: Returns one page of the games, by id, and how many games there
+        are
+      parameters:
+      - default: 1
+        description: page number, from 1
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: games in a page, at most 100
+        in: query
+        name: size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.Page-dto_Game'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: List games
+      tags:
+      - Admin_Game
     post:
       consumes:
       - application/json
@@ -338,6 +395,43 @@ paths:
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
       summary: Update game
+      tags:
+      - Admin_Game
+  /v1/admin/game/feed:
+    get:
+      description: Returns the games after a cursor, by id, and the cursor to read
+        on from
+      parameters:
+      - description: the next of the previous answer; empty starts at the first game
+        in: query
+        name: after
+        type: string
+      - default: 20
+        description: games in an answer, at most 100
+        in: query
+        name: size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.Feed-dto_Game'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Feed of games
       tags:
       - Admin_Game
 swagger: "2.0"

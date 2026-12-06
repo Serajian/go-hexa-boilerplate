@@ -16,6 +16,10 @@ type gameAdmin interface {
 	GetGame(ctx context.Context, id int) (*gameadmin.Game, error)
 	UpdateGame(ctx context.Context, in gameadmin.UpdateGameInput) (*gameadmin.Game, error)
 	DeleteGame(ctx context.Context, id int) error
+	ListGames(ctx context.Context, number, size int) (games []*gameadmin.Game, total int, err error)
+	ListGamesAfter(
+		ctx context.Context, after string, size int,
+	) (games []*gameadmin.Game, next string, err error)
 }
 
 type GameAdminHandler struct {
@@ -40,6 +44,8 @@ func toGameDTO(g *gameadmin.Game) *dto.Game {
 // RegisterRoutes hands each route to handle, which mounts it under its group.
 func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
 	handle(http.MethodPost, "", gah.create)
+	handle(http.MethodGet, "", gah.list)
+	handle(http.MethodGet, "/feed", gah.feed)
 	handle(http.MethodGet, "/{id}", gah.get)
 	handle(http.MethodPatch, "/{id}", gah.update)
 	handle(http.MethodDelete, "/{id}", gah.remove)
@@ -77,6 +83,60 @@ func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 
 	resp := &dto.CreateGameResponse{Message: "success"}
 	httpres.Created(w, r, resp, "created game")
+}
+
+// @Summary List games
+// @Description Returns one page of the games, by id, and how many games there are
+// @Tags Admin_Game
+// @Produce json
+// @Param page query int false "page number, from 1" default(1)
+// @Param size query int false "games in a page, at most 100" default(20)
+// @Success 200 {object} httpres.SuccessResponse{data=dto.Page[dto.Game]}
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
+// @Router /v1/admin/game [get]
+func (gah *GameAdminHandler) list(w http.ResponseWriter, r *http.Request) {
+	number, size, err := httpreq.Page(r)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
+	games, total, err := gah.uc.ListGames(r.Context(), number, size)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
+	resp := &dto.Page[*dto.Game]{Items: dto.All(games, toGameDTO), Total: total}
+	httpres.OK(w, r, resp, "games listed")
+}
+
+// @Summary Feed of games
+// @Description Returns the games after a cursor, by id, and the cursor to read on from
+// @Tags Admin_Game
+// @Produce json
+// @Param after query string false "the next of the previous answer; empty starts at the first game"
+// @Param size query int false "games in an answer, at most 100" default(20)
+// @Success 200 {object} httpres.SuccessResponse{data=dto.Feed[dto.Game]}
+// @Failure 400 {object} httpres.ErrorResponse
+// @Failure 500 {object} httpres.ErrorResponse
+// @Router /v1/admin/game/feed [get]
+func (gah *GameAdminHandler) feed(w http.ResponseWriter, r *http.Request) {
+	after, size, err := httpreq.Cursor(r)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
+	games, next, err := gah.uc.ListGamesAfter(r.Context(), after, size)
+	if err != nil {
+		httpres.Err(w, r, err)
+		return
+	}
+
+	resp := &dto.Feed[*dto.Game]{Items: dto.All(games, toGameDTO), Next: next}
+	httpres.OK(w, r, resp, "games listed")
 }
 
 // @Summary Get game by id

@@ -180,7 +180,7 @@ http/
     api/         the v1 client contract: handlers (/api/v1)
     dto/         its request and response types
   middleware/    shared by every version
-  httpreq/       reading a request: its body, the id in its URL
+  httpreq/       reading a request: its body, the id in its URL, the part of a list
   httpres/       the response envelope
   reqctx/        values worked out once per request and kept on its context
   http_handler.go  Register: middleware, /api and each /api/v<n>, on the router infrastructure built
@@ -221,7 +221,9 @@ http/
   binds the group's prefix and middleware. Patterns follow `http.ServeMux`:
   `{id}` is read with `httpreq.ID`, any other wildcard with `r.PathValue`. A
   resource's routes are `/<resource>` and, for one of it, `/<resource>/{id}`, with
-  no slash at the end.
+  no slash at the end. Its list is `GET /<resource>`, by page number (`httpreq.Page`
+  → `dto.Page[T]`), and `GET /<resource>/feed`, by cursor (`httpreq.Cursor` →
+  `dto.Feed[T]`); `dto.All` converts the items.
   A request body is read only with `httpreq.Decode`, which limits its size and
   checks it with the DTO's `Validate()`; the `binding:"required"` tags only mark
   required fields in Swagger.

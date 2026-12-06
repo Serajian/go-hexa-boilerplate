@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 )
 
@@ -18,7 +19,11 @@ type spyGames struct {
 	changes game.Changes
 	removed []int
 	stored  game.Entity
-	err     error // what RemoveByID returns
+	listed  page.Request
+	list    page.Result[*game.Entity]
+	after   page.CursorRequest
+	run     page.CursorResult[*game.Entity]
+	err     error // what RemoveByID, List and ListAfter return
 }
 
 func (s *spyGames) Make(_ context.Context, g *game.Entity) error {
@@ -40,6 +45,22 @@ func (s *spyGames) EditByID(_ context.Context, id int, c game.Changes) (*game.En
 func (s *spyGames) RemoveByID(_ context.Context, id int) error {
 	s.removed = append(s.removed, id)
 	return s.err
+}
+
+func (s *spyGames) List(
+	_ context.Context,
+	req page.Request,
+) (page.Result[*game.Entity], error) {
+	s.listed = req
+	return s.list, s.err
+}
+
+func (s *spyGames) ListAfter(
+	_ context.Context,
+	req page.CursorRequest,
+) (page.CursorResult[*game.Entity], error) {
+	s.after = req
+	return s.run, s.err
 }
 
 func TestCreateGameNormalisesStatusAndPassesTheGameOn(t *testing.T) {
@@ -126,5 +147,73 @@ func TestDeleteGameReportsAGameThatIsNotThere(t *testing.T) {
 
 	if !errors.Is(err, game.ErrNotFound) {
 		t.Errorf("DeleteGame = %v, want %v", err, game.ErrNotFound)
+	}
+}
+
+// twoGames are two stored games, and wantTwoGames how the use case hands them
+// out.
+var (
+	twoGames = []*game.Entity{
+		{ID: 4, Name: "cup", Status: game.ActiveGame},
+		{ID: 7, Name: "league", Status: game.InactiveGame},
+	}
+	wantTwoGames = []gameadmin.Game{
+		{ID: 4, Name: "cup", Status: "ACTIVE"},
+		{ID: 7, Name: "league", Status: "INACTIVE"},
+	}
+)
+
+// sameGames reports whether got points to the games of want, in order.
+func sameGames(got []*gameadmin.Game, want []gameadmin.Game) bool {
+	return slices.EqualFunc(got, want, func(g *gameadmin.Game, w gameadmin.Game) bool {
+		return *g == w
+	})
+}
+
+func TestListGamesReturnsThePageAskedForAndTheTotal(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{list: page.Result[*game.Entity]{Items: twoGames, Total: 57}}
+
+	got, total, err := gameadmin.New(spy).ListGames(context.Background(), 2, 10)
+
+	if want := (page.Request{Number: 2, Size: 10}); spy.listed != want {
+		t.Errorf("asked the game service for %+v, want %+v", spy.listed, want)
+	}
+	if !sameGames(got, wantTwoGames) || total != 57 || err != nil {
+		t.Errorf("ListGames = %v, %d, %v, want games 4 and 7 of 57", got, total, err)
+	}
+}
+
+func TestListGamesReportsAFailedList(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{err: game.ErrInternal}
+
+	if _, _, err := gameadmin.New(spy).
+		ListGames(context.Background(), 1, 10); !errors.Is(err, game.ErrInternal) {
+		t.Errorf("ListGames = %v, want %v", err, game.ErrInternal)
+	}
+}
+
+func TestListGamesAfterReturnsTheGamesAfterTheCursorAndTheNextOne(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{run: page.CursorResult[*game.Entity]{Items: twoGames, Next: "seven"}}
+
+	got, next, err := gameadmin.New(spy).ListGamesAfter(context.Background(), "three", 2)
+
+	if want := (page.CursorRequest{After: "three", Size: 2}); spy.after != want {
+		t.Errorf("asked the game service for %+v, want %+v", spy.after, want)
+	}
+	if !sameGames(got, wantTwoGames) || next != "seven" || err != nil {
+		t.Errorf("ListGamesAfter = %v, %q, %v, want games 4 and 7, then seven", got, next, err)
+	}
+}
+
+func TestListGamesAfterReportsACursorThatIsNotValid(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{err: game.ErrInvalidCursor}
+
+	if _, _, err := gameadmin.New(spy).
+		ListGamesAfter(context.Background(), "junk", 2); !errors.Is(err, game.ErrInvalidCursor) {
+		t.Errorf("ListGamesAfter = %v, want %v", err, game.ErrInvalidCursor)
 	}
 }

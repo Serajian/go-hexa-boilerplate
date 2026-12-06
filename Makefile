@@ -114,7 +114,7 @@ brun: build ## [Run] Build and run the binary
 .PHONY: swag
 swag: ## [Doc] Generate the Swagger doc from the handler annotations
 	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
-	@$(SWAG) init -g cmd/server/main.go -o docs --parseInternal
+	@$(SWAG) init -d cmd/server,internal/adapters/driving/http -g main.go -o docs --parseInternal
 	@echo "$(COLOR_GREEN)📚 Generated.$(COLOR_RESET)"
 
 # ==================================================================================== #

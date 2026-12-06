@@ -9,12 +9,10 @@ type Request struct {
 	Size   int
 }
 
-// Normalize returns the request with a page number of at least 1 and a size
-// between 1 and MaxSize, DefaultSize when none was given.
+// Normalize returns the request with a page number between 1 and maxNumber and
+// a size between 1 and MaxSize, DefaultSize when none was given.
 func (p Request) Normalize() Request {
-	if p.Number < 1 {
-		p.Number = 1
-	}
+	p.Number = min(max(p.Number, 1), maxNumber)
 	p.Size = normalizeSize(p.Size)
 	return p
 }

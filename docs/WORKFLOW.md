@@ -153,8 +153,10 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    unexported cursor struct (the sort key), call `sqlscan.After`, and encode the
    last row's key as `Next` when there are more rows. Queries carry a stable
    `ORDER BY` and no `LIMIT` (CONVENTION §6).
-3. Use case, DTO and handler as in C: the page number/size or cursor come from
-   the query string; the response carries the items and `total` or `next`.
+3. Use case and handler as in C: `GET /<resource>` reads the page number and
+   size with `httpreq.Page` and answers a `dto.Page[T]` (items and `total`);
+   `GET /<resource>/feed` reads the cursor and size with `httpreq.Cursor` and
+   answers a `dto.Feed[T]` (items and `next`). `dto.All` converts the items.
 
 ## D. Add a migration
 

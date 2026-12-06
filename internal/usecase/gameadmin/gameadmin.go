@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/shared/page"
 )
 
 // gameService is what these use cases need from the game domain.
@@ -14,6 +15,8 @@ type gameService interface {
 	GetByID(ctx context.Context, id int) (*game.Entity, error)
 	EditByID(ctx context.Context, id int, changes game.Changes) (*game.Entity, error)
 	RemoveByID(ctx context.Context, id int) error
+	List(ctx context.Context, req page.Request) (page.Result[*game.Entity], error)
+	ListAfter(ctx context.Context, req page.CursorRequest) (page.CursorResult[*game.Entity], error)
 }
 
 type UseCase struct {
