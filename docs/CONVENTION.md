@@ -524,7 +524,11 @@ Two kinds of value, two places:
 sequence, e.g. `0001_create_game_table.up.sql`. Tables are plural snake_case
 (`games`), columns snake_case, with `i_at`, `u_at`, `d_at` for audited tables.
 Times are `TIMESTAMPTZ`, never `TIMESTAMP`, which drops the zone a value came
-with. A migration that is merged is never edited; a change is a new migration.
+with; ids are `BIGINT GENERATED ALWAYS AS IDENTITY` (Go's `int`); strings are
+`TEXT`, unless the domain has a length rule. A type or table one domain owns is
+created in that domain's migration; `0000` holds only what every table shares
+(the `u_at` trigger function). A migration that is merged is never edited; a
+change is a new migration.
 
 ## 11. Logging and context
 

@@ -162,8 +162,10 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    `<NNNN>_<verb>_<object>.up.sql`. Migrations are forward-only: a change is
    undone by a new migration, not a `.down.sql`.
 2. Plural snake_case table, `i_at` / `u_at` / `d_at` for audited tables, times
-   as `TIMESTAMPTZ`, a unique rule as a partial unique index
-   `WHERE d_at IS NULL`.
+   as `TIMESTAMPTZ`, ids as `BIGINT GENERATED ALWAYS AS IDENTITY`, strings as
+   `TEXT`, a unique rule as a partial unique index `WHERE d_at IS NULL`; the
+   domain's own enum types in the same migration, and a `BEFORE UPDATE`
+   trigger calling `update_u_at_column()` (from `0000`).
 3. `make run` against the local stack: the app applies pending migrations at
    start-up.
 4. Never edit a merged migration; write a new one.

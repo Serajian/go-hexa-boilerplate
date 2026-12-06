@@ -111,7 +111,7 @@ curl -s http://localhost:2010/api/readyz
 │   │   ├── database_postgres.go      # init/pool/connection برای Postgres
 │   │   ├── database_redis.go         # init/client برای Redis
 │   │   └── migrations                # فایل‌های migration (schema evolution)
-│   │       ├── 0000_create_general.up.sql  # مایگریشن پایه
+│   │       ├── 0000_create_update_u_at_function.up.sql  # تابع مشترک u_at
 │   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
 │   ├── dependencies.go               # سازنده‌ها/پکیج‌های کمکی برای ساخت dependencyهای infra
 │   ├── cache                         # پیاده‌سازی cache engine
