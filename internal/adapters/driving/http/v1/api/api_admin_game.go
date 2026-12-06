@@ -2,10 +2,10 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpreq"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/dto"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
@@ -44,17 +44,6 @@ func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h h
 	handle(http.MethodPatch, "/{$}", gah.update)
 }
 
-// decode reads the JSON body into dst and checks the fields it requires.
-func decode(r *http.Request, dst interface{ Validate() error }) error {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
-		return errInvalidBody.Wrap(err)
-	}
-	if err := dst.Validate(); err != nil {
-		return errInvalidBody.Wrap(err)
-	}
-	return nil
-}
-
 // @Summary Create game
 // @Description Creates a new game
 // @Tags Admin_Game
@@ -68,7 +57,7 @@ func decode(r *http.Request, dst interface{ Validate() error }) error {
 // @Router /v1/admin/game/ [post]
 func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 	var reqData dto.CreateGameRequest
-	if err := decode(r, &reqData); err != nil {
+	if err := httpreq.Decode(w, r, &reqData); err != nil {
 		httpres.Err(w, r, err)
 		return
 	}
@@ -138,7 +127,7 @@ func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
 // @Router /v1/admin/game/ [patch]
 func (gah *GameAdminHandler) update(w http.ResponseWriter, r *http.Request) {
 	var reqData dto.UpdateGameRequest
-	if err := decode(r, &reqData); err != nil {
+	if err := httpreq.Decode(w, r, &reqData); err != nil {
 		httpres.Err(w, r, err)
 		return
 	}

@@ -2,7 +2,6 @@ package event
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer/dto"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameevents"
@@ -36,8 +35,8 @@ func (gh *GameHandler) RegisterRoutes(handle func(topic string, h handlerFunc)) 
 
 func (gh *GameHandler) created(ctx context.Context, _, value []byte, _ map[string]string) error {
 	var msg dto.GameMessage
-	if err := json.Unmarshal(value, &msg); err != nil {
-		return errMalformed.Wrap(err)
+	if err := decode(value, &msg); err != nil {
+		return err
 	}
 	return gh.uc.OnCreated(ctx, gameevents.GameCreatedInput{
 		ID:              msg.ID,

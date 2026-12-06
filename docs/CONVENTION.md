@@ -180,13 +180,15 @@ http/
     api/         the v1 client contract: handlers (/api/v1)
     dto/         its request and response types
   middleware/    shared by every version
+  httpreq/       reading a request: its body
   httpres/       the response envelope
   reqctx/        values worked out once per request and kept on its context
   http_handler.go  Register: middleware, /api and each /api/v<n>, on the router infrastructure built
 ```
 
 - **Versioning.** Everything a client depends on lives under `v<n>/` — handlers,
-  DTOs and the transport's own `request.*` error sentinels. A breaking change is a
+  DTOs and their own `request.*` error sentinels; only what every version answers
+  alike (`request.invalid_body`) lives in a shared package. A breaking change is a
   new version: copy `v<n>/` to `v<n+1>/`, change only what breaks, register it
   under `/api/v<n+1>`, and leave `v<n>` untouched until its clients are gone. Use
   cases are not versioned; a new version maps the same use case types differently.
@@ -218,8 +220,9 @@ http/
   `RegisterRoutes(handle func(method, path string, h http.HandlerFunc))`: `Register`
   binds the group's prefix and middleware. Patterns follow `http.ServeMux`:
   `{id}` wildcards read with `r.PathValue`, `{$}` to match a path exactly.
-  A request body is decoded with `encoding/json` and checked by the DTO's
-  `Validate()`; the `binding:"required"` tags only mark required fields in Swagger.
+  A request body is read only with `httpreq.Decode`, which limits its size and
+  checks it with the DTO's `Validate()`; the `binding:"required"` tags only mark
+  required fields in Swagger.
 - Routes are attached in `http_handler.go`: public routes under `/api`, versioned
   routes under `/api/v1` (rate-limited), admin routes under `/api/v1/admin/<resource>`.
 - Request and response types live in `v<n>/dto/dto_<resource>.go`, named
@@ -286,8 +289,8 @@ messageconsumer/
   its topics struct (`GameTopics`, the mirror of `TopicsConfig.Game`, which
   bootstrap converts whole); `RegisterRoutes` hands each topic and its
   function to the router, as an HTTP handler hands each path. The function
-  decodes the payload into its `dto` type and calls the use case. Errors of
-  the message layer itself are coded `message.*`.
+  reads the payload into its `dto` type with the package's `decode` and calls
+  the use case. Errors of the message layer itself are coded `message.*`.
 - `Register(router, usecases, topics)` is the only list of handlers and wraps
   each in the middleware; `TraceID` first starts the trace from the
   `trace_id` header.
