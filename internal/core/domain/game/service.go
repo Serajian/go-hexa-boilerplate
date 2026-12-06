@@ -16,6 +16,7 @@ func NewService(repo DrivenRepository, events DrivenEventPublisher, log DrivenLo
 	return &Service{repo: repo, events: events, log: log}
 }
 
+// Make stores a new game and sets its ID.
 func (s *Service) Make(ctx context.Context, gameData *Entity) error {
 	if err := gameData.validate(); err != nil {
 		return err
@@ -51,14 +52,7 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Entity, error) {
 // EditByID applies the given changes to the stored game; fields left nil keep
 // their current value.
 func (s *Service) EditByID(ctx context.Context, id int, changes Changes) (*Entity, error) {
-	current, err := s.repo.ReadForEdit(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if err := current.apply(changes); err != nil {
-		return nil, err
-	}
-	return s.repo.UpdateByID(ctx, current)
+	return s.repo.UpdateByID(ctx, id, func(g *Entity) error { return g.apply(changes) })
 }
 
 func (s *Service) RemoveByID(ctx context.Context, id int) error {

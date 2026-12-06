@@ -84,6 +84,15 @@ func (e *Error) Wrap(cause error) *Error {
 	return &cp
 }
 
+// WithMessage returns a copy of e with another message, for what only the
+// moment knows: which field is missing. The copy still matches e with errors.Is.
+func (e *Error) WithMessage(message string) *Error {
+	cp := *e
+	cp.root = e.identity()
+	cp.message = message
+	return &cp
+}
+
 func (e *Error) Kind() Kind { return e.kind }
 
 // Code is the explicit code, or the kind's name when none was given.

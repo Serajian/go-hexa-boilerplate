@@ -23,11 +23,16 @@ type spyGames struct {
 	list    page.Result[*game.Entity]
 	after   page.CursorRequest
 	run     page.CursorResult[*game.Entity]
-	err     error // what RemoveByID, List and ListAfter return
+	err     error // what Make, RemoveByID, List and ListAfter return
 }
 
 func (s *spyGames) Make(_ context.Context, g *game.Entity) error {
-	s.made = g
+	if s.err != nil {
+		return s.err
+	}
+	made := *g
+	s.made = &made
+	g.ID = 42
 	return nil
 }
 
@@ -63,12 +68,12 @@ func (s *spyGames) ListAfter(
 	return s.run, s.err
 }
 
-func TestCreateGameNormalisesStatusAndPassesTheGameOn(t *testing.T) {
+func TestCreateGameNormalisesStatusAndReturnsTheGameMade(t *testing.T) {
 	t.Parallel()
 	spy := &spyGames{}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	err := gameadmin.New(spy).CreateGame(context.Background(), gameadmin.CreateGameInput{
+	got, err := gameadmin.New(spy).CreateGame(context.Background(), gameadmin.CreateGameInput{
 		Name: "cup", DefaultLeagueID: 3, StartDate: start, EndDate: start, Status: "active",
 	})
 	if err != nil {
@@ -84,13 +89,31 @@ func TestCreateGameNormalisesStatusAndPassesTheGameOn(t *testing.T) {
 	if spy.made == nil || *spy.made != want {
 		t.Errorf("game service got %+v, want %+v", spy.made, want)
 	}
+	wantGame := gameadmin.Game{
+		ID: 42, Name: "cup", DefaultLeagueID: 3, StartDate: start, EndDate: start, Status: "ACTIVE",
+	}
+	if got == nil || *got != wantGame {
+		t.Errorf("CreateGame = %+v, want %+v", got, wantGame)
+	}
+}
+
+func TestCreateGameReportsAGameThatCannotBeMade(t *testing.T) {
+	t.Parallel()
+	spy := &spyGames{err: game.ErrDuplicate}
+
+	got, err := gameadmin.New(spy).
+		CreateGame(context.Background(), gameadmin.CreateGameInput{Status: "active"})
+
+	if got != nil || !errors.Is(err, game.ErrDuplicate) {
+		t.Errorf("CreateGame = %+v, %v, want only %v", got, err, game.ErrDuplicate)
+	}
 }
 
 func TestCreateGameRejectsUnknownStatusWithoutCallingTheService(t *testing.T) {
 	t.Parallel()
 	spy := &spyGames{}
 
-	err := gameadmin.New(spy).
+	_, err := gameadmin.New(spy).
 		CreateGame(context.Background(), gameadmin.CreateGameInput{Status: "done"})
 	if err == nil {
 		t.Fatal("CreateGame returned no error")

@@ -9,10 +9,9 @@ func TestCreateGameRequestValidateNamesEveryMissingField(t *testing.T) {
 	t.Parallel()
 	err := (&CreateGameRequest{Name: "cup"}).Validate()
 
-	want := "default_league_id is required\nend_date is required\n" +
-		"start_date is required\nstatus is required"
+	want := "missing default_league_id, end_date, start_date, status"
 	if err == nil || err.Error() != want {
-		t.Errorf("Validate() = %v, want:\n%s", err, want)
+		t.Errorf("Validate() = %v, want %s", err, want)
 	}
 }
 

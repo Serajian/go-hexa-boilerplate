@@ -472,12 +472,6 @@ Known, accepted for now, and not bugs to be found again:
   topic and in the log. Nobody is told but Prometheus, and nothing sends it again by
   hand.
 - **A delete sends no event**; only a create does.
-- **Of two edits at the same time, the last one wins.** An edit reads the whole entity
-  and writes it back, so it undoes what another changed in between. Where that matters,
-  see WORKFLOW C.
-- **A create does not answer with the id** of what it made.
-- **A missing field is not named.** The client gets "invalid request body", and a 4xx is
-  not logged.
 - **No logout.** A token is good until it expires. Deleting a user does keep them out
   at once.
 - **Kafka logins are SASL/PLAIN only**; SCRAM needs another library.

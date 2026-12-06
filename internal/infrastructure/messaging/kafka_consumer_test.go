@@ -272,6 +272,31 @@ func TestConsumeStopsAtOnceWhenAskedToWhileItWaits(t *testing.T) {
 	})
 }
 
+func TestConsumeWithNoTopicToReadWaitsUntilItIsToldToStop(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		group := &fakeGroup{errors: make(chan error)}
+		defer close(group.errors)
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error, 1)
+		go func() {
+			c := &KafkaConsumer{Log: logger.Nop(), Consumer: group}
+			result <- c.Consume(ctx, NewRouter(), &spyDeadLetters{})
+		}()
+
+		synctest.Wait()
+		if len(result) > 0 || group.joins.Load() > 0 {
+			t.Errorf("ended: %t, joined its group %d times; want it to wait, without joining",
+				len(result) > 0, group.joins.Load())
+		}
+		cancel()
+
+		if err := <-result; err != nil {
+			t.Errorf("Consume = %v, want nil", err)
+		}
+	})
+}
+
 func TestConsumeFailsWhenItsGroupIsClosed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

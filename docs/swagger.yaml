@@ -24,6 +24,8 @@ definitions:
     type: object
   dto.CreateGameResponse:
     properties:
+      game:
+        $ref: '#/definitions/dto.Game'
       message:
         type: string
     type: object

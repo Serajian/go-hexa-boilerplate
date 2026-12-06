@@ -34,18 +34,16 @@ func (c *GameCache) ReadByID(ctx context.Context, id int) (*game.Entity, error) 
 	})
 }
 
-// ReadForEdit passes the cache by: an edit writes every field back, so an
-// out-of-date game would undo someone else's change.
-func (c *GameCache) ReadForEdit(ctx context.Context, id int) (*game.Entity, error) {
-	return c.next.ReadForEdit(ctx, id)
-}
-
-func (c *GameCache) UpdateByID(ctx context.Context, g *game.Entity) (*game.Entity, error) {
-	updated, err := c.next.UpdateByID(ctx, g)
+func (c *GameCache) UpdateByID(
+	ctx context.Context,
+	id int,
+	change func(*game.Entity) error,
+) (*game.Entity, error) {
+	updated, err := c.next.UpdateByID(ctx, id, change)
 	if err != nil {
 		return nil, err
 	}
-	c.cache.Invalidate(ctx, gameKey(g.ID))
+	c.cache.Invalidate(ctx, gameKey(id))
 	return updated, nil
 }
 

@@ -266,8 +266,8 @@ http/
   like any failure: 404, or 405 when its URL has a route for another method.
 - Request and response types live in `v<n>/dto/<resource>_dto.go`, named
   `<Action><Resource>Request` / `<Action><Resource>Response`. A request's `Validate()`
-  says which fields must be there, and nothing about what they mean: that is the
-  domain's. The fields of a partial update are pointers: nil leaves the value alone. So
+  says which fields must be there (the client reads its text), and nothing about what
+  they mean: that is the domain's. The fields of a partial update are pointers: nil leaves the value alone. So
   is a required number that may be 0, which would otherwise look like one left out.
 - Every handler method:
   1. reads the request with `httpreq` (`ID`, `Decode`, `Page`, `Cursor`);
@@ -437,6 +437,11 @@ dependency adds a checker; the service loops over them and does not change.
   helpers take a `*sql.Tx` as they take a `*sql.DB`). No port, service or use case
   ever sees one. Two domains that must change in one transaction are one domain; when
   they are not, one of them reacts to the other's event.
+- **A change of something stored is one method of the port**,
+  `UpdateByID(ctx, id, change func(*Entity) error)`: the repository reads the row
+  `FOR UPDATE`, hands it to `change`, which is the domain's code, and writes the result
+  in the same transaction. A service never reads, changes and writes back by itself:
+  what another request changed in between would be undone.
 - Reads go through `internal/infrastructure/database/sqlscan`, with one
   `scan<Entity>(row sqlscan.Row) (*<d>.Entity, error)` per entity, written once
   and passed to every helper: `One` (a single row), `All` (a whole list), `Page`
@@ -458,8 +463,7 @@ dependency adds a checker; the service loops over them and does not change.
     `cacher.Read`, which goes on to the next layer on a miss, keeps what it found
     for a TTL tier from `cacher/const.go` — every value has a TTL — and hands each
     reader a copy of its own. Keys are `CACHE:<domain>:<query>:<id>`.
-  - A read whose result is written back (`ReadForEdit`) passes the cache by: an
-    out-of-date value would undo someone else's change.
+  - An `UpdateByID` passes the cache by: it begins from what is stored.
   - The next layer is a named field, never embedded, so a method added to the port
     does not compile until the cache says what it does with it.
   - After the next layer has changed something, call `Invalidate(key)` (or
@@ -585,6 +589,8 @@ Rules:
 - Attach a cause with `Wrap`: `return game.ErrNotFound.Wrap(err)`. `Wrap` returns a
   copy; the sentinel is never modified, and `errors.Is(err, game.ErrNotFound)` stays
   true through `Wrap` and any `fmt.Errorf("%w")` on the way up.
+- When the client needs to know more than the sentinel says, `WithMessage` gives a copy
+  another message (`invalid request body: missing name`); it too still matches.
 - Callers branch with `errors.Is` against sentinels, never by comparing strings.
 - A code, once released, never changes meaning; a new case gets a new code.
 - Errors of the transport itself (bad body, bad id, rate limit) are sentinels

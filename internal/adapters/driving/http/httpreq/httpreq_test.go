@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
 )
 
 // payload is a request body with one required field.
@@ -89,6 +91,16 @@ func TestDecodeRejectsABodyThatIsNotValid(t *testing.T) {
 				t.Errorf("Decode(%q) = %v, want %v", body, err, errInvalidBody)
 			}
 		})
+	}
+}
+
+func TestDecodeTellsTheClientWhichFieldIsMissing(t *testing.T) {
+	t.Parallel()
+
+	_, err := decode(strings.NewReader(`{}`))
+
+	if e, ok := errs.As(err); !ok || !strings.Contains(e.Message(), "name is required") {
+		t.Errorf("Decode = %v, want a message for the client that says: name is required", err)
 	}
 }
 

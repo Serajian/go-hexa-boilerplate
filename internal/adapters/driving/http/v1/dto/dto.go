@@ -3,22 +3,22 @@ package dto
 import (
 	"errors"
 	"slices"
+	"strings"
 )
 
-// required joins one error per field that is not set, in name order.
+// required names the fields that are not set, in order, for the client to read.
 func required(set map[string]bool) error {
-	names := make([]string, 0, len(set))
-	for name := range set {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	var missing []error
-	for _, name := range names {
-		if !set[name] {
-			missing = append(missing, errors.New(name+" is required"))
+	var missing []string
+	for name, isSet := range set {
+		if !isSet {
+			missing = append(missing, name)
 		}
 	}
-	return errors.Join(missing...)
+	if len(missing) == 0 {
+		return nil
+	}
+	slices.Sort(missing)
+	return errors.New("missing " + strings.Join(missing, ", "))
 }
 
 // Page answers a list read by page number.

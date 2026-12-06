@@ -23,8 +23,10 @@ var cup = &gameadmin.Game{
 	Status:          "ACTIVE",
 }
 
-func (s *spyGames) CreateGame(ctx context.Context, in gameadmin.CreateGameInput) error {
-	return s.record(ctx, "CreateGame", in)
+func (s *spyGames) CreateGame(
+	ctx context.Context, in gameadmin.CreateGameInput,
+) (*gameadmin.Game, error) {
+	return cup, s.record(ctx, "CreateGame", in)
 }
 
 func (s *spyGames) GetGame(ctx context.Context, id int) (*gameadmin.Game, error) {
@@ -77,7 +79,7 @@ var gameRoutes = []struct {
 			EndDate:         cup.EndDate,
 			Status:          cup.Status,
 		}},
-		http.StatusCreated, `{"message": "success"}`,
+		http.StatusCreated, `{"message": "success", "game": {"id": 7, ` + cupFields + `}}`,
 	},
 	{
 		http.MethodGet, "?page=2&size=5", "",

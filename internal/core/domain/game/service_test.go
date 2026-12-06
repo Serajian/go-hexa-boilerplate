@@ -59,14 +59,10 @@ func (r *fakeRepo) Create(_ context.Context, g *game.Entity) error {
 	return nil
 }
 
-func (r *fakeRepo) ReadByID(ctx context.Context, id int) (*game.Entity, error) {
+func (r *fakeRepo) ReadByID(_ context.Context, id int) (*game.Entity, error) {
 	if g, ok := r.cached[id]; ok {
 		return &g, nil
 	}
-	return r.ReadForEdit(ctx, id)
-}
-
-func (r *fakeRepo) ReadForEdit(_ context.Context, id int) (*game.Entity, error) {
 	g, ok := r.games[id]
 	if !ok {
 		return nil, game.ErrNotFound
@@ -74,9 +70,20 @@ func (r *fakeRepo) ReadForEdit(_ context.Context, id int) (*game.Entity, error) 
 	return &g, nil
 }
 
-func (r *fakeRepo) UpdateByID(_ context.Context, g *game.Entity) (*game.Entity, error) {
-	r.games[g.ID] = *g
-	return g, nil
+func (r *fakeRepo) UpdateByID(
+	_ context.Context,
+	id int,
+	change func(*game.Entity) error,
+) (*game.Entity, error) {
+	g, ok := r.games[id]
+	if !ok {
+		return nil, game.ErrNotFound
+	}
+	if err := change(&g); err != nil {
+		return nil, err
+	}
+	r.games[id] = g
+	return &g, nil
 }
 
 func (r *fakeRepo) DeleteByID(_ context.Context, id int) error {

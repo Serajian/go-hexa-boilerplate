@@ -670,6 +670,9 @@ const docTemplate = `{
         "dto.CreateGameResponse": {
             "type": "object",
             "properties": {
+                "game": {
+                    "$ref": "#/definitions/dto.Game"
+                },
                 "message": {
                     "type": "string"
                 }

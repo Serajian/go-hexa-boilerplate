@@ -98,7 +98,7 @@ then complain about; below, under *Wire it*, skip their lines:
 | event that it sends | `league_publisher.go`, `DrivenEventPublisher` and its use in `service.go`; with it goes the next row |
 | event that it reads | `leagueevents/`, `league_event.go`, the `dto` of `messageconsumer`, the service method they call (`Announce`) |
 | log line of its own | `DrivenLogger`, and its use in `service.go` |
-| cache | `league_cache.go`; `ReadForEdit`, from the port to the repository (`EditByID` then begins with `ReadByID`) |
+| cache | `league_cache.go` |
 | delete | `RemoveByID`, `DeleteByID` and `leagueadmin/delete.go`, from the port to the handler |
 | endless list | `ListAfter`, `ListLeaguesAfter` and the `/feed` route, from the port to the handler |
 | enum | `types.go` |
@@ -148,11 +148,10 @@ compiler and `make check` name whatever is left.
 
 - Its **migration** is deleted only before the first deploy. After it, its table is
   dropped by a new migration, one deploy later.
-- When it was the last that **read** an event, the consumer goes too: with nothing to
-  read, it fails over and over. Take `initConsumer` and its component out of
-  `bootstrap/worker.go` (the empty router stays), and delete the folder
-  `driving/messageconsumer`.
-- When it was the last that **sent** one, so do `driven/publisher/producer.go`, what
+- When it was the last that **read** an event, delete the folder
+  `driving/messageconsumer`, and the call of its `Register` in `bootstrap/worker.go`. The
+  consumer stays, with nothing to read.
+- When it was the last that **sent** one, delete `driven/publisher/producer.go`, what
   `internal/config` says of topics (`Topics`, `TopicsConfig`, `initTopicsConfig`), and the
   channels, operations and messages of `docs/asyncapi.yaml`.
 
@@ -168,10 +167,9 @@ To a domain that exists. The example closes a game: `POST /api/v1/admin/game/{id
 1. **Domain** — the test in `service_test.go` first, then the method on `Service`,
    with a business verb (`Close`); the rule ("only an active game can be closed") in
    `entity.go` or `service.go`, its error in `errors.go` (`ErrNotActive`, coded
-   `game.not_active`). When it needs something new from the database, a method on
-   `DrivenRepository` in `port.go`. **A state with no way back** (closed for good) needs
-   one: it writes that column alone, and `UpdateByID` no longer does. An edit writes back
-   all it has read, so one that began before the closing would undo it.
+   `game.not_active`). A change of a stored game goes through `UpdateByID`, which hands
+   it over as it is stored and locked. When it needs something new from the database, a
+   method on `DrivenRepository` in `port.go`.
 2. **Repository** — that method, if there is one, in `game_repository.go` and in
    `game_cache.go`; a test in `tests/integration`.
 3. **Use case** — `gameadmin/close.go`: a method `CloseGame`, an input type when it
@@ -446,9 +444,7 @@ the example. The service does not know that it is there.
    where the function asks `c.next`. The key is `CACHE:<domain>:<query>:<id>`.
 3. A write: ask `c.next`, then `c.cache.Invalidate(ctx, key)`; every instance drops the
    key. Any other method only asks `c.next`.
-4. An edit must not begin from the cache: the port has a `ReadForEdit`, which the cache
-   passes on, and the service's `EditByID` calls it.
-5. Bootstrap, in `initDrivenRepositoryAdapters`: the repository goes into the cache and
+4. Bootstrap, in `initDrivenRepositoryAdapters`: the repository goes into the cache and
    the cache into the container. Nothing else changes.
 
 ---

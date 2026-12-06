@@ -64,7 +64,8 @@ type deadLetters interface {
 
 // Consume reads the topics router routes, handing every message to it, until
 // ctx is done, then returns nil. When consuming fails (the brokers are down) it
-// waits and joins the group again; only a closed consumer is an error.
+// waits and joins the group again; only a closed consumer is an error. With no
+// topic routed it only waits for ctx.
 // A message whose handler keeps failing goes to dlt. A handler's ctx also ends
 // when its partition is handed to another member.
 func (c *KafkaConsumer) Consume(ctx context.Context, router *Router, dlt deadLetters) error {
@@ -79,9 +80,16 @@ func (c *KafkaConsumer) Consume(ctx context.Context, router *Router, dlt deadLet
 		}
 	}()
 
+	topics := router.Topics()
+	if len(topics) == 0 { // Sarama would fail over and over
+		c.Log.Info(ctx, "no topic to read")
+		<-ctx.Done()
+		return nil
+	}
+
 	h := groupHandler{log: c.Log, router: router, deadLetters: dlt, backoff: retryBackoff}
 	for {
-		err := c.Consumer.Consume(ctx, router.Topics(), h)
+		err := c.Consumer.Consume(ctx, topics, h)
 		select {
 		case <-ctx.Done():
 			return nil // asked to stop: an error the stop caused is not a failure

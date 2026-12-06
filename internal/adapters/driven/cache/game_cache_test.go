@@ -31,16 +31,20 @@ func (r *fakeRepo) ReadByID(_ context.Context, _ int) (*game.Entity, error) {
 	return &g, nil
 }
 
-func (r *fakeRepo) ReadForEdit(ctx context.Context, id int) (*game.Entity, error) {
-	return r.ReadByID(ctx, id)
-}
-
-func (r *fakeRepo) UpdateByID(_ context.Context, g *game.Entity) (*game.Entity, error) {
+func (r *fakeRepo) UpdateByID(
+	_ context.Context,
+	_ int,
+	change func(*game.Entity) error,
+) (*game.Entity, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
-	r.stored = g
-	return g, nil
+	g := *r.stored
+	if err := change(&g); err != nil {
+		return nil, err
+	}
+	r.stored = &g
+	return &g, nil
 }
 
 func (r *fakeRepo) DeleteByID(_ context.Context, _ int) error {
@@ -49,6 +53,14 @@ func (r *fakeRepo) DeleteByID(_ context.Context, _ int) error {
 	}
 	r.stored = nil
 	return nil
+}
+
+// rename is the change that gives a game that name.
+func rename(name string) func(*game.Entity) error {
+	return func(g *game.Entity) error {
+		g.Name = name
+		return nil
+	}
 }
 
 // cachedGame returns a cache that holds game 1, named cup, and the repository
@@ -87,15 +99,15 @@ func cachedGame(t *testing.T) (*GameCache, *fakeRepo) {
 	return nil, nil
 }
 
-func TestAReadForEditReachesTheRepository(t *testing.T) {
+func TestAnUpdateBeginsFromWhatIsStored(t *testing.T) {
 	t.Parallel()
 	c, repo := cachedGame(t)
-	repo.stored.Name = "renamed"
+	repo.stored.DefaultLeagueID = 9 // the cache does not know it yet
 
-	got, err := c.ReadForEdit(context.Background(), 1)
+	got, err := c.UpdateByID(context.Background(), 1, rename("renamed"))
 
-	if err != nil || got.Name != "renamed" {
-		t.Errorf("ReadForEdit = %+v, %v, want the game renamed", got, err)
+	if err != nil || got.Name != "renamed" || got.DefaultLeagueID != 9 {
+		t.Errorf("UpdateByID = %+v, %v, want the game renamed, still of league 9", got, err)
 	}
 }
 
@@ -103,10 +115,7 @@ func TestAGameUpdatedIsReadAnew(t *testing.T) {
 	t.Parallel()
 	c, _ := cachedGame(t)
 
-	if _, err := c.UpdateByID(
-		context.Background(),
-		&game.Entity{ID: 1, Name: "renamed"},
-	); err != nil {
+	if _, err := c.UpdateByID(context.Background(), 1, rename("renamed")); err != nil {
 		t.Fatalf("UpdateByID returned error %v", err)
 	}
 
@@ -133,13 +142,8 @@ func TestAFailedWriteIsReported(t *testing.T) {
 	c, repo := cachedGame(t)
 	repo.err = game.ErrInternal
 
-	if _, err := c.UpdateByID(
-		context.Background(),
-		&game.Entity{ID: 1},
-	); !errors.Is(
-		err,
-		repo.err,
-	) {
+	_, err := c.UpdateByID(context.Background(), 1, rename("renamed"))
+	if !errors.Is(err, repo.err) {
 		t.Errorf("UpdateByID = %v, want %v", err, repo.err)
 	}
 	if err := c.DeleteByID(context.Background(), 1); !errors.Is(err, repo.err) {

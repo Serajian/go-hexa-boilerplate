@@ -52,22 +52,43 @@ func (g *GameRepository) ReadByID(ctx context.Context, id int) (*game.Entity, er
 	return readGame(sqlscan.One(ctx, g.pg, query, scanGame, id))
 }
 
-// ReadForEdit is ReadByID: what the database answers is never out of date.
-func (g *GameRepository) ReadForEdit(ctx context.Context, id int) (*game.Entity, error) {
-	return g.ReadByID(ctx, id)
-}
-
-// UpdateByID writes every field of e; the service has already merged the
-// changes into the stored game. Changing the name or dates onto another live
-// game's is ErrDuplicate.
-func (g *GameRepository) UpdateByID(ctx context.Context, e *game.Entity) (*game.Entity, error) {
-	const query string = `
+// UpdateByID locks the game's row from the read to the write, so another update
+// of it waits. Changing the name or dates onto another live game's is
+// ErrDuplicate.
+func (g *GameRepository) UpdateByID(
+	ctx context.Context,
+	id int,
+	change func(*game.Entity) error,
+) (*game.Entity, error) {
+	const read = `SELECT ` + gameColumns + ` FROM games WHERE id = $1 AND d_at IS NULL FOR UPDATE`
+	const write = `
 UPDATE games
 SET name = $2, default_league_id = $3, start_date = $4, end_date = $5, game_status = $6
-WHERE id = $1 AND d_at IS NULL
+WHERE id = $1
 RETURNING ` + gameColumns
-	return readGame(sqlscan.One(ctx, g.pg, query, scanGame,
-		e.ID, e.Name, e.DefaultLeagueID, e.StartDate, e.EndDate, e.Status))
+
+	tx, err := g.pg.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, game.ErrInternal.Wrap(err)
+	}
+	defer func() { _ = tx.Rollback() }() // after the commit it does nothing
+
+	e, err := readGame(sqlscan.One(ctx, tx, read, scanGame, id))
+	if err != nil {
+		return nil, err
+	}
+	if err = change(e); err != nil {
+		return nil, err
+	}
+	e, err = readGame(sqlscan.One(ctx, tx, write, scanGame,
+		id, e.Name, e.DefaultLeagueID, e.StartDate, e.EndDate, e.Status))
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, game.ErrInternal.Wrap(err)
+	}
+	return e, nil
 }
 
 func (g *GameRepository) DeleteByID(ctx context.Context, id int) error {

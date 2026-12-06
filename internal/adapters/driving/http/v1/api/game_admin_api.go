@@ -12,7 +12,7 @@ import (
 
 // gameAdmin is what this handler needs from the game administration use cases.
 type gameAdmin interface {
-	CreateGame(ctx context.Context, in gameadmin.CreateGameInput) error
+	CreateGame(ctx context.Context, in gameadmin.CreateGameInput) (*gameadmin.Game, error)
 	GetGame(ctx context.Context, id int) (*gameadmin.Game, error)
 	UpdateGame(ctx context.Context, in gameadmin.UpdateGameInput) (*gameadmin.Game, error)
 	DeleteGame(ctx context.Context, id int) error
@@ -72,7 +72,7 @@ func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := gah.uc.CreateGame(r.Context(), gameadmin.CreateGameInput{
+	g, err := gah.uc.CreateGame(r.Context(), gameadmin.CreateGameInput{
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
 		StartDate:       reqData.StartDate,
@@ -84,7 +84,10 @@ func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := &dto.CreateGameResponse{Message: "success"}
+	resp := &dto.CreateGameResponse{
+		Message: "success",
+		Game:    toGameDTO(g),
+	}
 	httpres.Created(w, r, resp, "created game")
 }
 

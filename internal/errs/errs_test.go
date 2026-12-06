@@ -40,6 +40,23 @@ func TestWrapDoesNotChangeTheSentinel(t *testing.T) {
 	}
 }
 
+func TestAnotherMessageStillMatchesTheSentinelAndDoesNotChangeIt(t *testing.T) {
+	t.Parallel()
+
+	err := errGameNotFound.WithMessage("game 5 not found")
+
+	if !errors.Is(err, errGameNotFound) || errors.Is(err, errUserNotFound) {
+		t.Errorf("%v does not match its own sentinel only", err)
+	}
+	if err.Message() != "game 5 not found" || err.Code() != errGameNotFound.Code() {
+		t.Errorf("message %q with code %q, want the new message with the sentinel's code",
+			err.Message(), err.Code())
+	}
+	if errGameNotFound.Message() != "game not found" {
+		t.Errorf("the sentinel's message is now %q", errGameNotFound.Message())
+	}
+}
+
 func TestWrapNilKeepsTheError(t *testing.T) {
 	t.Parallel()
 	if got := errGameNotFound.Wrap(nil); got != errGameNotFound {

@@ -5,6 +5,7 @@ package integration
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,12 +49,20 @@ func create(t *testing.T, games *repository.GameRepository, names ...string) []*
 	return created
 }
 
+// to is the change that makes a game into want.
+func to(want *game.Entity) func(*game.Entity) error {
+	return func(g *game.Entity) error {
+		*g = *want
+		return nil
+	}
+}
+
 // rename moves the row of g behind the others: a list that is not sorted then
 // answers it last.
 func rename(t *testing.T, games *repository.GameRepository, g *game.Entity) {
 	t.Helper()
 	g.Name += " renamed"
-	if _, err := games.UpdateByID(t.Context(), g); err != nil {
+	if _, err := games.UpdateByID(t.Context(), g.ID, to(g)); err != nil {
 		t.Fatalf("UpdateByID(%d) = %v", g.ID, err)
 	}
 }
@@ -83,16 +92,12 @@ func wantGame(t *testing.T, got *game.Entity, err error, want *game.Entity) {
 // wantNotFound checks that no statement about one game finds this one.
 func wantNotFound(t *testing.T, games *repository.GameRepository, id int) {
 	t.Helper()
-	missing := newGame("missing")
-	missing.ID = id
 	_, read := games.ReadByID(t.Context(), id)
-	_, edit := games.ReadForEdit(t.Context(), id)
-	_, update := games.UpdateByID(t.Context(), missing)
+	_, update := games.UpdateByID(t.Context(), id, to(newGame("missing")))
 	for statement, err := range map[string]error{
-		"ReadByID":    read,
-		"ReadForEdit": edit,
-		"UpdateByID":  update,
-		"DeleteByID":  games.DeleteByID(t.Context(), id),
+		"ReadByID":   read,
+		"UpdateByID": update,
+		"DeleteByID": games.DeleteByID(t.Context(), id),
 	} {
 		if !errors.Is(err, game.ErrNotFound) {
 			t.Errorf("%s(%d) = %v, want ErrNotFound", statement, id, err)
@@ -114,8 +119,6 @@ func TestAGameIsReadAsItWasCreated(t *testing.T) {
 
 	for _, want := range create(t, games, "cup", "league") {
 		got, err := games.ReadByID(t.Context(), want.ID)
-		wantGame(t, got, err, want)
-		got, err = games.ReadForEdit(t.Context(), want.ID)
 		wantGame(t, got, err, want)
 	}
 }
@@ -139,7 +142,7 @@ func TestUpdatingAGameStoresEveryFieldOfThatGameOnly(t *testing.T) {
 	want.EndDate = want.EndDate.AddDate(0, 0, 2)
 	want.Status = game.InactiveGame
 
-	got, err := games.UpdateByID(t.Context(), want)
+	got, err := games.UpdateByID(t.Context(), want.ID, to(want))
 
 	wantGame(t, got, err, want)
 	got, err = games.ReadByID(t.Context(), want.ID)
@@ -164,11 +167,53 @@ func TestTwoGamesNeverHaveTheSameNameAndDates(t *testing.T) {
 	if err := games.Create(t.Context(), newGame("cup")); !errors.Is(err, game.ErrDuplicate) {
 		t.Errorf("Create of a second cup = %v, want ErrDuplicate", err)
 	}
-	duplicate := newGame("cup")
-	duplicate.ID = nextCup.ID
-	if _, err := games.UpdateByID(t.Context(), duplicate); !errors.Is(err, game.ErrDuplicate) {
+	_, err := games.UpdateByID(t.Context(), nextCup.ID, to(newGame("cup")))
+	if !errors.Is(err, game.ErrDuplicate) {
 		t.Errorf("UpdateByID to a second cup = %v, want ErrDuplicate", err)
 	}
+}
+
+func TestUpdatesAtTheSameTimeAreAllKept(t *testing.T) {
+	t.Parallel()
+	games := newGames(t)
+	want := create(t, games, "cup")[0]
+
+	var updates sync.WaitGroup
+	for range 5 {
+		want.DefaultLeagueID++
+		updates.Go(func() {
+			_, err := games.UpdateByID(t.Context(), want.ID, func(g *game.Entity) error {
+				time.Sleep(20 * time.Millisecond) // long enough for another to get in between
+				g.DefaultLeagueID++
+				return nil
+			})
+			if err != nil {
+				t.Errorf("UpdateByID = %v", err)
+			}
+		})
+	}
+	updates.Wait()
+
+	got, err := games.ReadByID(t.Context(), want.ID)
+	wantGame(t, got, err, want)
+}
+
+func TestAnUpdateThatIsRefusedStoresNothingAndDoesNotBlockTheNext(t *testing.T) {
+	t.Parallel()
+	games := newGames(t)
+	want := create(t, games, "cup")[0]
+
+	_, err := games.UpdateByID(t.Context(), want.ID, func(g *game.Entity) error {
+		g.Name = "refused"
+		return game.ErrInvalidName
+	})
+
+	if !errors.Is(err, game.ErrInvalidName) {
+		t.Errorf("UpdateByID = %v, want the error of the change", err)
+	}
+	got, err := games.ReadByID(t.Context(), want.ID)
+	wantGame(t, got, err, want)
+	rename(t, games, want)
 }
 
 func TestADeletedGameIsGone(t *testing.T) {

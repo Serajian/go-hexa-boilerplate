@@ -26,6 +26,7 @@ func (r *CreateGameRequest) Validate() error {
 
 type CreateGameResponse struct {
 	Message string `json:"message"`
+	Game    *Game  `json:"game"`
 }
 
 type Game struct {
