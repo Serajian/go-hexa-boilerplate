@@ -256,10 +256,20 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: List games
       tags:
       - Admin_Game
@@ -290,6 +300,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "409":
           description: a live game has the same name and dates
           schema:
@@ -298,6 +316,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Create game
       tags:
       - Admin_Game
@@ -319,6 +339,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -327,6 +355,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Delete game
       tags:
       - Admin_Game
@@ -354,6 +384,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -362,6 +400,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Get game by id
       tags:
       - Admin_Game
@@ -397,6 +437,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -409,6 +457,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Update game
       tags:
       - Admin_Game
@@ -442,10 +492,20 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Feed of games
       tags:
       - Admin_Game
@@ -492,4 +552,10 @@ paths:
       summary: Log in
       tags:
       - Auth
+securityDefinitions:
+  BearerAuth:
+    description: '"Bearer", a space, and the token that logging in gave'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

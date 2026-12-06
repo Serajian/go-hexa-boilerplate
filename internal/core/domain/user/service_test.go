@@ -37,6 +37,18 @@ func (r *fakeRepo) ReadByUsername(_ context.Context, username string) (*user.Ent
 	return &u, nil
 }
 
+func (r *fakeRepo) ReadByID(_ context.Context, id int) (*user.Entity, error) {
+	if r.readErr != nil {
+		return nil, r.readErr
+	}
+	for _, u := range r.users {
+		if u.ID == id {
+			return &u, nil
+		}
+	}
+	return nil, user.ErrNotFound
+}
+
 // fakeHasher marks a password instead of hashing it, and counts the times it is
 // asked to: each costs a real one the same.
 type fakeHasher struct {
@@ -62,6 +74,14 @@ func (f fakeTokens) Issue(_ context.Context, userID int) (string, error) {
 		return "", f.err
 	}
 	return "token of " + strconv.Itoa(userID), nil
+}
+
+func (f fakeTokens) Verify(_ context.Context, token string) (int, error) {
+	number, ok := strings.CutPrefix(token, "token of ")
+	if !ok {
+		return 0, user.ErrUnauthenticated
+	}
+	return strconv.Atoi(number)
 }
 
 // twoUsers returns a repository with ali and sara in it.
@@ -242,5 +262,73 @@ func TestEnsureAdminReportsAFailureOfTheApp(t *testing.T) {
 				t.Errorf("EnsureAdmin = %v, want %v", err, user.ErrInternal)
 			}
 		})
+	}
+}
+
+// anAdmin returns a repository with two users in it: 1 is an admin, 2 is not.
+func anAdmin() *fakeRepo {
+	return &fakeRepo{users: map[string]user.Entity{
+		"ali":  {ID: 1, Username: "ali", Role: user.AdminRole},
+		"sara": {ID: 2, Username: "sara", Role: user.UserRole},
+	}}
+}
+
+func TestAuthorizeAdminLetsAnAdminIn(t *testing.T) {
+	t.Parallel()
+	err := user.NewService(anAdmin(), &fakeHasher{}, fakeTokens{}).
+		AuthorizeAdmin(context.Background(), "token of 1")
+	if err != nil {
+		t.Errorf("AuthorizeAdmin = %v, want no error", err)
+	}
+}
+
+func TestAuthorizeAdminKeepsEveryoneElseOut(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		token string
+		want  error
+	}{
+		"no token":                    {"", user.ErrUnauthenticated},
+		"a token that is not one":     {"1", user.ErrUnauthenticated},
+		"a user who is there no more": {"token of 9", user.ErrUnauthenticated},
+		"a user who is not an admin":  {"token of 2", user.ErrNotAdmin},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := user.NewService(anAdmin(), &fakeHasher{}, fakeTokens{}).
+				AuthorizeAdmin(context.Background(), tc.token)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("AuthorizeAdmin(%q) = %v, want %v", tc.token, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestAnAdminWhoIsOneNoMoreIsKeptOutAtOnce(t *testing.T) {
+	t.Parallel()
+	repo := anAdmin()
+	users := user.NewService(repo, &fakeHasher{}, fakeTokens{})
+	if err := users.AuthorizeAdmin(context.Background(), "token of 1"); err != nil {
+		t.Fatalf("AuthorizeAdmin of an admin = %v, want no error", err)
+	}
+
+	repo.users["ali"] = user.Entity{ID: 1, Username: "ali", Role: user.UserRole}
+
+	err := users.AuthorizeAdmin(context.Background(), "token of 1")
+	if !errors.Is(err, user.ErrNotAdmin) {
+		t.Errorf("AuthorizeAdmin with the same token = %v, want %v", err, user.ErrNotAdmin)
+	}
+}
+
+func TestAuthorizeAdminDoesNotBlameTheTokenForAFailureOfTheApp(t *testing.T) {
+	t.Parallel()
+	repo := anAdmin()
+	repo.readErr = user.ErrInternal
+
+	err := user.NewService(repo, &fakeHasher{}, fakeTokens{}).
+		AuthorizeAdmin(context.Background(), "token of 1")
+	if !errors.Is(err, user.ErrInternal) {
+		t.Errorf("AuthorizeAdmin = %v, want %v", err, user.ErrInternal)
 	}
 }

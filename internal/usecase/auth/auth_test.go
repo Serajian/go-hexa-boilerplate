@@ -12,6 +12,7 @@ import (
 // spyUsers records who the use case asks the user service about.
 type spyUsers struct {
 	login, admin [2]string // username, password
+	token        string
 	err          error
 }
 
@@ -25,6 +26,11 @@ func (s *spyUsers) Login(_ context.Context, username, password string) (string, 
 
 func (s *spyUsers) EnsureAdmin(_ context.Context, username, password string) error {
 	s.admin = [2]string{username, password}
+	return s.err
+}
+
+func (s *spyUsers) AuthorizeAdmin(_ context.Context, token string) error {
+	s.token = token
 	return s.err
 }
 
@@ -66,5 +72,18 @@ func TestEnsureAdminAsksForTheGivenAdmin(t *testing.T) {
 	}
 	if want := [2]string{"root", "x"}; spy.admin != want {
 		t.Errorf("asked for the admin %q, want %q", spy.admin, want)
+	}
+}
+
+func TestAuthorizeAdminAsksAboutTheGivenToken(t *testing.T) {
+	t.Parallel()
+	for _, want := range []error{nil, user.ErrNotAdmin} {
+		spy := &spyUsers{err: want}
+
+		err := auth.New(spy).AuthorizeAdmin(context.Background(), "a token")
+
+		if !errors.Is(err, want) || spy.token != "a token" {
+			t.Errorf("AuthorizeAdmin = %v, asked about %q; want %v, a token", err, spy.token, want)
+		}
 	}
 }

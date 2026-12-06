@@ -5,6 +5,8 @@ import "context"
 type DrivenRepository interface {
 	// Create stores u and sets its ID; ErrDuplicate when its username is taken.
 	Create(ctx context.Context, u *Entity) error
+	// ReadByID returns the user with this id, or ErrNotFound.
+	ReadByID(ctx context.Context, id int) (*Entity, error)
 	// ReadByUsername returns the user with this username, or ErrNotFound.
 	ReadByUsername(ctx context.Context, username string) (*Entity, error)
 }
@@ -21,4 +23,7 @@ type DrivenPasswordHasher interface {
 // they are.
 type DrivenTokenIssuer interface {
 	Issue(ctx context.Context, userID int) (token string, err error)
+	// Verify returns the user token was issued to, or ErrUnauthenticated when
+	// Issue did not make it or it has expired.
+	Verify(ctx context.Context, token string) (userID int, err error)
 }

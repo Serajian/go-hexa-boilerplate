@@ -41,6 +41,27 @@ func (s *Service) Login(ctx context.Context, username, password string) (string,
 	return s.tokens.Issue(ctx, u.ID)
 }
 
+// AuthorizeAdmin lets in the admin token was issued to, and nobody else: for
+// them it is ErrUnauthenticated or ErrNotAdmin. It asks the repository every
+// time, so whoever is deleted or loses the role is kept out at once.
+func (s *Service) AuthorizeAdmin(ctx context.Context, token string) error {
+	id, err := s.tokens.Verify(ctx, token)
+	if err != nil {
+		return err
+	}
+	u, err := s.repo.ReadByID(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return ErrUnauthenticated // deleted since they logged in
+	}
+	if err != nil {
+		return err
+	}
+	if u.Role != AdminRole {
+		return ErrNotAdmin
+	}
+	return nil
+}
+
 // EnsureAdmin creates an admin with this username and password, unless the
 // username is taken: then it changes nothing, the password included.
 func (s *Service) EnsureAdmin(ctx context.Context, username, password string) error {

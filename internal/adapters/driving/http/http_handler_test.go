@@ -6,11 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
+	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/auth"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
 )
 
@@ -161,5 +165,77 @@ func TestARequestARouteTakesStillReachesIt(t *testing.T) {
 		if got, _ := send(http.MethodGet, path); got.Code != http.StatusOK {
 			t.Errorf("GET %s = %d, want 200", path, got.Code)
 		}
+	}
+}
+
+// Admit lets every client make every request.
+func (s *spyApp) Admit(context.Context, string) error { return nil }
+
+// fakeUsers stands for the user domain; its one admin has the token "admin".
+type fakeUsers struct{}
+
+func (fakeUsers) Login(context.Context, string, string) (string, error) { return "", nil }
+func (fakeUsers) EnsureAdmin(context.Context, string, string) error     { return nil }
+func (fakeUsers) AuthorizeAdmin(_ context.Context, token string) error {
+	if token != "admin" {
+		return errs.Unauthorized("test.no_admin", "not the admin's token")
+	}
+	return nil
+}
+
+// ask has the app's routes serve one request that carries token.
+func ask(method, path, token string) int {
+	app, mux := &spyApp{}, http.NewServeMux()
+	Register(mux, &driving.Container{
+		Monitoring: monitoring.New(app),
+		Tracing:    tracing.New(app),
+		RateLimit:  ratelimit.New(app),
+		Auth:       auth.New(fakeUsers{}),
+	}, Options{})
+
+	r := httptest.NewRequest(method, path, http.NoBody)
+	r.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w.Code
+}
+
+func TestEveryAdminRouteIsClosedToWhoeverIsNotAnAdmin(t *testing.T) {
+	t.Parallel()
+	r := &spyRouter{ServeMux: http.NewServeMux()}
+	Register(r, &driving.Container{}, Options{})
+
+	tried := 0
+	for _, pattern := range r.patterns {
+		method, path, _ := strings.Cut(pattern, " ")
+		if !strings.HasPrefix(path, "/api/v1/admin") {
+			continue
+		}
+		tried++
+		path = strings.ReplaceAll(path, "{id}", "5")
+		if got := ask(method, path, "a stranger"); got != http.StatusUnauthorized {
+			t.Errorf("%s = %d, want 401", pattern, got)
+		}
+	}
+	if tried == 0 {
+		t.Errorf("no admin route among %q", r.patterns)
+	}
+}
+
+func TestAnAdminReachesTheAdminRoutes(t *testing.T) {
+	t.Parallel()
+	// the handler itself refuses this id, before it needs a use case
+	got := ask(http.MethodDelete, "/api/v1/admin/game/x", "admin")
+	if got != http.StatusBadRequest {
+		t.Errorf("DELETE of a game whose id is not a number = %d, want 400", got)
+	}
+}
+
+func TestLoggingInTakesNoToken(t *testing.T) {
+	t.Parallel()
+	// the handler itself refuses this body, before it needs a use case
+	got := ask(http.MethodPost, "/api/v1/auth/login", "")
+	if got != http.StatusBadRequest {
+		t.Errorf("login without a body = %d, want 400", got)
 	}
 }

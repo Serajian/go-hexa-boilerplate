@@ -28,4 +28,16 @@ func (t *UserTokenIssuer) Issue(_ context.Context, userID int) (string, error) {
 	return issued, nil
 }
 
+func (t *UserTokenIssuer) Verify(_ context.Context, issued string) (int, error) {
+	claims, err := t.signer.Verify(issued)
+	if err != nil {
+		return 0, user.ErrUnauthenticated.Wrap(err)
+	}
+	id, err := strconv.Atoi(claims.Subject)
+	if err != nil {
+		return 0, user.ErrUnauthenticated.Wrap(err)
+	}
+	return id, nil
+}
+
 var _ user.DrivenTokenIssuer = (*UserTokenIssuer)(nil)

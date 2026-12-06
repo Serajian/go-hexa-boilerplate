@@ -107,6 +107,11 @@ const docTemplate = `{
         },
         "/v1/admin/game": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Returns one page of the games, by id, and how many games there are",
                 "produces": [
                     "application/json"
@@ -156,6 +161,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -165,6 +182,11 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Creates a new game",
                 "consumes": [
                     "application/json"
@@ -212,6 +234,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
                     "409": {
                         "description": "a live game has the same name and dates",
                         "schema": {
@@ -229,6 +263,11 @@ const docTemplate = `{
         },
         "/v1/admin/game/feed": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Returns the games after a cursor, by id, and the cursor to read on from",
                 "produces": [
                     "application/json"
@@ -277,6 +316,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -288,6 +339,11 @@ const docTemplate = `{
         },
         "/v1/admin/game/{id}": {
             "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Returns a game by id",
                 "produces": [
                     "application/json"
@@ -330,6 +386,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -345,6 +413,11 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Deletes a game",
                 "produces": [
                     "application/json"
@@ -372,6 +445,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -387,6 +472,11 @@ const docTemplate = `{
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Updates an existing game",
                 "consumes": [
                     "application/json"
@@ -437,6 +527,18 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
                         "schema": {
                             "$ref": "#/definitions/httpres.ErrorResponse"
                         }
@@ -767,6 +869,14 @@ const docTemplate = `{
                     }
                 }
             }
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "\"Bearer\", a space, and the token that logging in gave",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`

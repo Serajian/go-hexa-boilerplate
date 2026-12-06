@@ -280,25 +280,22 @@ A database, cache, queue, external API, limiter — anything new. Example: an
   `logging.New(app.log)`. Test it with a spy that records the messages.
 - Driving adapters and use cases never log.
 
-## G3. Authenticate requests with JWT
+## G3. Open a route only to those who have logged in
 
-`internal/infrastructure/jwt` signs and verifies tokens (`Signer.Sign`,
-`Signer.Verify`). The `user` domain issues one when a user logs in
-(`POST /api/v1/auth/login`); no request is asked for it yet. To authenticate
-requests:
+A user logs in with `POST /api/v1/auth/login` and shows the token it gives with
+every request, as `Authorization: Bearer <token>`. `middleware.AdminOnly` asks the
+`auth` use case, which asks `user.Service.AuthorizeAdmin`, whether it is an admin's:
+401 when it is nobody's, 403 when it is another user's. The token holds only the
+user's id; the role is read from the database every time.
 
-1. **Port** — in the `user` domain, `Verify(ctx, token string) (userID int, err error)`
-   in the `DrivenTokenIssuer` of `port.go`, and its error (`ErrUnauthenticated`,
-   `errs.Unauthorized(...)`) in `errors.go`.
-2. **Driven adapter** — `internal/adapters/driven/token/user_token.go` maps
-   `jwt.ErrExpired` and `jwt.ErrInvalidToken` to the domain's errors.
-3. **Service and use case** — the service verifies a token on `Authenticate`; the
-   use case `auth` returns its own `Principal` type.
-4. **Middleware** — `middleware/auth_middleware.go` takes the token from
-   `Authorization: Bearer <token>`, calls the use case, stores the principal with
-   `reqctx.SetUser`, and answers `httpres.Err` on failure. Handlers read
-   `reqctx.User(ctx)` and pass the user id in the use case's input (CONVENTION §5).
-5. A new claim is a field in `jwt.Claims` and its wire form, with a test.
+- **A route for admins** — mount it under `/api/v1/admin/<resource>`, with the
+  `admin` middleware of `Register`. Its handlers are annotated with
+  `@Security BearerAuth`, `@Failure 401` and `@Failure 403`.
+- **A route for every user** — a method `Authenticate` beside `AuthorizeAdmin`, in
+  the service and in the use case, which returns the use case's own `Principal`
+  type; and a middleware that stores it with `reqctx.SetUser`. Handlers read
+  `reqctx.User(ctx)` and pass the user id in the use case's input (CONVENTION §5).
+- **A new claim** — a field in `jwt.Claims` and its wire form, with a test.
 
 ## G4. Cache a repository read
 

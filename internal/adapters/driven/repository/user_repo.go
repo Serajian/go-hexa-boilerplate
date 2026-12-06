@@ -40,13 +40,26 @@ RETURNING id`
 // userColumns are the columns scanUser reads, in its order.
 const userColumns = `id,username,password_hash,user_role,i_at,u_at,d_at`
 
+func (r *UserRepository) ReadByID(ctx context.Context, id int) (*user.Entity, error) {
+	const query string = `SELECT ` + userColumns + ` FROM users WHERE id = $1 AND d_at IS NULL`
+
+	return readUser(sqlscan.One(ctx, r.pg, query, scanUser, id))
+}
+
 func (r *UserRepository) ReadByUsername(
 	ctx context.Context,
 	username string,
 ) (*user.Entity, error) {
 	const query string = `SELECT ` + userColumns + ` FROM users WHERE username = $1 AND d_at IS NULL`
 
-	u, err := sqlscan.One(ctx, r.pg, query, scanUser, username)
+	return readUser(sqlscan.One(ctx, r.pg, query, scanUser, username))
+}
+
+var _ user.DrivenRepository = (*UserRepository)(nil)
+
+// readUser maps the error of a statement returning one user to the domain's
+// errors.
+func readUser(u *user.Entity, err error) (*user.Entity, error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, user.ErrNotFound
@@ -55,8 +68,6 @@ func (r *UserRepository) ReadByUsername(
 	}
 	return u, nil
 }
-
-var _ user.DrivenRepository = (*UserRepository)(nil)
 
 // scanUser reads one users row, in userColumns order.
 func scanUser(row sqlscan.Row) (*user.Entity, error) {
