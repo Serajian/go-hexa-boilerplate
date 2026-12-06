@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
@@ -197,4 +199,87 @@ func TestConsumeClaimHandsTheMessageHeadersToTheHandler(t *testing.T) {
 	if trace != "up-1" {
 		t.Errorf("handler got trace_id %q, want up-1", trace)
 	}
+}
+
+// fakeGroup is a consumer group that fails to join with each of failures in
+// turn, then joins and stays until ctx is done.
+type fakeGroup struct {
+	sarama.ConsumerGroup
+	failures []error
+	joins    atomic.Int32
+	errors   chan error
+}
+
+func (g *fakeGroup) Consume(ctx context.Context, _ []string, _ sarama.ConsumerGroupHandler) error {
+	if n := int(g.joins.Add(1)); n <= len(g.failures) {
+		return g.failures[n-1]
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func (g *fakeGroup) Errors() <-chan error { return g.errors }
+
+// consume runs Consume on a group that fails with failures. It must be called
+// inside a synctest bubble; stop ends it and returns what it returned.
+func consume(t *testing.T, failures ...error) (group *fakeGroup, stop func() error) {
+	t.Helper()
+	group = &fakeGroup{failures: failures, errors: make(chan error)}
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		c := &KafkaConsumer{Log: logger.Nop(), Consumer: group}
+		result <- c.Consume(ctx, handlerOn(map[string]int{}), &spyDeadLetters{})
+	}()
+	return group, func() error {
+		cancel()
+		close(group.errors)
+		return <-result
+	}
+}
+
+func TestConsumeWaitsAndJoinsAgainWhileTheBrokersAreDown(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		group, stop := consume(t, sarama.ErrOutOfBrokers, sarama.ErrOutOfBrokers)
+
+		for want := int32(1); want <= 3; want++ {
+			synctest.Wait()
+			if got := group.joins.Load(); got != want {
+				t.Errorf("joined %d times after %d waits, want %d", got, want-1, want)
+			}
+			time.Sleep(reconnectWait)
+		}
+
+		if err := stop(); err != nil {
+			t.Errorf("Consume = %v, want nil: the outage was over", err)
+		}
+	})
+}
+
+func TestConsumeStopsAtOnceWhenAskedToWhileItWaits(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		_, stop := consume(t, sarama.ErrOutOfBrokers)
+		synctest.Wait()
+		start := time.Now()
+
+		err := stop()
+
+		if err != nil || time.Since(start) != 0 {
+			t.Errorf("Consume = %v after %v, want nil at once", err, time.Since(start))
+		}
+	})
+}
+
+func TestConsumeFailsWhenItsGroupIsClosed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		_, stop := consume(t, sarama.ErrClosedConsumerGroup)
+		synctest.Wait()
+
+		if err := stop(); !errors.Is(err, sarama.ErrClosedConsumerGroup) {
+			t.Errorf("Consume = %v, want %v", err, sarama.ErrClosedConsumerGroup)
+		}
+	})
 }

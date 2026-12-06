@@ -69,7 +69,8 @@ type deadLetters interface {
 }
 
 // Consume reads the topics router routes, handing every message to it, until
-// ctx is done, then returns nil; it returns an error only when consuming fails.
+// ctx is done, then returns nil. When consuming fails (the brokers are down) it
+// waits and joins the group again; only a closed consumer is an error.
 // A message whose handler keeps failing goes to dlt. A handler's ctx also ends
 // when its partition is handed to another member.
 func (c *KafkaConsumer) Consume(ctx context.Context, router *Router, dlt deadLetters) error {
@@ -92,8 +93,18 @@ func (c *KafkaConsumer) Consume(ctx context.Context, router *Router, dlt deadLet
 			return nil // asked to stop: an error the stop caused is not a failure
 		default:
 		}
-		if err != nil {
+		if errors.Is(err, sarama.ErrClosedConsumerGroup) {
 			return err
+		}
+		if err == nil { // the group rebalanced
+			continue
+		}
+		c.Log.Error(ctx, "kafka consumer disconnected, will join again",
+			"wait", reconnectWait.String(), "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(reconnectWait):
 		}
 	}
 }

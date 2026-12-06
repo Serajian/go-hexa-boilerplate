@@ -16,6 +16,10 @@ const (
 	retryBackoff   = time.Second
 )
 
+// reconnectWait is how long the consumer waits before it joins its group again
+// after consuming failed (the brokers were down).
+const reconnectWait = 5 * time.Second
+
 // deadLetterSuffix names a topic's dead-letter topic: "game.created" sends its
 // failed messages to "game.created.dlt".
 const deadLetterSuffix = ".dlt"
