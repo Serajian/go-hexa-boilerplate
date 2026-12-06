@@ -9,7 +9,8 @@ import (
 // subscriber, as it reaches every instance. Delivery is unbuffered and straight
 // into the channel Listen ranges over, so a Publish returns only after each
 // listener has taken the message — and, since a listener handles messages one
-// at a time, after it finished the one before.
+// at a time, after it finished the one before. Like Redis, it sends nothing
+// once the context is done.
 type fakeBus struct {
 	mu         sync.Mutex
 	subs       []*fakeSub
@@ -25,7 +26,10 @@ type fakeSub struct {
 
 func newFakeBus() *fakeBus { return &fakeBus{subscribed: make(chan struct{}, 8)} }
 
-func (b *fakeBus) Publish(_ context.Context, msg string) error {
+func (b *fakeBus) Publish(ctx context.Context, msg string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	b.mu.Lock()
 	subs := append([]*fakeSub(nil), b.subs...)
 	b.mu.Unlock()

@@ -74,6 +74,28 @@ func Get[T any](ctx context.Context, c *Cache, key string) (T, bool) {
 	return typed, true
 }
 
+// Read returns the value of key, or loads it and keeps it for ttl (use a tier
+// from const.go). Every reader gets a copy of its own, so changing it changes
+// nothing in the cache; the copy is shallow, so do not change what its fields
+// point to. A failed load is not kept.
+func Read[T any](
+	ctx context.Context,
+	c *Cache,
+	key string,
+	ttl time.Duration,
+	load func() (*T, error),
+) (*T, error) {
+	if value, ok := Get[T](ctx, c, key); ok {
+		return &value, nil
+	}
+	value, err := load()
+	if err != nil {
+		return nil, err
+	}
+	c.Set(ctx, key, *value, ttl)
+	return value, nil
+}
+
 // Set stores value on this instance for ttl (use a tier from const.go). It
 // returns false when the cache dropped the write, which is allowed: the next
 // read is a miss.
@@ -100,6 +122,7 @@ func (c *Cache) InvalidateAll(ctx context.Context) {
 }
 
 func (c *Cache) publish(ctx context.Context, msg string) {
+	ctx = context.WithoutCancel(ctx) // the store has changed, whoever still waits for the answer
 	if err := c.bus.Publish(ctx, msg); err != nil {
 		c.log.Error(ctx, "cache invalidation not sent", "msg", msg, "error", err.Error())
 	}

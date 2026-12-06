@@ -34,8 +34,8 @@ internal/adapters/
   driving/         inbound: http (net/http only) — versioned handlers and dto under http/v<n>/,
                    middleware, httpres, reqctx (request-scoped values);
                    message consumer; scheduled jobs
-  driven/          outbound: repository, publisher, collector, limiter, gateway,
-                   logging
+  driven/          outbound: repository, cache (a layer in front of a repository),
+                   publisher, collector, limiter, gateway, logging
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
 pkg/               reusable helpers that import nothing from internal/ (empty for now)
 deployment/docker/ local stack (postgres, redis, kafka KRaft, prometheus, ...) and the Dockerfile

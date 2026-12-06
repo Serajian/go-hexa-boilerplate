@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/cache"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/limiter"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/logging"
@@ -166,7 +167,7 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repos
 	if err != nil {
 		return nil, err
 	}
-	gameAdapter, err := repository.NewGameRepository(app.db, app.cache)
+	gameRepo, err := repository.NewGameRepository(app.db)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +176,7 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repos
 
 	return &driven.Repository{
 		Boilerplate: boilerplateAdapters,
-		Game:        gameAdapter,
+		Game:        cache.NewGameCache(gameRepo, app.cache), // service → cache → repository
 	}, nil
 }
 

@@ -358,7 +358,7 @@ A job is a driving adapter:
 ## 6. Driven adapters (outbound)
 
 `internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
-`publisher/<domain>_publisher.go`, `collector/boilerplate_collector.go`,
+`cache/game_cache.go`, `publisher/<domain>_publisher.go`, `collector/boilerplate_collector.go`,
 `limiter/boilerplate_limiter.go`, `gateway/<service>_gateway.go`. Driven adapters
 are the only layer that uses `internal/infrastructure`. What the adapters of one
 package share — the seam on their infrastructure client, the package doc — lives
@@ -401,15 +401,23 @@ dependency adds a checker; the service loops over them and does not change.
 - List methods take and return the types of `internal/core/shared/page`
   (`page.Request` → `page.Result[T]`, `page.CursorRequest` → `page.CursorResult[T]`);
   the domain service normalizes the request before the repository sees it.
-- **Caching** is a detail of the driven adapter, invisible to the service. The
-  adapter takes `CacheRegistry.Cache()` (`*cacher.Cache`): read with
-  `cacher.Get[T]` (a miss, a nil cache and a value of another type all read as a
-  miss), fall back to the store, write back with `Set` and a TTL tier from
-  `cacher/const.go` — every value has a TTL. Keys are `CACHE:<domain>:<query>:<id>`.
-  After the store changes, call `Invalidate(key)` (or `InvalidateAll`): it drops
-  the key on this instance and, over Redis pub/sub, on every other one. There is
-  no local-only delete. An instance that misses the message (Redis briefly
-  unreachable) keeps the old value until its TTL ends.
+- **Caching** is a layer of its own between the service and the repository:
+  `cache/<domain>_cache.go`. The service knows only its `DrivenRepository`; the
+  cache implements that port and holds the next `DrivenRepository`, and bootstrap
+  puts the repository into the cache and the cache into the service. A repository
+  never holds a cache, and a domain never declares a port for one.
+  - The cache takes `CacheRegistry.Cache()` (`*cacher.Cache`) and reads with
+    `cacher.Read`, which goes on to the next layer on a miss, keeps what it found
+    for a TTL tier from `cacher/const.go` — every value has a TTL — and hands each
+    reader a copy of its own. Keys are `CACHE:<domain>:<query>:<id>`.
+  - A read whose result is written back (`ReadForEdit`) passes the cache by: an
+    out-of-date value would undo someone else's change.
+  - The next layer is a named field, never embedded, so a method added to the port
+    does not compile until the cache says what it does with it.
+  - After the next layer has changed something, call `Invalidate(key)` (or
+    `InvalidateAll`): it drops the key on this instance and, over Redis pub/sub, on
+    every other one. There is no local-only delete. An instance that misses the
+    message (Redis briefly unreachable) keeps the old value until its TTL ends.
 - Storage errors are translated to the domain's errors at the adapter boundary
   (`sql.ErrNoRows` → `ErrNotFound`, a unique violation on insert or update —
   `sqlscan.IsUniqueViolation` — → `ErrDuplicate`, anything else →

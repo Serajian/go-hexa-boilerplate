@@ -33,6 +33,7 @@ func (e *spyEvents) GameCreated(_ context.Context, g *game.Entity) error {
 // fakeRepo is an in-memory DrivenRepository; it records the list requests it gets.
 type fakeRepo struct {
 	games     map[int]game.Entity
+	cached    map[int]game.Entity // what ReadByID answers instead of games
 	pageReq   page.Request
 	cursorReq page.CursorRequest
 }
@@ -58,7 +59,14 @@ func (r *fakeRepo) Create(_ context.Context, g *game.Entity) error {
 	return nil
 }
 
-func (r *fakeRepo) ReadByID(_ context.Context, id int) (*game.Entity, error) {
+func (r *fakeRepo) ReadByID(ctx context.Context, id int) (*game.Entity, error) {
+	if g, ok := r.cached[id]; ok {
+		return &g, nil
+	}
+	return r.ReadForEdit(ctx, id)
+}
+
+func (r *fakeRepo) ReadForEdit(_ context.Context, id int) (*game.Entity, error) {
 	g, ok := r.games[id]
 	if !ok {
 		return nil, game.ErrNotFound
@@ -113,6 +121,27 @@ func TestEditByIDChangesOnlyTheGivenFields(t *testing.T) {
 	}
 	if repo.games[1] != want {
 		t.Errorf("stored game = %+v, want %+v", repo.games[1], want)
+	}
+}
+
+func TestEditByIDKeepsWhatAnOutOfDateReadDoesNotHave(t *testing.T) {
+	t.Parallel()
+	old, stored := validGame(), validGame()
+	old.ID, stored.ID = 1, 1
+	stored.Name = "renamed a moment ago"
+	repo := &fakeRepo{
+		games:  map[int]game.Entity{1: stored},
+		cached: map[int]game.Entity{1: old},
+	}
+
+	_, err := game.NewService(repo, &spyEvents{}, &spyLog{}).
+		EditByID(context.Background(), 1, game.Changes{Status: ptr(game.InactiveGame)})
+	if err != nil {
+		t.Fatalf("EditByID returned error %v", err)
+	}
+
+	if got := repo.games[1].Name; got != stored.Name {
+		t.Errorf("stored name %q, want %q", got, stored.Name)
 	}
 }
 

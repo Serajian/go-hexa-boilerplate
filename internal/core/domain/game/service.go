@@ -51,7 +51,7 @@ func (s *Service) GetByID(ctx context.Context, id int) (*Entity, error) {
 // EditByID applies the given changes to the stored game; fields left nil keep
 // their current value.
 func (s *Service) EditByID(ctx context.Context, id int, changes Changes) (*Entity, error) {
-	current, err := s.repo.ReadByID(ctx, id)
+	current, err := s.repo.ReadForEdit(ctx, id)
 	if err != nil {
 		return nil, err
 	}

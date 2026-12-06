@@ -77,6 +77,63 @@ func TestGetOnANilCacheIsAMiss(t *testing.T) {
 	}
 }
 
+// thing is what the tests of Read cache.
+type thing struct{ name string }
+
+// readThing reads k, whose stored value is a thing named stored.
+func readThing(t *testing.T, c *Cache) (got *thing, loaded bool) {
+	t.Helper()
+	got, err := Read(context.Background(), c, "k", time.Minute, func() (*thing, error) {
+		loaded = true
+		return &thing{name: "stored"}, nil
+	})
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	c.local.Wait() // ristretto applies writes asynchronously
+	return got, loaded
+}
+
+func TestReadLoadsAValueOnce(t *testing.T) {
+	c := pod(t, newFakeBus())
+
+	for i, wantLoaded := range []bool{true, false, false} {
+		got, loaded := readThing(t, c)
+		if got.name != "stored" || loaded != wantLoaded {
+			t.Errorf("read %d = %q, loaded %v; want stored, loaded %v",
+				i+1, got.name, loaded, wantLoaded)
+		}
+	}
+}
+
+func TestAChangeToAValueReadStaysOutOfTheCache(t *testing.T) {
+	c := pod(t, newFakeBus())
+
+	for i := range 3 { // the first is loaded, the others come from the cache
+		got, _ := readThing(t, c)
+		if got.name != "stored" {
+			t.Errorf("read %d = %q, want stored", i+1, got.name)
+		}
+		got.name = "changed by the reader"
+	}
+}
+
+func TestReadKeepsNothingOfAFailedLoad(t *testing.T) {
+	c := pod(t, newFakeBus())
+	failed := errors.New("database down")
+
+	_, err := Read(context.Background(), c, "k", time.Minute, func() (*thing, error) {
+		return nil, failed
+	})
+
+	if !errors.Is(err, failed) {
+		t.Errorf("Read() = %v, want %v", err, failed)
+	}
+	if _, loaded := readThing(t, c); !loaded {
+		t.Error("the read after a failed one was not loaded")
+	}
+}
+
 func TestTheCacheHoldsNoMoreThanMaxEntries(t *testing.T) {
 	const written = int(maxEntries) + 10_000
 	c := pod(t, newFakeBus())
@@ -120,6 +177,22 @@ func TestInvalidateDropsTheKeyOnEveryInstance(t *testing.T) {
 	}
 	if !has(b, "other") {
 		t.Error("Invalidate(k) dropped another key too")
+	}
+}
+
+func TestInvalidateReachesTheOtherInstancesAfterItsRequestIsCancelled(t *testing.T) {
+	bus := newFakeBus()
+	a, b := pod(t, bus), pod(t, bus)
+	listen(t, b, bus)
+	put(t, b, "k", 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	a.Invalidate(ctx, "k")
+	_ = bus.Publish(context.Background(), "sync") // returns once b handled "k"
+
+	if has(b, "k") {
+		t.Error("another instance still has k")
 	}
 }
 

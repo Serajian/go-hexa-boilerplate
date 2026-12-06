@@ -71,7 +71,7 @@ metrics) and stays under the new app's name. For a new project:
 
 - keep `game` until the first real domain exists (copy it — recipe B), then delete
   it: `internal/core/domain/game`, `http/v1/api/api_admin_game.go`, `http/v1/dto/dto_game.go`,
-  `repository/game_repo.go`, its container fields, its
+  `repository/game_repo.go`, `cache/game_cache.go`, its container fields, its
   wiring in `bootstrap.go`, its routes, and migration `0001_create_game_table`
   (only before the project's first deploy).
 
@@ -303,14 +303,22 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 
 ## G4. Cache a repository read
 
-1. In the repository, keep `cache *cacher.Cache` beside the database, taken from
-   `CacheRegistry.Cache()` when the repository is built.
-2. Read: `if e, ok := cacher.Get[*<d>.Entity](ctx, r.cache, key); ok { return e, nil }`,
-   otherwise read the store and `r.cache.Set(ctx, key, e, cacher.<Tier>TTL)`.
-   Key: `CACHE:<domain>:<query>:<id>`.
-3. Write: after the store succeeds, `r.cache.Invalidate(ctx, key)` — every
-   instance drops the key (bootstrap already runs the listener).
-4. The domain, use case and handler do not change.
+The cache is a layer between the service and the repository; `cache/game_cache.go`
+is the example.
+
+1. `internal/adapters/driven/cache/<domain>_cache.go`: `<Domain>Cache` holds
+   `next <d>.DrivenRepository` and `cache *cacher.Cache` (from
+   `CacheRegistry.Cache()`), and implements every method of the port, ending with
+   the `var _` check.
+2. The read: `cacher.Read(ctx, c.cache, key, cacher.<Tier>TTL, func() (*<d>.Entity, error) { … })`,
+   the function asking `c.next`. Key: `CACHE:<domain>:<query>:<id>`.
+3. A write: ask `c.next`, then `c.cache.Invalidate(ctx, key)` — every instance
+   drops the key (bootstrap already runs the listener). Any other method only asks
+   `c.next`.
+4. An edit must not start from the cache: give the port a `ReadForEdit`, which the
+   cache passes on to `c.next`, and have the service's `EditByID` call it.
+5. Bootstrap, in `initDrivenRepositoryAdapters`: put the repository into the cache,
+   and the cache into the container. Nothing else changes.
 
 ## H. Add an API version
 

@@ -12,19 +12,15 @@ import (
 )
 
 type GameRepository struct {
-	pg    *sql.DB
-	cache *registry.CacheRegistry
+	pg *sql.DB
 }
 
-func NewGameRepository(
-	db *registry.DBRegistry,
-	cache *registry.CacheRegistry,
-) (*GameRepository, error) {
+func NewGameRepository(db *registry.DBRegistry) (*GameRepository, error) {
 	pg, err := db.Postgres()
 	if err != nil {
 		return nil, err
 	}
-	return &GameRepository{pg: pg, cache: cache}, nil
+	return &GameRepository{pg: pg}, nil
 }
 
 // Create stores gameData and sets its ID; a live game with the same name and
@@ -54,6 +50,11 @@ func (g *GameRepository) ReadByID(ctx context.Context, id int) (*game.Entity, er
 	const query string = `SELECT ` + gameColumns + ` FROM games WHERE id = $1 AND d_at IS NULL`
 
 	return readGame(sqlscan.One(ctx, g.pg, query, scanGame, id))
+}
+
+// ReadForEdit is ReadByID: what the database answers is never out of date.
+func (g *GameRepository) ReadForEdit(ctx context.Context, id int) (*game.Entity, error) {
+	return g.ReadByID(ctx, id)
 }
 
 // UpdateByID writes every field of e; the service has already merged the

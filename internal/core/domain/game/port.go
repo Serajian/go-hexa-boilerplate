@@ -8,7 +8,10 @@ import (
 
 type DrivenRepository interface {
 	Create(ctx context.Context, entity *Entity) error
+	// ReadByID returns a game to show; it may be a little out of date.
 	ReadByID(ctx context.Context, id int) (*Entity, error)
+	// ReadForEdit returns a game as it is stored now, to change and write back.
+	ReadForEdit(ctx context.Context, id int) (*Entity, error)
 	UpdateByID(ctx context.Context, game *Entity) (*Entity, error)
 	DeleteByID(ctx context.Context, id int) error
 	// List returns one page of the games, by id.
