@@ -1,574 +1,126 @@
-![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go)
-# Boiler Project – Hexagonal Architecture 🛠️
+# Go hexagonal boilerplate
 
-### This project is designed with **Hexagonal Architecture (Ports & Adapters)** in order to: 
+A Go service built on hexagonal architecture (ports & adapters), and the starting
+point of new ones: a project begins as a copy of it and keeps its structure.
 
-- 🧩 Keep the Domain independent from frameworks and infrastructure.
-- 🔌 Allow infrastructure components (DB, MQ, HTTP, …) to be easily replaceable.
-- 🧪 Ensure high testability (mocking Ports).
-- 🏗️ Provide a clean, maintainable structure for long-term projects.
+What it has, working and tested:
 
----
+- **an HTTP API** on `net/http`: versions, login, an admin area, a rate limit, lists by
+  page and by cursor, Swagger;
+- **Postgres** with migrations, **Redis**, an in-memory **cache** that all the instances
+  keep in step;
+- **Kafka**: events sent and read, retries, dead letters and their replay;
+- **scheduled jobs**;
+- **operation**: probes, metrics, structured logs, trace ids, a clean shutdown, one image;
+- a worked example of all of it, the domain `game`.
 
-## 📑 Table of Contents
+## Start a new project
 
-- [⚡ Quick Start (Local)](#-quick-start-local)
-- [🔐 Required ENV (Minimum)](#-required-env-minimum)
-- [📂 Directory Structure](#-directory-structure)
-- [🧩 Hexagonal Architecture Overview](#-hexagonal-architecture-overview)
-- [Cache (وضعیت فعلی پروژه)](#cache-وضعیت-فعلی-پروژه)
-- [🧪 API Quick Check (curl)](#-api-quick-check-curl)
-- [Migration Driver](#migration-driver)
-- [🚀 Development Guide](#-development-guide)
-- [Troubleshooting](#troubleshooting)
+Follow [docs/WORKFLOW.md, section A](docs/WORKFLOW.md#a-start-a-new-project-from-this-boilerplate).
 
----
+## Run it
 
-## ⚡ Quick Start (Local)
-
-1. Create local env file:
+You need Go (the version is in `go.mod`), Docker with Compose, and `make`.
 
 ```bash
+make at-first            # once: golangci-lint, the modules, the git hook
 cp .env.example .env
 ```
 
-2. Start local dependencies (postgres, redis, kafka in KRaft mode, prometheus,
-   grafana, loki, ...). Host ports come from `BASE_PORT` (default 1000) and are
-   written to `deployment/docker/.env`; `make docker-up` waits until every
-   service is healthy:
+Fill in the keys of `.env` that are empty and required; the app names the ones it
+misses and does not start without them:
+
+| Key | Value |
+|---|---|
+| `APP_NAME` | the `APP_NAME` of the `Makefile` |
+| `JWT_SIGNATURE` | what `openssl rand -base64 48` prints |
+| `FIRST_ADMIN_PASSWORD` | 8 characters or more |
 
 ```bash
-make docker-up
+make docker-up           # Postgres, Redis, Kafka, Prometheus, Grafana, …
+make run                 # migrates, then runs the api and the worker
 ```
 
-3. Run app on the host:
+Try it from another terminal:
 
 ```bash
-make run
+curl -s localhost:2010/api/readyz
+
+curl -s localhost:2010/api/v1/auth/login -d '{"username":"admin","password":"<FIRST_ADMIN_PASSWORD>"}'
+export TOKEN=<the token it answered>
+
+curl -s localhost:2010/api/v1/admin/game -H "Authorization: Bearer $TOKEN" -d '{"name":"cup",
+  "default_league_id":1,"start_date":"2026-01-01T00:00:00Z","end_date":"2026-02-01T00:00:00Z","status":"ACTIVE"}'
+curl -s localhost:2010/api/v1/admin/game -H "Authorization: Bearer $TOKEN"
 ```
 
-   Or build and run it in the stack too: `make docker-up-app` (served on
-   `BASE_PORT`; Swagger user/password `admin` / `admin`).
+| | Where | Login |
+|---|---|---|
+| Swagger | http://localhost:2010/api/swagger/index.html | `admin`, `APP_ADMIN_TOKEN` (empty) |
+| Adminer (the tables) | http://localhost:1002 | `admin`, `admin` |
+| Redis Insight | http://localhost:1005 | |
+| Prometheus | http://localhost:1009 | |
+| Grafana | http://localhost:1010; for the logs add Loki as a data source, `http://loki:3100` | `admin`, `admin` |
 
-4. Verify app is up:
+`make docker-up-app` runs the app in containers too, on port 1000.
 
-```bash
-curl -s http://localhost:2010/api/readyz
+## The documents
+
+| To learn | Read |
+|---|---|
+| how it is built and what happens when it runs; all the settings; how it is deployed | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| the rules: layers, names, errors, tests, commits; how the structure is kept as the app grows | [docs/CONVENTION.md](docs/CONVENTION.md) |
+| where something goes, and the steps for adding it | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
+| the HTTP API | Swagger, above |
+| the Kafka topics and their messages | [docs/asyncapi.yaml](docs/asyncapi.yaml) |
+| what is planned and pending | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/TODO.md](docs/TODO.md) |
+
+New here: ARCHITECTURE §1 and §2, then follow one request through the files with the
+table at the end of §2, then CONVENTION §1 to §4.
+
+## The layout
+
+```
+cmd/                      the programs: api (HTTP), worker (Kafka, jobs), migrate (tables)
+internal/
+  core/domain/<domain>/   the business: entities, rules, errors, ports
+  usecase/<capability>/   what the outside can ask of the app
+  adapters/driving/       what calls the app: http, messageconsumer, jobs
+  adapters/driven/        what the app calls: repository, cache, publisher, …
+  infrastructure/         the technologies: database, messaging, httpserver, …
+  bootstrap/              builds it all and connects it
+  config/                 reads the environment
+  errs/                   the one error type
+migrations/               the tables
+tests/integration/        the tests that need a real Postgres
+deployment/docker/        the image and the local stack
+docs/                     the documents
 ```
 
-5. Open Swagger UI:
-
-`http://localhost:2010/api/swagger/index.html`
-
----
-
-## 🔐 Required ENV (Minimum)
-
-| Key | Example | Why |
-|-----|---------|-----|
-| `APP_PORT` | `2010` | HTTP server port |
-| `APP_LOG_LEVEL` | `trace` | log level |
-| `DATABASE_1_TYPE` | `postgres` | main SQL database type |
-| `DATABASE_1_HOST` | `127.0.0.1` | postgres host |
-| `DATABASE_1_PORT` | `1001` | postgres port (local stack) |
-| `DATABASE_1_NAME` | `hexag_bp_postgres` | postgres DB name |
-| `DATABASE_1_USER` | `admin` | postgres user |
-| `DATABASE_1_PASSWORD` | `admin` | postgres password |
-| `DATABASE_2_TYPE` | `redis` | secondary DB adapter type |
-| `DATABASE_2_HOST` | `127.0.0.1` | redis host |
-| `DATABASE_2_PORT` | `1004` | redis port (local stack) |
-| `MQ_1_TYPE` | `producer` | kafka producer adapter type |
-| `MQ_1_ADDRESS` | `127.0.0.1` | kafka broker host |
-| `MQ_1_PORT` | `1007` | kafka broker port (`PORT_KAFKA` of the local stack) |
-| `MQ_2_TYPE` | `consumer` | kafka consumer adapter type |
-| `MQ_2_GROUP_ID` | `kharazmi_group` | consumer group id |
-
-
----
-
-## 📂 Directory Structure
-
-```txt
-.
-├── Makefile                          # دستورات build/test/lint/run و کارهای تکراری توسعه
-├── README.md                         # توضیحات پروژه، نحوه اجرا، معماری، قراردادها
-├── cmd
-│   ├── api                           # HTTP
-│   ├── migrate                       # database tables
-│   └── worker                        # Kafka messages, scheduled jobs
-├── config                            # کانفیگ‌ها و ENV parsing
-├── deployment                        # فایل‌های دیپلوی/لوکال استک (Docker و observability)
-│   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
-│       ├── Dockerfile                # ساخت image اپ (context: ریشه‌ی repo، .dockerignore در ریشه)
-│       ├── docker-compose.yml        # استک لوکال: postgres/redis/kafka/monitoring؛ اپ پشت profile app
-│       ├── gen-ports.sh              # پورت‌های استک را از BASE_PORT در deployment/docker/.env می‌نویسد
-│       ├── prometheus                # کانفیگ Prometheus
-│       │   └── prometheus.yml        # scrape targets: اپ، exporterها
-│       ├── promtail                  # کانفیگ Promtail برای جمع‌آوری لاگ
-│       │   └── promtail-config.yml   # ارسال لاگ‌ها به Loki
-│       └── volumes                   # داده‌های persist شده سرویس‌های لوکال (runtime data)
-├── infrastructure                    # پیاده‌سازی‌های infra و lifecycle management
-│   ├── database                      # اتصال دیتابیس‌ها + migrationها
-│   │   ├── postgres.go               # init/pool/connection برای Postgres
-│   │   ├── redis.go                  # init/client برای Redis
-│   │   └── migrations                # فایل‌های migration (schema evolution)
-│   │       ├── 0000_create_update_u_at_function.up.sql  # تابع مشترک u_at
-│   │       └── 0001_create_game_table.up.sql # مایگریشن مربوط به game
-│   ├── dependencies.go               # سازنده‌ها/پکیج‌های کمکی برای ساخت dependencyهای infra
-│   ├── cache                         # پیاده‌سازی cache engine
-│   │   └── cache.go                  # per-instance cache, invalidated across instances via Redis
-│   ├── httpserver                    # setup سرور HTTP در سطح infra
-│   │   └── httpserver.go             # HTTP server: serve, then Shutdown waiting for requests in flight
-│   ├── messaging                     # آداپترهای messaging (Kafka)
-│   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
-│   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)
-│   └── registry                      # رجیستری lifecycle منابع (db/cache/http/messaging)
-│       ├── cache_registry.go         # مدیریت cache shared در کل اپ
-│       ├── db_registry.go            # مدیریت چرخه عمر DBها
-│       ├── http_registry.go          # مدیریت چرخه عمر HTTP server
-│       └── messaging_registry.go     # مدیریت چرخه عمر consumer/producerها
-├── internal                          # هسته hexagonal + آداپترها
-│   ├── bootstrap                     # wire کردن dependencyها، start/stop
-│   ├── adapters                      # adapters (driving/driven)
-│   │   ├── driven                    # outbound adapters (هسته -> بیرون)
-│   │   │   ├── container.go          # ساخت و نگه‌داری outbound adapterها
-│   │   │   ├── publisher             # publish eventها به MQ
-│   │   │   │   ├── game_publisher.go # publisher دامنه game
-│   │   │   │   └── hc_publisher.go   # publisher health-check/heartbeat
-│   │   │   └── repository            # persistence adapters (DB/Cache)
-│   │   │       ├── game_repository.go # repo دامنه game
-│   │   │       └── hc_repo.go        # repo health-check
-│   │   └── driving                   # inbound adapters (بیرون -> هسته)
-│   │       ├── container.go          # ساخت و نگه‌داری inbound adapterها
-│   │       ├── http                  # HTTP adapter (API + middleware + dto)
-│   │       │   ├── api               # handlerها/routeهای API
-│   │       │   ├── dto               # DTOهای request/response و mapping
-│   │       │   ├── http.go           # Register: ثبت middleware و routeها روی router
-│   │       │   └── middleware        # middlewareها (auth/log/trace/recovery/...)
-│   │       └── messageconsumer       # دریافت پیام‌ها به عنوان ورودی سیستم
-│   │           └── message_consumer.go # consumer inbound که usecase/service را صدا می‌زند
-│   └── core                          # domain core (business logic)
-│       ├── domain                    # ماژول‌های دامنه
-│       │   ├── game                  # bounded-context: game
-│       │   │   ├── entity.go         # entity/aggregateهای game
-│       │   │   ├── errors.go         # خطاهای business دامنه game
-│       │   │   ├── port.go           # ports/interfaces دامنه game
-│       │   │   ├── service.go        # سرویس/یوزکیس‌های game
-│       │   │   └── types.go          # type/VO/enums مخصوص game
-│       │   ├── hc                    # bounded-context: health-check
-│       │   └── user                  # bounded-context: user
-│       └── shared                    # مدل‌ها/تایپ‌های مشترک بین دامنه‌ها
-│           └── model
-├── pkg                               # ابزارهای عمومی/فنی (cross-cutting)
-│   ├── errs                          # error utilities مشترک
-│   ├── httpresponse                  # استاندارد responseها
-├── go.mod                            # تعریف module و dependencyها
-├── go.sum                            # checksum dependencyها
-├── public                            # assetهای عمومی (static/templates)
-│   └── templates
-│       └── index.html                # template استاتیک/SSR (اگر استفاده شود)
-
-78 directories, 79 files              # خروجی آماری tree
-```
-
----
-
-## 🧩 Hexagonal Architecture Overview
-
-```mermaid
-flowchart TD
-
-    subgraph Core [Core Domain Layer]
-        Entities["Entities\n(User, Order, ...)"]
-        ValueObjects["Value Objects\n(Email, OrderID, ...)"]
-        DomainServices["Domain Services\n(OrderService)"]
-    end
-
-    subgraph Application [Application Layer]
-        UseCase["UseCases\n(PlaceOrder, CancelOrder, ...)"]
-    end
-
-subgraph Ports [Ports :Interfaces]
-RepoPort["OrderRepository"]
-PublisherPort["EventPublisher"]
-end
-
-subgraph Adapters [Adapters]
-PostgresRepo["PostgresOrderRepository"]
-RistrettoRepo["RistrettoCacheRepository"]
-KafkaPublisher["KafkaEventPublisher"]
-HttpHandler["HTTP Handler"]
-end
-
-subgraph Infrastructure [Infrastructure]
-Registry["Registry / Wiring"]
-DB[(Postgres DB)]
-Cache[(Ristretto In-Memory Cache)]
-MQ[(Kafka Broker)]
-end
-
-%% Flow
-HttpHandler --> UseCase
-UseCase --> Entities
-UseCase --> DomainServices
-UseCase --> RepoPort
-UseCase --> PublisherPort
-RepoPort -.-> PostgresRepo
-RepoPort -.-> RistrettoRepo
-PublisherPort -.-> KafkaPublisher
-PostgresRepo --> DB
-RistrettoRepo --> Cache
-KafkaPublisher --> MQ
-Registry --> UseCase
-```
-### 🚦 Driving vs Driven Adapters
-````mermaid
-flowchart TD
-
-    subgraph User [External User / System]
-        U1["Client: Browser / Mobile"]
-        U2["External Service"]
-    end
-
-subgraph Driving [Driving Adapters :Input]
-HTTP["HTTP Handler (REST/gRPC)"]
-CLI["CLI Command"]
-Consumer["Kafka Consumer"]
-end
-
-subgraph Core [Core Application]
-UseCase["UseCase: PlaceOrder"]
-Entities["Entities (Order, User, ...)"]
-DomainServices["Domain Services (OrderService)"]
-Ports["Ports (Interfaces)"]
-end
-
-subgraph Driven [Driven Adapters :Output]
-PostgresRepo["Postgres Repository"]
-RistrettoCache["Ristretto Cache"]
-KafkaPub["Kafka Publisher"]
-end
-
-DB[(Postgres DB)]
-Cache[(Ristretto In-Memory Cache)]
-MQ[(Kafka Broker)]
-
-%% Flow
-U1 --> HTTP --> UseCase
-U2 --> Consumer --> UseCase
-CLI --> UseCase
-
-UseCase --> Entities
-UseCase --> DomainServices
-UseCase --> Ports
-Ports -.-> PostgresRepo
-Ports -.-> RistrettoCache
-Ports -.-> KafkaPub
-
-PostgresRepo --> DB
-RistrettoCache --> Cache
-KafkaPub --> MQ
-
-````
-
-###  🔄 UseCase Flow: PlaceOrder
-````mermaid
-sequenceDiagram
-    participant User as Client (User)
-    participant HTTP as HTTP Handler (Driving Adapter)
-    participant UC as UseCase: PlaceOrder
-    participant DS as Domain Service: OrderService
-    participant Repo as Port: OrderRepository
-    participant RepoImpl as Adapter: PostgresOrderRepository
-    participant DB as Postgres DB
-    participant Pub as Port: EventPublisher
-    participant PubImpl as Adapter: KafkaPublisher
-    participant MQ as Kafka Broker
-
-    User->>HTTP: (1) POST /orders {userID, productID}
-    HTTP->>UC: (2) Execute(userID, productID)
-    UC->>DS: (3) CreateOrder(userID, productID)
-    DS-->>UC: (4) returns Order entity
-    UC->>Repo: (5) Save(order)
-    Repo->>RepoImpl: (6) Save(order)
-    RepoImpl->>DB: (7) INSERT INTO orders...
-    DB-->>RepoImpl: (8) OK
-    UC->>Pub: (9) Publish(order)
-    Pub->>PubImpl: (10) Publish(order)
-    PubImpl->>MQ: (11) send event
-    MQ-->>PubImpl: (12) ack
-    UC-->>HTTP: (13) success
-    HTTP-->>User: (14) 201 Created
-
-````
-
-- Driving Adapters = ورودی‌ها (HTTP, CLI, gRPC, Kafka Consumer) → Core رو صدا می‌زنن.
-- they call CORE. like: http,cli,grpc,...
-- Driven Adapters = خروجی‌ها (DB, MQ, Cache) → توسط Core صدا زده می‌شن.
-- they called by CORE. like: DB,mq,...
-
----
-
-## Cache (وضعیت فعلی پروژه)
-
-- Cache اصلی پروژه از نوع **in-memory** و مبتنی بر **Ristretto** است (نه Redis).
-- Redis در این پروژه به عنوان Database adapter هم وجود دارد، ولی cache لایه repository فعلا روی `Ristretto` قرار دارد.
-- Cache در bootstrap یک‌بار initialize می‌شود و به repositoryها inject می‌شود.
-
-### Cache Config فعلی (Ristretto)
-
-- `NumCounters = 5,000,000`
-- `MaxCost = 100MB`
-- `BufferItems = 64`
-- `TtlTickerDurationInSec = 5`
-- `Cost(value) = len(value)` (بر اساس سایز بایت)
-
-### Key Strategy
-
-- الگوی کلید cache:
-- `cache:{namespace}:{queryID}:{id}`
-- نمونه:
-- `cache:game:read_by_id:10`
-
-### Cache
-
-- `internal/infrastructure/cacher`: an in-process cache (ristretto) per instance,
-  kept in step across instances over a Redis pub/sub channel; Redis stores no
-  cached value.
-- `cacher.Get[T]`, `Set` with a TTL tier, `Invalidate(key)` / `InvalidateAll()`
-  (every instance drops the entry); bootstrap runs `Listen`.
-- Nothing caches yet; to add it to a repository see `docs/WORKFLOW.md` §G4.
-
----
-
-## 🧪 API Quick Check (curl)
-
-### Health Check
-
-```bash
-curl -s http://localhost:2010/api/readyz
-```
-
-### Create Game
-
-```bash
-curl -X POST http://localhost:2010/api/v1/admin/game \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Champions League 2026",
-    "default_league_id": 1,
-    "start_date": "2026-01-10T00:00:00Z",
-    "end_date": "2026-06-10T00:00:00Z",
-    "status": "ACTIVE"
-  }'
-```
-
-### Get Game By ID
-
-```bash
-curl -s http://localhost:2010/api/v1/admin/game/1
-```
-
-### Update Game
-
-```bash
-curl -X PATCH http://localhost:2010/api/v1/admin/game/1 \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Updated Name",
-    "default_league_id": 2,
-    "start_date": "2026-01-12T00:00:00Z",
-    "end_date": "2026-06-12T00:00:00Z",
-    "status": "ACTIVE"
-  }'
-```
-
----
-
-## Migration Driver
-
-````mermaid
-sequenceDiagram
-    participant App as Go App
-    participant Migrate as Migrate Tool
-    participant DB as Database
-    participant Files as Migration Files
-
-    App->>Migrate: m.Up()
-    Migrate->>DB: Check schema_migrations (current version)
-    alt DB empty
-        Migrate->>Files: Read 0001_*.up.sql
-        Files-->>Migrate: SQL
-        Migrate->>DB: Apply migration
-        DB-->>Migrate: OK
-        Migrate->>Files: Read 0002_*.up.sql
-        Files-->>Migrate: SQL
-        Migrate->>DB: Apply migration
-        DB-->>Migrate: OK
-        Migrate->>DB: Update schema_migrations → version=2
-    end
-    App->>Migrate: m.Steps(-1)
-    Migrate->>DB: Current version=2
-    Migrate->>Files: Read 0002_*.down.sql
-    Files-->>Migrate: SQL
-    Migrate->>DB: Apply rollback
-    DB-->>Migrate: OK
-    Migrate->>DB: Update schema_migrations → version=1
-
-    App->>Migrate: m.Down()
-    loop Until version=0
-        Migrate->>Files: Read latest NNNN_*.down.sql
-        Files-->>Migrate: SQL
-        Migrate->>DB: Drop / rollback changes
-        DB-->>Migrate: OK
-        Migrate->>DB: Decrease version
-    end
-
-````
----
-# 🌐 Flow: Bootstrap → Registry → HTTP Server → Router
-
-````mermaid
-flowchart TD
-
-    subgraph Bootstrap [bootstrap.API]
-        B1["httpserver.NewRouter (http.ServeMux), Templates, Docs"]
-        B1b["http.Register(router, use cases)"]
-        B2["NewHTTPServerRegistry(handler=router)"]
-    end
-
-    subgraph Registry [internal/infrastructure/registry/http_registry.go]
-        R1["NewHTTPServerRegistry(handler)"]
-        R2["Create & store httpserver.ServerHTTP"]
-        R3["Hold reference to handler (router)"]
-    end
-
-    subgraph HTTPServer [internal/infrastructure/httpserver/httpserver.go]
-        S1["ServerHTTP.Start(ctx, handler)"]
-        S2["http.Server{Handler: access log around the router}"]
-        S3["ListenAndServe()"]
-        S4["Stop(ctx): Graceful Shutdown"]
-    end
-
-    subgraph Router [internal/adapters/driving/http/http.go]
-        G1["Register(router, use cases, opts)"]
-        G2["each route behind its middleware chain; swagger handler"]
-    end
-
-    subgraph API [internal/adapters/driving/http/v1/api]
-        A1["HCHandler + GameAdminHandler RegisterRoutes()"]
-        A2["WebAPIHandler.RegisterRoutes()"]
-    end
-
-    B1 --> B1b --> G1 --> G2 --> A1 & A2
-    B1b --> B2
-    B2 --> R1 --> R2 & R3
-    R1 --> S1
-    S1 --> S2 --> S3
-    S4 --> R1
-````
----
-# 🚀 Development Guide
-
-This project uses **Makefile** to simplify development tasks.  
-Make sure you have Go installed and `$GOPATH/bin` (or `$HOME/go/bin`) added to your `PATH`.
-
-you can get help by:
-````bash
-make help
-````
----
-
-## ⚙️ Setup Development Environment
-
-First, install all required dev tools (formatter, linters, etc.):
-
-```bash
-make at-first
-```
-
-#### 🛠️ Developer Workflow with Pre-Commit
-
-Just code as usual.
-
-When you git commit -m "your message", the checks will run.
-
-If all pass → commit succeeds.
-
-If not → fix issues and re-commit.
-
-
----
-
-## 📜 View Logs (Grafana + Loki)
-
-برای دیدن لاگ‌ها:
-
-1. پورت Grafana را از فایل `deployment/docker/.env` چک کن (`PORT_GRAFANA`).
-2. Grafana را باز کن: `http://localhost:<PORT_GRAFANA>` (مثال فعلی: `http://localhost:1010`)
-3. Login کن با `admin / admin`
-4. از منو برو به: `Configuration` -> `Data Sources` -> `New data source`
-5. نوع datasource را انتخاب کن: `Loki`
-6. URL را بزن: `http://loki:3100`
-7. `Save & test` را بزن
-8. برو به `Explore` و تب `Logs` را انتخاب کن
-
-نکته:
-- اگر `BASE_PORT=1000` باشد، معمولا `PORT_GRAFANA=1010` و `PORT_LOKI=1011` می‌شود.
-- داخل Grafana، URL دیتاسورس Loki همچنان باید `http://loki:3100` باشد.
-
----
-
-## Troubleshooting
-
-- `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
-- `connection refused` on `/api/readyz`: check the api (`make run-api`) and `APP_PORT` in `.env`.
-- `swagger page is empty`: regenerate docs with `make swag` and restart app.
-- `migrate command not found`: install golang-migrate CLI first.
-- `Kafka consumer not receiving`: verify `MQ_2_GROUP_ID`, broker port, and kafka container health.
-
----
-
-# 📌 Request bodies — decoding and validation
-
-The HTTP layer uses the standard library only. A handler decodes the body with
-`encoding/json` and calls the DTO's `Validate()`, which names every required
-field that is missing (`dto.CreateGameRequest.Validate`). The
-`binding:"required"` tags are kept only so Swagger marks those fields required;
-business rules stay in the domain (`game.Validate`).
-
----
-## 📋 gops Command Summary
-| Command              | Description                                          | Practical Use                             |
-|----------------------|------------------------------------------------------|-------------------------------------------|
-| `gops`               | List all running Go processes (PID, name, Go version) | See which Go services are running          |
-| `gops <pid>`         | Show general info about the process (binary, Go version, start time, args) | Quick check of a service’s details |
-| `gops stack <pid>`   | Get live goroutine stack trace                        | Debugging deadlocks or stuck goroutines    |
-| `gops memstats <pid>`| Show memory & GC stats (heap, allocs, frees, pause time) | Monitor memory and garbage collector   |
-| `gops gc <pid>`      | Trigger garbage collection manually                   | Test GC behavior or free memory            |
-| `gops ports <pid>`   | Show TCP/UDP ports the process has opened             | Find which port a service is listening on  |
-| `gops stats <pid>`   | Display runtime stats (goroutines, threads, uptime, CPU usage) | Live monitoring of a program        |
-| `gops signal <pid> <signal>` | Send special signal (`quit`, `stack`, `gc`)   | Get debug info without killing the process |
-| `gops help`          | Show full list of commands                           | Quick reference                            |
-
-
-# 📝 Memory Leak Checklist with `gops memstats <PID>`
-
-| فیلد              | سالم (✅)                                           | مشکوک/Leak (⚠️)                                  | چرا مهمه؟                                 |
-|-------------------|-----------------------------------------------------|--------------------------------------------------|-------------------------------------------|
-| **alloc / heap-alloc** | مقدار ثابت یا نوسان منطقی (مثلاً ۱۰–۱۰۰MB)         | رشد مداوم بدون کاهش                               | میزان حافظه در حال استفاده روی heap       |
-| **total-alloc**   | نزدیک به `alloc` و رشد کند                          | خیلی بیشتر از `alloc` و دائماً در حال افزایش     | نشان می‌دهد حافظه‌ها بعداً آزاد می‌شوند   |
-| **heap-objects**  | نوسان بالا/پایین (مثلاً ۵k → ۱۰k → ۶k)             | رشد پیوسته (۵k → ۱۰۰k → ۱M ...)                  | شمار آبجکت‌های زنده روی heap              |
-| **num-gc**        | به‌مرور زیاد می‌شود با فاصله منطقی                  | خیلی زیاد (GC بیش‌فعال) یا خیلی کم (GC غیرفعال)  | سلامت چرخه جمع‌آوری زباله (GC)           |
-| **gc-pause-total**| پایین (µs یا چند ms)                               | بالا (ms تا s)                                   | وقفه زیاد یعنی فشار GC روی برنامه        |
-| **next-gc**       | فاصله منطقی با `heap-alloc` (مثلاً alloc=10MB, next=20MB) | همیشه نزدیک به alloc یا بی‌تغییر                 | زمان‌بندی مناسب اجرای GC                  |
-| **sys**           | معمولاً چند برابر alloc ولی نسبتاً ثابت             | رشد مداوم                                        | حافظه‌ای که از OS گرفته شده               |
-
-## تفسیر سریع
-- ✅ اگر `alloc` ثابت بماند یا نوسان داشته باشد → سالم
-- ⚠️ اگر `alloc` و `heap-objects` فقط بالا بروند و پایین نیایند → احتمال **memory leak**
-- ✅ اگر `total-alloc ≈ alloc` → آزادسازی حافظه درست کار می‌کند
-- ⚠️ اگر `total-alloc >> alloc` → حافظه‌ها برگشت داده نمی‌شوند
-- ✅ `gc-pause-total` کم → GC سالم و سبک
-- ⚠️ `gc-pause-total` زیاد → GC می‌تواند latency ایجاد کند
----
+## The commands
+
+`make help` lists them all. The ones of every day:
+
+| Command | Does |
+|---|---|
+| `make run` | migrates, then runs the api and the worker; alone: `make run-api`, `make run-worker` |
+| `make format` | formats the code and tidies `go.mod` |
+| `make check` | everything a commit must pass; the git hook runs it |
+| `make test-integration` | tries the SQL on a throwaway Postgres |
+| `make swag` | writes the Swagger documentation from the annotations |
+| `make vuln` | looks for known vulnerabilities |
+| `make docker-up`, `make docker-down` | starts and stops the local stack |
+| `make reset-docker` | **deletes the data** of the local stack and starts it again |
+
+## When something does not work
+
+| | |
+|---|---|
+| the app ends as it starts | its last line says why; the table is in ARCHITECTURE §3.1 |
+| `port is already allocated` in `make docker-up` | another project uses it: another `BASE_PORT` in the `Makefile`, 4000 for instance, and the ports in `.env` (Postgres + 1, Redis + 4, Kafka + 7) |
+| `401` | the token is missing, or an hour old: log in again |
+| `429` | more than 2 requests a second |
+| a job does not run | `APP_IS_MASTER=true` in `.env` |
+| an event is not read | is the worker running? Its log says why a message failed; one that failed three times is in `<topic>.dlt` |
+| `make check` says not formatted | `make format`, then stage |
+| the commit is refused | a Go file is not staged, or `make check` is not green |

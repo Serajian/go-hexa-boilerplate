@@ -2,7 +2,7 @@
 # a consumer, here or in another service, learns a topic and its messages.
 # Each channel's address is the default of its config key; a stage may rename
 # the topic through that key without changing this contract. A new topic adds
-# its config key (internal/config/cfg_mq.go) and a channel here, in the same
+# its config key (internal/config/mq_config.go) and a channel here, in the same
 # change (CONVENTION §5, WORKFLOW F).
 asyncapi: 3.0.0
 
