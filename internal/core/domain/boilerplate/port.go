@@ -39,3 +39,11 @@ type DrivenTracer interface {
 	// well formed, a new one otherwise.
 	Start(ctx context.Context, incoming string) (context.Context, string)
 }
+
+// DrivenDeadLetters holds the messages the app failed to handle.
+type DrivenDeadLetters interface {
+	// Replay goes once through the messages that arrived since the last call.
+	// It hands the app again each one again answers true for, and passes over
+	// the others for good.
+	Replay(ctx context.Context, again func(DeadLetter) bool) error
+}

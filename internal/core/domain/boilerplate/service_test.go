@@ -20,7 +20,7 @@ func (s *spyLimiter) Allow(_ context.Context, key string) bool {
 }
 
 func newService(l boilerplate.DrivenRateLimiter) *boilerplate.Service {
-	return boilerplate.NewService(nil, nil, l, nil, nil)
+	return boilerplate.NewService(nil, nil, l, nil, nil, nil)
 }
 
 func TestAdmitLetsAClientInWhileTheLimiterAllows(t *testing.T) {
@@ -109,7 +109,7 @@ func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
 	cause := errors.New("connection refused")
 	failure := boilerplate.ErrRateLimited.Wrap(cause) // any errs value with a cause
 
-	boilerplate.NewService(nil, nil, nil, log, nil).
+	boilerplate.NewService(nil, nil, nil, log, nil, nil).
 		ReportFailure(context.Background(), "GET /api/v1/games/:id", failure)
 
 	if len(log.errors) != 1 {
@@ -138,7 +138,7 @@ func TestStartTraceHandsTheIncomingIDToTheTracer(t *testing.T) {
 	t.Parallel()
 	spy := &spyTracer{}
 
-	ctx, id := boilerplate.NewService(nil, nil, nil, nil, spy).
+	ctx, id := boilerplate.NewService(nil, nil, nil, nil, spy, nil).
 		StartTrace(context.Background(), "upstream-42")
 
 	if len(spy.incoming) != 1 || spy.incoming[0] != "upstream-42" {
@@ -167,7 +167,7 @@ func TestHCIsHealthyWhenEveryDependencyAnswers(t *testing.T) {
 	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
 		stubChecker{name: "POSTGRES"},
 		stubChecker{name: "KAFKA"},
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 
 	healthy, got := svc.HC(context.Background())
 
@@ -186,7 +186,7 @@ func TestHCIsUnhealthyWhenOneDependencyFails(t *testing.T) {
 	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
 		stubChecker{name: "POSTGRES"},
 		stubChecker{name: "KAFKA", err: errors.New("no broker")},
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 
 	healthy, got := svc.HC(context.Background())
 
@@ -207,7 +207,7 @@ func (c *flakyChecker) Check(_ context.Context) error { return c.err }
 func TestStartedStaysFalseUntilEveryDependencyHasAnswered(t *testing.T) {
 	t.Parallel()
 	db := &flakyChecker{err: errors.New("connection refused")}
-	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil)
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil, nil)
 
 	if svc.Started(context.Background()) {
 		t.Fatal("Started = true while the database is down, want false")
@@ -221,7 +221,7 @@ func TestStartedStaysFalseUntilEveryDependencyHasAnswered(t *testing.T) {
 func TestStartedStaysTrueWhenADependencyFailsLater(t *testing.T) {
 	t.Parallel()
 	db := &flakyChecker{}
-	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil)
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{db}, nil, nil, nil, nil, nil)
 	_ = svc.Started(context.Background())
 
 	db.err = errors.New("connection refused")
@@ -235,7 +235,7 @@ func TestReadyIsFalseOnceDrainingEvenWithEveryDependencyUp(t *testing.T) {
 	t.Parallel()
 	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
 		stubChecker{name: "POSTGRES"},
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 	if ready, _ := svc.Ready(context.Background()); !ready {
 		t.Fatal("Ready = false before draining with the database up, want true")
 	}
@@ -248,5 +248,72 @@ func TestReadyIsFalseOnceDrainingEvenWithEveryDependencyUp(t *testing.T) {
 	}
 	if got["APP"] != "shutting down" {
 		t.Errorf("statuses = %v, want APP \"shutting down\"", got)
+	}
+}
+
+// spyDeadLetters holds one dead letter and records whether it was replayed.
+type spyDeadLetters struct {
+	letter   boilerplate.DeadLetter
+	err      error
+	replayed bool
+}
+
+func (s *spyDeadLetters) Replay(_ context.Context, again func(boilerplate.DeadLetter) bool) error {
+	s.replayed = again(s.letter)
+	return s.err
+}
+
+func TestReplayDeadLettersReportsAMessageThatFailsAgainAndGivesUpAfterThreeReplays(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name               string
+		replays            int
+		replayed, reported bool
+	}{
+		{name: "never replayed", replays: 0, replayed: true, reported: false},
+		{name: "failed again once", replays: 1, replayed: true, reported: true},
+		{name: "failed again twice", replays: 2, replayed: true, reported: true},
+		{name: "failed again three times", replays: 3, replayed: false, reported: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log := &spyLog{}
+			spy := &spyDeadLetters{letter: boilerplate.DeadLetter{
+				ID: "game.created.dlt/0/7", Cause: "cannot handle", Replays: tc.replays,
+			}}
+
+			err := boilerplate.NewService(nil, nil, nil, log, nil, spy).
+				ReplayDeadLetters(context.Background())
+			if err != nil {
+				t.Fatalf("ReplayDeadLetters = %v, want nil", err)
+			}
+
+			if spy.replayed != tc.replayed {
+				t.Errorf("replayed = %t, want %t", spy.replayed, tc.replayed)
+			}
+			if reported := len(log.errors) == 1; reported != tc.reported {
+				t.Fatalf("logged %d error lines, want one: %t", len(log.errors), tc.reported)
+			}
+			if !tc.reported {
+				return
+			}
+			line := log.errors[0].keyVals
+			if field(line, "dead_letter") != spy.letter.ID ||
+				field(line, "error") != spy.letter.Cause {
+				t.Errorf("logged %v, want where the message waits and why it failed", line)
+			}
+		})
+	}
+}
+
+func TestReplayDeadLettersFailsWhenTheMessagesCannotBeRead(t *testing.T) {
+	t.Parallel()
+	spy := &spyDeadLetters{err: boilerplate.ErrDeadLetters}
+
+	err := boilerplate.NewService(nil, nil, nil, &spyLog{}, nil, spy).
+		ReplayDeadLetters(context.Background())
+	if !errors.Is(err, boilerplate.ErrDeadLetters) {
+		t.Errorf("ReplayDeadLetters = %v, want %v", err, boilerplate.ErrDeadLetters)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
@@ -17,7 +18,7 @@ type KafkaProducerConfig struct {
 	Name    string // Logical name of the producer
 	Port    int    // Kafka broker port
 	Address string // Kafka broker host or IP
-	Source  string // the service name, sent as the "source" metadata
+	Source  string // the service name, sent in the "source" header
 }
 
 // KafkaProducer sends messages to Kafka with Sarama's SyncProducer.
@@ -40,7 +41,10 @@ func (p *KafkaProducer) Connect(ctx context.Context) error {
 	cfg.Version = sarama.V3_9_0_0
 
 	// 2. Producer acknowledgment settings
-	cfg.Producer.RequiredAcks = sarama.WaitForAll // Wait for all replicas to ack
+	// Wait for every in-sync replica. That is only as safe as the topic's
+	// min.insync.replicas: with the default of 1 it is no safer than one ack.
+	// Run production topics with replication factor 3 and min.insync.replicas=2.
+	cfg.Producer.RequiredAcks = sarama.WaitForAll
 
 	// 3. Partition strategy
 	cfg.Producer.Partitioner = sarama.NewHashPartitioner // Distribute evenly across partitions by hash key
@@ -92,44 +96,70 @@ func (p *KafkaProducer) Produce(
 		Topic: topic,
 		Value: buildValueEncoder(msg), // Encode message as bytes
 		Headers: []sarama.RecordHeader{
-			{
-				Key:   []byte(traceid.KafkaHeader),
-				Value: []byte(traceid.Get(ctx)),
-			},
-			{
-				Key:   []byte("content-type"),
-				Value: []byte("application/json"),
-			},
-		},
-		Metadata: map[string]string{
-			"source": p.Config.Source,
+			{Key: []byte(traceid.KafkaHeader), Value: []byte(traceid.Get(ctx))},
+			{Key: []byte(headerContentType), Value: []byte("application/json")},
+			{Key: []byte(headerSource), Value: []byte(p.Config.Source)},
 		},
 		Partition: -1,
 	}
 	if key != "" {
 		message.Key = sarama.StringEncoder(key)
 	}
+	return p.send(ctx, message)
+}
 
-	// Send the message synchronously and capture partition/offset
-	partition, offset, err := p.Producer.SendMessage(message)
-	if err != nil {
-		p.Log.Error(
-			ctx,
-			"failed produce message",
-			"partition",
-			partition,
-			"offset",
-			offset,
-			"err",
-			err,
-			"topic",
-			topic,
-			"key",
-			key,
-		)
+// DeadLetter copies msg, which the app failed to handle, to its topic's
+// dead-letter topic with its key, value and headers, and adds why and where it
+// failed, so it can be inspected and replayed.
+func (p *KafkaProducer) DeadLetter(
+	ctx context.Context,
+	msg *sarama.ConsumerMessage,
+	cause error,
+) error {
+	headers := make([]sarama.RecordHeader, 0, len(msg.Headers)+4)
+	for _, h := range msg.Headers {
+		headers = append(headers, *h)
+	}
+	headers = append(
+		headers,
+		sarama.RecordHeader{Key: []byte(headerDLTError), Value: []byte(cause.Error())},
+		sarama.RecordHeader{Key: []byte(headerDLTTopic), Value: []byte(msg.Topic)},
+		sarama.RecordHeader{
+			Key:   []byte(headerDLTPartition),
+			Value: []byte(strconv.Itoa(int(msg.Partition))),
+		},
+		sarama.RecordHeader{
+			Key:   []byte(headerDLTOffset),
+			Value: []byte(strconv.FormatInt(msg.Offset, 10)),
+		},
+	)
+	return p.send(ctx, forward(msg, msg.Topic+deadLetterSuffix, headers))
+}
+
+// forward is msg's key and value, sent again to topic with headers.
+func forward(
+	msg *sarama.ConsumerMessage,
+	topic string,
+	headers []sarama.RecordHeader,
+) *sarama.ProducerMessage {
+	message := &sarama.ProducerMessage{
+		Topic:     topic,
+		Value:     sarama.ByteEncoder(msg.Value),
+		Headers:   headers,
+		Partition: -1,
+	}
+	if len(msg.Key) > 0 { // a nil key keeps the partitioner free to pick any partition
+		message.Key = sarama.ByteEncoder(msg.Key)
+	}
+	return message
+}
+
+// send writes message and waits for the brokers to store it.
+func (p *KafkaProducer) send(ctx context.Context, message *sarama.ProducerMessage) error {
+	if _, _, err := p.Producer.SendMessage(message); err != nil {
+		p.Log.Error(ctx, "failed produce message", "topic", message.Topic, "err", err)
 		return fmt.Errorf("failed to produce message: %w", err)
 	}
-
 	return nil
 }
 

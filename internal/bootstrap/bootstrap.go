@@ -27,6 +27,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/deadletters"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameevents"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
@@ -51,6 +52,7 @@ type App struct {
 	rateLimiter *registry.RateLimiterRegistry
 	messaging   *registry.MessagingRegistry
 	consumer    *messaging.KafkaConsumer
+	deadLetters *messaging.KafkaProducer // takes the messages the consumer fails to handle
 	messages    *messaging.Router
 	scheduler   *scheduler.Scheduler
 }
@@ -99,6 +101,11 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	if app.consumer, err = mRegistry.KafkaConsumer(); err != nil {
 		return nil, err
 	}
+	if app.deadLetters, err = mRegistry.KafkaProducer(); err != nil {
+		return nil, err
+	}
+	// its routes come last, in step 12; until then it is empty
+	app.messages = messaging.NewRouter()
 
 	// 5) initialize driven repository adapters
 	if app.repo, err = app.initDrivenRepositoryAdapters(ctx); err != nil {
@@ -138,13 +145,13 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	if err != nil {
 		return nil, err
 	}
-	if err = jobs.New(app.driving.Health, app.driving.Tracing).Register(sched); err != nil {
+	j := jobs.New(app.driving.Health, app.driving.DeadLetters, app.driving.Tracing)
+	if err = j.Register(sched); err != nil {
 		return nil, err
 	}
 	app.scheduler = sched
 
-	// 12) initialize the message router; the consumer reads the topics it routes
-	app.messages = messaging.NewRouter()
+	// 12) register the message handlers; the consumer reads the topics they route
 	messageconsumer.Register(app.messages, app.driving, messageconsumer.Topics{
 		Game: event.GameTopics(cfg.Topics.Game),
 	})
@@ -186,6 +193,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publis
 			producer,
 			publisher.GameTopics(app.cfg.Topics.Game),
 		),
+		DeadLetters: publisher.NewBoilerplateDeadLetters(producer, app.messages.Topics),
 	}, nil
 }
 
@@ -219,18 +227,20 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 		app.limiter.Boilerplate,
 		logging.New(app.log),
 		tracingadapter.Tracer{},
+		app.publisher.DeadLetters,
 	)
 	gameService := game.NewService(app.repo.Game, app.publisher.Game, logging.New(app.log))
 
 	app.log.Info(ctx, "use cases initialized")
 
 	return &driving.Container{
-		Health:     health.New(boilerplateService),
-		Monitoring: monitoring.New(boilerplateService),
-		GameAdmin:  gameadmin.New(gameService),
-		GameEvents: gameevents.New(gameService),
-		RateLimit:  ratelimit.New(boilerplateService),
-		Tracing:    tracing.New(boilerplateService),
+		Health:      health.New(boilerplateService),
+		Monitoring:  monitoring.New(boilerplateService),
+		GameAdmin:   gameadmin.New(gameService),
+		GameEvents:  gameevents.New(gameService),
+		RateLimit:   ratelimit.New(boilerplateService),
+		Tracing:     tracing.New(boilerplateService),
+		DeadLetters: deadletters.New(boilerplateService),
 	}
 }
 
@@ -245,7 +255,7 @@ func (app *App) Run(ctx context.Context) error {
 		[]component{
 			{name: "http server", run: app.httpServer.Start, stop: app.stopHTTP},
 			{name: "kafka consumer", run: func(ctx context.Context) error {
-				return app.consumer.Consume(ctx, app.messages)
+				return app.consumer.Consume(ctx, app.messages, app.deadLetters)
 			}},
 			{name: "scheduler", run: func(ctx context.Context) error {
 				app.scheduler.Start(ctx)

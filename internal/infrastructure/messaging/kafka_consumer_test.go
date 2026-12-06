@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 
@@ -14,10 +15,11 @@ import (
 // fakeSession records the offsets it is asked to mark.
 type fakeSession struct {
 	sarama.ConsumerGroupSession
+	ctx    context.Context
 	marked []int64
 }
 
-func (s *fakeSession) Context() context.Context { return context.Background() }
+func (s *fakeSession) Context() context.Context { return s.ctx }
 
 func (s *fakeSession) MarkMessage(msg *sarama.ConsumerMessage, _ string) {
 	s.marked = append(s.marked, msg.Offset)
@@ -31,34 +33,168 @@ type fakeClaim struct {
 
 func (c fakeClaim) Messages() <-chan *sarama.ConsumerMessage { return c.msgs }
 
-func TestConsumeClaimRoutesEveryMessageAndMarksItEvenWhenHandlingFails(t *testing.T) {
-	t.Parallel()
-	msgs := make(chan *sarama.ConsumerMessage, 2)
-	msgs <- &sarama.ConsumerMessage{
-		Topic: "t", Offset: 1, Value: []byte("bad"),
-		Headers: []*sarama.RecordHeader{{Key: []byte("trace_id"), Value: []byte("up-1")}},
+// spyDeadLetters records the offsets and causes it is given and returns err.
+type spyDeadLetters struct {
+	err     error
+	offsets []int64
+	causes  []error
+}
+
+func (d *spyDeadLetters) DeadLetter(
+	_ context.Context,
+	msg *sarama.ConsumerMessage,
+	cause error,
+) error {
+	d.offsets = append(d.offsets, msg.Offset)
+	d.causes = append(d.causes, cause)
+	return d.err
+}
+
+// claimOf returns a closed claim holding one message per value, at offsets
+// 1, 2, ... on topic "t".
+func claimOf(values ...string) fakeClaim {
+	msgs := make(chan *sarama.ConsumerMessage, len(values))
+	for i, v := range values {
+		msgs <- &sarama.ConsumerMessage{Topic: "t", Offset: int64(i + 1), Value: []byte(v)}
 	}
-	msgs <- &sarama.ConsumerMessage{Topic: "t", Offset: 2, Value: []byte("ok")}
 	close(msgs)
-	var traces []string
+	return fakeClaim{msgs: msgs}
+}
+
+// handlerOn returns a handler for "t" that counts its calls by value and fails
+// for "bad" and panics for "panic".
+func handlerOn(calls map[string]int) *Router {
 	router := NewRouter()
-	router.Handle("t", func(_ context.Context, _, value []byte, headers map[string]string) error {
-		traces = append(traces, headers["trace_id"])
-		if string(value) == "bad" {
-			return errors.New("cannot handle")
+	router.Handle("t", func(_ context.Context, _, value []byte, _ map[string]string) error {
+		calls[string(value)]++
+		switch string(value) {
+		case "bad":
+			return errCannotHandle
+		case "panic":
+			panic("boom")
 		}
 		return nil
 	})
-	h := groupHandler{log: logger.Nop(), router: router}
-	session := &fakeSession{}
+	return router
+}
 
-	if err := h.ConsumeClaim(session, fakeClaim{msgs: msgs}); err != nil {
+var errCannotHandle = errors.New("cannot handle")
+
+func TestConsumeClaimRetriesAFailingMessageThenDeadLettersAndMarksIt(t *testing.T) {
+	t.Parallel()
+	calls := map[string]int{}
+	dlt := &spyDeadLetters{}
+	h := groupHandler{log: logger.Nop(), router: handlerOn(calls), deadLetters: dlt}
+	session := &fakeSession{ctx: context.Background()}
+
+	if err := h.ConsumeClaim(session, claimOf("bad", "ok")); err != nil {
 		t.Fatalf("ConsumeClaim returned error %v", err)
 	}
-	if !slices.Equal(traces, []string{"up-1", ""}) {
-		t.Errorf("handled with trace headers %q, want [up-1 \"\"]", traces)
+	if calls["bad"] != handleAttempts {
+		t.Errorf("failing message handled %d times, want %d", calls["bad"], handleAttempts)
+	}
+	if !slices.Equal(dlt.offsets, []int64{1}) || !errors.Is(dlt.causes[0], errCannotHandle) {
+		t.Errorf(
+			"dead-lettered offsets %v causes %v, want [1] with the handler's error",
+			dlt.offsets,
+			dlt.causes,
+		)
 	}
 	if !slices.Equal(session.marked, []int64{1, 2}) {
-		t.Errorf("marked offsets %v, want [1 2]: a failed message is marked too", session.marked)
+		t.Errorf("marked offsets %v, want [1 2]", session.marked)
+	}
+}
+
+func TestConsumeClaimDeadLettersAPanickingHandlerInsteadOfCrashing(t *testing.T) {
+	t.Parallel()
+	calls := map[string]int{}
+	dlt := &spyDeadLetters{}
+	h := groupHandler{log: logger.Nop(), router: handlerOn(calls), deadLetters: dlt}
+	session := &fakeSession{ctx: context.Background()}
+
+	if err := h.ConsumeClaim(session, claimOf("panic")); err != nil {
+		t.Fatalf("ConsumeClaim returned error %v", err)
+	}
+	if !slices.Equal(dlt.offsets, []int64{1}) || !slices.Equal(session.marked, []int64{1}) {
+		t.Errorf("dead-lettered %v marked %v, want [1] and [1]", dlt.offsets, session.marked)
+	}
+}
+
+func TestConsumeClaimStopsWithoutMarkingWhenTheDeadLetterWriteFails(t *testing.T) {
+	t.Parallel()
+	down := errors.New("no broker")
+	calls := map[string]int{}
+	h := groupHandler{
+		log:         logger.Nop(),
+		router:      handlerOn(calls),
+		deadLetters: &spyDeadLetters{err: down},
+	}
+	session := &fakeSession{ctx: context.Background()}
+
+	err := h.ConsumeClaim(session, claimOf("ok", "bad", "ok"))
+	if !errors.Is(err, down) {
+		t.Errorf("ConsumeClaim returned %v, want the dead-letter error", err)
+	}
+	if !slices.Equal(session.marked, []int64{1}) {
+		t.Errorf(
+			"marked offsets %v, want [1]: the failed message and the ones after it are read again",
+			session.marked,
+		)
+	}
+	if calls["ok"] != 1 {
+		t.Errorf(
+			"message after the failed one handled %d times, want only the first one",
+			calls["ok"],
+		)
+	}
+}
+
+func TestConsumeClaimStopsWithoutDeadLetteringWhenTheSessionEndsBetweenTries(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	calls := map[string]int{}
+	dlt := &spyDeadLetters{}
+	h := groupHandler{
+		log:         logger.Nop(),
+		router:      handlerOn(calls),
+		deadLetters: dlt,
+		backoff:     time.Hour,
+	}
+	session := &fakeSession{ctx: ctx}
+
+	if err := h.ConsumeClaim(session, claimOf("bad")); !errors.Is(err, context.Canceled) {
+		t.Errorf("ConsumeClaim returned %v, want context.Canceled", err)
+	}
+	if calls["bad"] != 1 || len(dlt.offsets) != 0 || len(session.marked) != 0 {
+		t.Errorf("handled %d times, dead-lettered %v, marked %v; want 1, none, none",
+			calls["bad"], dlt.offsets, session.marked)
+	}
+}
+
+func TestConsumeClaimHandsTheMessageHeadersToTheHandler(t *testing.T) {
+	t.Parallel()
+	msgs := make(chan *sarama.ConsumerMessage, 1)
+	msgs <- &sarama.ConsumerMessage{
+		Topic:   "t",
+		Headers: []*sarama.RecordHeader{{Key: []byte("trace_id"), Value: []byte("up-1")}},
+	}
+	close(msgs)
+	var trace string
+	router := NewRouter()
+	router.Handle("t", func(_ context.Context, _, _ []byte, headers map[string]string) error {
+		trace = headers["trace_id"]
+		return nil
+	})
+	h := groupHandler{log: logger.Nop(), router: router}
+
+	if err := h.ConsumeClaim(
+		&fakeSession{ctx: context.Background()},
+		fakeClaim{msgs: msgs},
+	); err != nil {
+		t.Fatalf("ConsumeClaim returned error %v", err)
+	}
+	if trace != "up-1" {
+		t.Errorf("handler got trace_id %q, want up-1", trace)
 	}
 }

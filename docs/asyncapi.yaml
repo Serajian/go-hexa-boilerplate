@@ -12,7 +12,7 @@ info:
   description: |
     Messages are JSON, keyed by the id of the entity they describe, so the
     events of one entity stay in order on one partition. Every message carries
-    a trace_id header. Fields are only ever added, never renamed or retyped;
+    a trace_id and a source header. Fields are only ever added, never renamed or retyped;
     a consumer ignores fields it does not know.
 
 servers:
@@ -28,6 +28,15 @@ channels:
     messages:
       gameCreated:
         $ref: '#/components/messages/GameCreated'
+  gameCreatedDeadLetter:
+    address: game.created.dlt # the consumed topic + ".dlt"
+    description: |
+      The game.created messages the consumer failed to handle, kept as long as
+      the topic's retention. A job copies each one back to game.created, with a
+      dlt.replays header, up to three times; then it stays here.
+    messages:
+      gameCreatedDeadLetter:
+        $ref: '#/components/messages/GameCreatedDeadLetter'
 
 operations:
   publishGameCreated:
@@ -44,10 +53,17 @@ operations:
     summary: The game events use case announces the game (the example consumer).
     description: |
       Read in the consumer group MQ_2_GROUP_ID. Delivery is at least once, so
-      handling is safe to repeat; a message that cannot be handled is logged
-      and skipped.
+      handling is safe to repeat. A message that cannot be handled is tried
+      three times, then copied to game.created.dlt and skipped.
     messages:
       - $ref: '#/channels/gameCreated/messages/gameCreated'
+  sendGameCreatedDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/gameCreatedDeadLetter'
+    summary: The consumer copies here every game.created message it failed to handle.
+    messages:
+      - $ref: '#/channels/gameCreatedDeadLetter/messages/gameCreatedDeadLetter'
 
 components:
   messages:
@@ -61,6 +77,43 @@ components:
           trace_id:
             type: string
             description: the trace of the request that created the game
+          source:
+            type: string
+            description: the service that sent it (APP_NAME)
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: the game id, in decimal
+      payload:
+        $ref: '#/components/schemas/Game'
+    GameCreatedDeadLetter:
+      name: GameCreatedDeadLetter
+      title: A game.created message that was not handled
+      contentType: application/json
+      description: The original key, value and headers, plus where and why it failed.
+      headers:
+        type: object
+        properties:
+          trace_id:
+            type: string
+          source:
+            type: string
+          dlt.error:
+            type: string
+            description: the last error of the handler
+          dlt.topic:
+            type: string
+            description: the topic it was read from
+          dlt.partition:
+            type: string
+            description: the partition it was read from, in decimal
+          dlt.offset:
+            type: string
+            description: its offset there, in decimal
+          dlt.replays:
+            type: string
+            description: how many times it was replayed, in decimal; absent before the first
       bindings:
         kafka:
           key:

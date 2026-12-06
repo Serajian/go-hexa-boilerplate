@@ -13,6 +13,7 @@ type Repository struct {
 type Publisher struct {
 	Boilerplate boilerplate.DrivenHealthChecker // the message queue
 	Game        game.DrivenEventPublisher
+	DeadLetters boilerplate.DrivenDeadLetters // the messages the app failed to handle
 }
 
 type MetricCollector struct {

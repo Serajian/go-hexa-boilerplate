@@ -8,12 +8,18 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
 )
 
+// maxReplays is how many times a message the app failed to handle is handed to
+// it again before it is left alone: without an end, the messages it can never
+// handle would keep it from the ones it can.
+const maxReplays = 3
+
 type Service struct {
-	checkers []DrivenHealthChecker
-	metric   DrivenMetricCollector
-	limiter  DrivenRateLimiter
-	log      DrivenLogger
-	tracer   DrivenTracer
+	checkers    []DrivenHealthChecker
+	metric      DrivenMetricCollector
+	limiter     DrivenRateLimiter
+	log         DrivenLogger
+	tracer      DrivenTracer
+	deadLetters DrivenDeadLetters
 
 	// started is set once every dependency has answered; draining once the
 	// shutdown begins. Probes read them on other goroutines, hence atomic.
@@ -27,13 +33,15 @@ func NewService(
 	l DrivenRateLimiter,
 	log DrivenLogger,
 	tracer DrivenTracer,
+	deadLetters DrivenDeadLetters,
 ) *Service {
 	return &Service{
-		checkers: checkers,
-		metric:   met,
-		limiter:  l,
-		log:      log,
-		tracer:   tracer,
+		checkers:    checkers,
+		metric:      met,
+		limiter:     l,
+		log:         log,
+		tracer:      tracer,
+		deadLetters: deadLetters,
 	}
 }
 
@@ -53,6 +61,22 @@ func (s *Service) ReportFailure(ctx context.Context, op string, err error) {
 		keyVals = append(keyVals, "stack", e.StackTrace())
 	}
 	s.log.Error(ctx, "operation failed", keyVals...)
+}
+
+// ReplayDeadLetters hands the app again the messages it failed to handle: what
+// broke them (a database that was down) may be over. One that fails again is
+// reported every time, and handed over maxReplays times at most.
+func (s *Service) ReplayDeadLetters(ctx context.Context) error {
+	return s.deadLetters.Replay(ctx, func(d DeadLetter) bool {
+		again := d.Replays < maxReplays
+		if d.Replays > 0 {
+			s.log.Error(ctx, "message failed again after replay",
+				"dead_letter", d.ID, "error", d.Cause, "replays", d.Replays, "replay_again", again)
+			// TODO: send an alert here too, once the app has somewhere to send
+			// one (mail, Slack, ...): a driven port, called with d.
+		}
+		return again
+	})
 }
 
 // Admit lets a request from clientIP through, or says why it may not pass.

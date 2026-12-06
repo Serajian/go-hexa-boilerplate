@@ -291,12 +291,35 @@ messageconsumer/
 - `Register(router, usecases, topics)` is the only list of handlers and wraps
   each in the middleware; `TraceID` first starts the trace from the
   `trace_id` header.
-- A message that cannot be handled (malformed payload, use case error)
-  returns an `errs` value; the consumer logs it and marks the message anyway.
-  Shortcut: no retry and no dead-letter topic yet.
-- Delivery is at least once — the consumer starts from the oldest offset, and
-  a committed offset means read, not processed — so a use case a message calls
-  must be safe to repeat. The group id (`MQ_2_GROUP_ID`) is this application's
+- A message that cannot be handled (malformed payload, use case error, a
+  panic) returns an `errs` value. The consumer tries it three times, waiting
+  longer each time, then copies it to its topic's dead-letter topic
+  (`<topic>.dlt`, with the original key, value and headers plus `dlt.error`,
+  `dlt.topic`, `dlt.partition`, `dlt.offset`) and marks it, so one bad message
+  never blocks its partition. A message is marked only once it is handled or
+  dead-lettered; when the dead-letter write fails, or the session ends between
+  tries, it stays unmarked and is read again after the group rejoins.
+- The `replay-dead-letters` job hands dead letters back to the app by itself:
+  every 10 minutes, on the master instance (`APP_IS_MASTER`), it copies what
+  reached the `.dlt` topics of the topics the app reads back to those topics,
+  as it was first sent, plus a `dlt.replays` header that counts the replays. A
+  message whose cause is over (a database that was down) is handled this time.
+  One that fails again is logged as "message failed again after replay", and
+  after 3 replays (`maxReplays` in the `boilerplate` domain) it is left in the
+  `.dlt` topic: replayed forever, the messages the app can never handle would
+  keep it from the others. The alert for it is a `TODO` at that log line.
+- A message left there is lost when the topic's retention ends (Kafka's default
+  is 7 days), so every consumed topic needs its `.dlt` topic, created with it
+  and with a retention long enough for someone to act (30 days, say); the local
+  broker creates topics on first use with the default, production brokers
+  usually do not. Prometheus shows every write to a `.dlt` topic as the alert
+  `KafkaDeadLetter` (`deployment/docker/prometheus/alerts.yml`).
+- A replayed message arrives after the ones sent since it failed, and every
+  group reading the topic gets it again: a consumer must not depend on the order
+  between messages of different moments (a fact event carries the whole entity).
+- Delivery is at least once — the consumer starts from the oldest offset, a
+  retry or a replay hands the same message again, and Sarama commits only
+  marked offsets — so a use case a message calls must be safe to repeat. The group id (`MQ_2_GROUP_ID`) is this application's
   identity; another service reading the same topic uses its own.
 
 Every topic, written or read, is named once — a config key per topic
@@ -346,6 +369,12 @@ dependency adds a checker; the service loops over them and does not change.
   `mq.KafkaProducer()`) and returns the error when it is missing, so a wrong
   config stops the start-up instead of failing a request. Registry getters never
   log `Fatal` and are not called per request.
+- The Kafka producer is idempotent and waits for every in-sync replica
+  (`acks=all`), which is only as safe as the topic's `min.insync.replicas`:
+  production topics run with replication factor 3 and
+  `min.insync.replicas=2`, or one ack is all a write gets. The local stack has
+  one broker, so 1 and 1. Every message carries `trace_id` and `source`
+  headers.
 - Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
 - SQL is written inline as `const query string`, with `$n` placeholders and
   `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`,

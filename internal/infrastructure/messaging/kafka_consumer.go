@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
@@ -42,7 +43,10 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	cfg.Consumer.Group.Rebalance.Retry.Backoff = 2 * time.Second // Backoff duration between retries
 
 	// 3. Offset commit settings
-	cfg.Consumer.Offsets.AutoCommit.Enable = true              // Enable automatic offset commits
+	// Sarama commits only the offsets the handler marked, and the handler
+	// marks a message once it is handled or dead-lettered, so an auto-commit
+	// never skips a message still being handled.
+	cfg.Consumer.Offsets.AutoCommit.Enable = true
 	cfg.Consumer.Offsets.AutoCommit.Interval = 1 * time.Second // Commit interval
 	cfg.Consumer.Offsets.Retry.Max = 3                         // Retry commit if it fails
 
@@ -59,15 +63,28 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	return nil
 }
 
+// deadLetters takes the messages the app failed to handle; KafkaProducer is one.
+type deadLetters interface {
+	DeadLetter(ctx context.Context, msg *sarama.ConsumerMessage, cause error) error
+}
+
 // Consume reads the topics router routes, handing every message to it, until
 // ctx is done, then returns nil; it returns an error only when consuming fails.
-// A handler's ctx also ends when its partition is handed to another member.
-func (c *KafkaConsumer) Consume(ctx context.Context, router *Router) error {
+// A message whose handler keeps failing goes to dlt. A handler's ctx also ends
+// when its partition is handed to another member.
+func (c *KafkaConsumer) Consume(ctx context.Context, router *Router, dlt deadLetters) error {
 	if c.Consumer == nil {
 		return errors.New("kafka group consumer not initialized")
 	}
 
-	h := groupHandler{log: c.Log, router: router}
+	// Close closes Errors(), which ends this goroutine.
+	go func() {
+		for err := range c.Consumer.Errors() {
+			c.Log.Error(ctx, "kafka consumer failed", "error", err)
+		}
+	}()
+
+	h := groupHandler{log: c.Log, router: router, deadLetters: dlt, backoff: retryBackoff}
 	for {
 		err := c.Consumer.Consume(ctx, router.Topics(), h)
 		select {
@@ -82,10 +99,13 @@ func (c *KafkaConsumer) Consume(ctx context.Context, router *Router) error {
 }
 
 // groupHandler is the Sarama side of Consume: it hands each message of a claim
-// to the router, then marks it.
+// to the router and marks it once it is handled or dead-lettered. Its fields
+// never change, so the claims of all partitions share it safely.
 type groupHandler struct {
-	log    *logger.Logger
-	router *Router
+	log         *logger.Logger
+	router      *Router
+	deadLetters deadLetters
+	backoff     time.Duration // wait before the second try; it doubles after each try
 }
 
 func (groupHandler) Setup(sarama.ConsumerGroupSession) error { return nil }
@@ -97,16 +117,68 @@ func (h groupHandler) ConsumeClaim(
 	claim sarama.ConsumerGroupClaim,
 ) error {
 	for msg := range claim.Messages() {
-		err := h.router.Dispatch(session.Context(), msg.Topic, msg.Key, msg.Value, headersOf(msg))
-		if err != nil {
-			// shortcut: a message that fails is logged and marked anyway, so it
-			// is never tried again; add retries and a dead-letter topic when a
-			// lost message matters.
-			h.log.Error(session.Context(), "message not handled", "topic", msg.Topic,
-				"partition", msg.Partition, "offset", msg.Offset, "error", err)
+		if err := h.handle(session.Context(), msg); err != nil {
+			// msg stays unmarked: returning ends the session, and msg is read
+			// again, by this member or another, once the group rejoins.
+			return err
 		}
 		session.MarkMessage(msg, "")
 	}
+	return nil
+}
+
+// handle tries msg handleAttempts times; when every try fails it copies msg to
+// the dead-letter topic. It returns an error only when msg must be read again:
+// ctx ended between tries, or the dead-letter write failed.
+func (h groupHandler) handle(ctx context.Context, msg *sarama.ConsumerMessage) error {
+	wait := h.backoff
+	for attempt := 1; ; attempt++ {
+		err := h.dispatch(ctx, msg)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err() // it may have failed only because ctx ended: never dead-letter it
+		}
+		if attempt == handleAttempts {
+			return h.deadLetter(ctx, msg, err)
+		}
+		h.log.Warn(ctx, "message not handled, retrying", "topic", msg.Topic,
+			"partition", msg.Partition, "offset", msg.Offset, "attempt", attempt, "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// dispatch hands msg to the router. A handler that panics fails like one that
+// returns an error, as in net/http, so one message cannot stop the app.
+func (h groupHandler) dispatch(ctx context.Context, msg *sarama.ConsumerMessage) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			h.log.Error(ctx, "message handler panicked", "topic", msg.Topic,
+				"panic", p, "stack", string(debug.Stack()))
+			err = fmt.Errorf("handler panicked: %v", p)
+		}
+	}()
+	return h.router.Dispatch(ctx, msg.Topic, msg.Key, msg.Value, headersOf(msg))
+}
+
+// deadLetter copies msg, which failed with cause, to the dead-letter topic.
+func (h groupHandler) deadLetter(
+	ctx context.Context,
+	msg *sarama.ConsumerMessage,
+	cause error,
+) error {
+	if err := h.deadLetters.DeadLetter(ctx, msg, cause); err != nil {
+		return fmt.Errorf("dead-letter %s/%d/%d: %w", msg.Topic, msg.Partition, msg.Offset, err)
+	}
+	// every message here is one the app did not handle: alert on this line
+	h.log.Error(ctx, "message sent to dead-letter topic", "topic", msg.Topic,
+		"partition", msg.Partition, "offset", msg.Offset, "error", cause)
 	return nil
 }
 

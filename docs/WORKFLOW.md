@@ -225,7 +225,10 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
      the handler's own interface. A new domain also adds its group to
      `Topics` and one line to `Register` in `consumer_handler.go`. The
      consumer subscribes to the router's `Topics()` by itself;
-   - contract: a `receive` operation on the channel in `docs/asyncapi.yaml`.
+   - contract: a `receive` operation on the channel in `docs/asyncapi.yaml`,
+     and a channel for its dead-letter topic `<topic>.dlt`, which is created
+     wherever the topic is, with a longer retention; the replay job and the
+     alert already cover it (CONVENTION §5).
 
 ## G. Add a technology
 

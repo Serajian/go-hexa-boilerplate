@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"maps"
 	"strconv"
 	"testing"
 	"time"
@@ -51,16 +52,37 @@ func (h stubHealth) Check(context.Context) (bool, map[string]string) {
 	return false, map[string]string{"postgres": "connection refused"}
 }
 
-func TestRegisterSchedulesTheHealthCheck(t *testing.T) {
+// stubDeadLetters answers Replay with err.
+type stubDeadLetters struct{ err error }
+
+func (d stubDeadLetters) Replay(context.Context) error { return d.err }
+
+func TestRegisterSchedulesEveryJob(t *testing.T) {
 	t.Parallel()
 	r := newSpyRegistrar()
 
-	if err := New(stubHealth{healthy: true}, &countingTracer{}).Register(r); err != nil {
+	err := New(stubHealth{healthy: true}, stubDeadLetters{}, &countingTracer{}).Register(r)
+	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
-	if r.every["health-check"] != healthCheckEvery {
-		t.Errorf("health-check every %v, want %v", r.every["health-check"], healthCheckEvery)
+	want := map[string]time.Duration{
+		"health-check":        healthCheckEvery,
+		"replay-dead-letters": replayDeadLettersEvery,
+	}
+	if !maps.Equal(r.every, want) {
+		t.Errorf("scheduled %v, want %v", r.every, want)
+	}
+}
+
+func TestReplayDeadLettersJobFailsWhenTheReplayDoes(t *testing.T) {
+	t.Parallel()
+	down := errors.New("no broker")
+	r := newSpyRegistrar()
+	_ = New(stubHealth{}, stubDeadLetters{err: down}, &countingTracer{}).Register(r)
+
+	if err := r.jobs["replay-dead-letters"](context.Background()); !errors.Is(err, down) {
+		t.Errorf("replay-dead-letters job = %v, want %v", err, down)
 	}
 }
 
@@ -78,7 +100,11 @@ func TestHealthCheckJob(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			r := newSpyRegistrar()
-			_ = New(stubHealth{healthy: tc.healthy}, &countingTracer{}).Register(r)
+			_ = New(
+				stubHealth{healthy: tc.healthy},
+				stubDeadLetters{},
+				&countingTracer{},
+			).Register(r)
 
 			err := r.jobs["health-check"](context.Background())
 
@@ -102,7 +128,7 @@ func TestEveryJobRunGetsItsOwnTraceID(t *testing.T) {
 	t.Parallel()
 	h := &ctxHealth{}
 	r := newSpyRegistrar()
-	_ = New(h, &countingTracer{}).Register(r)
+	_ = New(h, stubDeadLetters{}, &countingTracer{}).Register(r)
 
 	_ = r.jobs["health-check"](context.Background())
 	_ = r.jobs["health-check"](context.Background())

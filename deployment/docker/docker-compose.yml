@@ -146,6 +146,7 @@ services:
       - "host.docker.internal:host-gateway" # the app when it runs on the host
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ./volumes/prometheus:/prometheus
     logging: *logging
 
