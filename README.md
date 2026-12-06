@@ -93,8 +93,9 @@ curl -s http://localhost:2010/api/readyz
 ├── Makefile                          # دستورات build/test/lint/run و کارهای تکراری توسعه
 ├── README.md                         # توضیحات پروژه، نحوه اجرا، معماری، قراردادها
 ├── cmd
-│   └── server
-│       └── main.go                   # entrypoint: load config + bootstrap + start
+│   ├── api                           # HTTP
+│   ├── migrate                       # database tables
+│   └── worker                        # Kafka messages, scheduled jobs
 ├── config                            # کانفیگ‌ها و ENV parsing
 ├── deployment                        # فایل‌های دیپلوی/لوکال استک (Docker و observability)
 │   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
@@ -430,7 +431,7 @@ sequenceDiagram
 ````mermaid
 flowchart TD
 
-    subgraph Bootstrap [bootstrap.Initialize]
+    subgraph Bootstrap [bootstrap.API]
         B1["httpserver.NewRouter (http.ServeMux), Templates, Docs"]
         B1b["http.Register(router, use cases)"]
         B2["NewHTTPServerRegistry(handler=router)"]
@@ -521,7 +522,7 @@ If not → fix issues and re-commit.
 ## Troubleshooting
 
 - `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
-- `connection refused` on `/api/readyz`: check app process (`go run ./cmd/server`) and `APP_PORT` in `.env`.
+- `connection refused` on `/api/readyz`: check the api (`make run-api`) and `APP_PORT` in `.env`.
 - `swagger page is empty`: regenerate docs with `make swag` and restart app.
 - `migrate command not found`: install golang-migrate CLI first.
 - `Kafka consumer not receiving`: verify `MQ_2_GROUP_ID`, broker port, and kafka container health.

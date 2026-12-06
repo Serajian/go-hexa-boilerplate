@@ -1,4 +1,4 @@
-package main
+package bootstrap
 
 import (
 	"context"
@@ -8,27 +8,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/internal/bootstrap"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"
 )
 
-// @title BOILER API
-// @version 1.0
-// @description BOILER API documentation
-// @BasePath /api
-// @securityDefinitions.apikey BearerAuth
-// @in header
-// @name Authorization
-// @description "Bearer", a space, and the token that logging in gave
-func main() {
-	os.Exit(run())
-}
-
-// run returns the process exit code; it is the only place that decides the
-// process ends, so every deferred cleanup runs first.
-func run() int {
+// start is how every program in cmd begins: it reads the config, builds the
+// logger and calls run, whose ctx ends when the process is told to stop. It
+// returns the exit code for main to end the process with; nothing else ends
+// it, so every deferred cleanup runs first.
+func start(
+	program string,
+	run func(ctx context.Context, cfg *config.Config, log *logger.Logger) error,
+) int {
 	// Pin process clock to UTC so times round-trip cleanly through no-tz TIMESTAMP columns.
 	time.Local = time.UTC
 
@@ -57,20 +49,14 @@ func run() int {
 	}
 
 	log.Info(ctx,
-		appCfg.Name+"_main",
+		appCfg.Name+"_"+program,
 		"name", appCfg.Name,
 		"is_master", appCfg.IsMaster,
 		"stage", appCfg.Stage,
 	)
 
-	app, err := bootstrap.Initialize(ctx, cfg, log)
-	if err != nil {
-		log.Error(ctx, "bootstrap initialize", "error", err.Error())
-		return 1
-	}
-
-	if err := app.Run(ctx); err != nil {
-		log.Error(ctx, "application stopped with errors", "error", err.Error())
+	if err := run(ctx, cfg, log); err != nil {
+		log.Error(ctx, program+" stopped with errors", "error", err.Error())
 		return 1
 	}
 	return 0

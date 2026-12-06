@@ -14,9 +14,13 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
+	"github.com/golang-migrate/migrate/v4/source"
 	_ "github.com/golang-migrate/migrate/v4/source/file" // registers the file:// migration source
-	_ "github.com/lib/pq"                                // registers the postgres driver
+	"github.com/lib/pq"                                  // also registers the postgres driver
 )
+
+// undefinedTable is the code PostgreSQL refuses a query with when its table does not exist.
+const undefinedTable = "42P01"
 
 // PostgresConfig holds configuration settings for a PostgreSQL connection.
 type PostgresConfig struct {
@@ -117,6 +121,46 @@ func (p *Postgres) RunMigrations(ctx context.Context) error {
 
 	p.Log.Info(ctx, "finish sql migrations")
 
+	return nil
+}
+
+// CheckMigrated fails while the database misses a migration of the migrations
+// directory. One it has beyond them is fine: during a deploy the old copies of
+// the app keep running on a database the new one has already migrated.
+func (p *Postgres) CheckMigrated(ctx context.Context) error {
+	files, err := os.ReadDir("migrations")
+	if err != nil {
+		return fmt.Errorf("failed to read migrations directory: %w", err)
+	}
+	var newest uint
+	for _, file := range files {
+		if m, parseErr := source.Parse(file.Name()); parseErr == nil {
+			newest = max(newest, m.Version)
+		}
+	}
+
+	var version uint
+	var dirty bool
+	err = p.DB.QueryRowContext(ctx, `SELECT version, dirty FROM schema_migrations`).
+		Scan(&version, &dirty)
+	var pqErr *pq.Error
+	switch {
+	case errors.Is(err, sql.ErrNoRows), errors.As(err, &pqErr) && pqErr.Code == undefinedTable:
+		return errors.New("the database has no tables yet: run migrate first")
+	case err != nil:
+		return fmt.Errorf("failed to read the migration version: %w", err)
+	case dirty:
+		return fmt.Errorf(
+			"migration %d of the database failed half-way: repair it by hand",
+			version,
+		)
+	case version < newest:
+		return fmt.Errorf(
+			"the database is at migration %d and the app needs %d: run migrate first",
+			version,
+			newest,
+		)
+	}
 	return nil
 }
 

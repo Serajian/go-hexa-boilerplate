@@ -470,22 +470,37 @@ Adding anything that has a port touches exactly these places:
 
 ### Start-up and shutdown
 
-- `main` is the only place that ends the process: `os.Exit(run())`. Nothing else
-  calls `Fatal` or `os.Exit`; errors are returned up to `run`, so every deferred
+The app is three programs of one image, with one config:
+
+| Program | Does | Its part of the wiring |
+|---|---|---|
+| `cmd/migrate` | brings the database tables up to date and ends | `bootstrap/migrate.go` |
+| `cmd/api` | answers HTTP, probes and metrics included | `bootstrap/api.go` |
+| `cmd/worker` | handles Kafka messages and runs the scheduled jobs; it has no port, and when it breaks it exits, to be started again | `bootstrap/worker.go` |
+
+A deploy runs `migrate` first. The api and the worker never migrate: they refuse
+to start while the database misses a migration they were built with. A database
+that is ahead of them is fine, since during a deploy the old copies are still
+running.
+
+- A `main` is one line, `os.Exit(bootstrap.API())`, and the only place that ends
+  the process. Nothing else calls `Fatal` or `os.Exit`; errors are returned up to
+  `start` (`bootstrap/process.go`), how every program begins, so every deferred
   cleanup runs.
-- `bootstrap.Initialize` builds everything; when it fails it closes what it had
-  already opened.
-- `App.Run(ctx)` starts the components that take work in — the HTTP server, the
-  Kafka consumer, the scheduler, the cache invalidation listener — and blocks
+- `initialize` (`bootstrap/bootstrap.go`) builds what the api and the worker
+  share; when it fails it closes what it had already opened.
+- `App.run(ctx, components...)` starts the components that take work in — the
+  api's HTTP server, the worker's Kafka consumer and scheduler, the cache
+  invalidation listener of both — and blocks
   until SIGINT/SIGTERM or until one of them fails, returns or panics. Either way
-  the whole app shuts down, in this order, within `HTTP_SERVER_TIMEOUT_SHUTDOWN`:
+  the whole program shuts down, in this order, within `HTTP_SERVER_TIMEOUT_SHUTDOWN`:
   1. stop taking work in and wait for the work in flight (requests, messages,
      running jobs);
   2. then close what that work uses: producers, cache, databases.
 
   A second signal kills the process at once.
 - A new long-running component (a second consumer, a gRPC server) is added to
-  the `component` list in `Run`: its `run` blocks until ctx is done (or its
+  the components its program passes to `run`: its `run` blocks until ctx is done (or its
   `stop` is called) and then returns nil. A new resource that must be released
   is added to `closers`, in closing order.
 
@@ -496,7 +511,7 @@ Everything under `internal/` returns errors of one package: `internal/errs`.
 Go errors (`errors.New`, `fmt.Errorf("...: %w", err)`, exported sentinels), and
 the adapter that calls them wraps them onto a domain error. Start-up and
 shutdown are the other exception: bootstrap, its lifecycle and the adapter
-constructors it calls return plain errors too — they end in `main`'s log and stop
+constructors it calls return plain errors too — they end in the program's log and stop
 the process, and never reach a client.
 
 An `*errs.Error` carries:
@@ -545,8 +560,8 @@ Two kinds of value, two places:
 | fixed in code (tuning, keys, defaults) | `const.go` beside the package that uses it | `cacher/const.go` (ristretto sizes, TTL tiers, invalidation keys), `ratelimiter/const.go` |
 
 - `internal/config` is the only package that reads the environment, and only when
-  `main` calls `config.Load()`: there is no `init()` and no package-level state.
-  `main` passes the `*config.Config` to `bootstrap.Initialize`, which hands each
+  a program starts (`bootstrap/process.go` calls `config.Load()`): there is no
+  `init()` and no package-level state. Bootstrap hands each
   constructor the part it needs (`cfg.Databases`, `cfg.App.Timezone`, …). Nothing
   else reaches for config.
 - A `cfg_<area>.go` holds the `<Area>Config` struct and its
@@ -581,7 +596,7 @@ change is a new migration.
 
 ## 11. Logging and context
 
-- The logger (`internal/infrastructure/logger`) is built once in `main` with
+- The logger (`internal/infrastructure/logger`) is built once, as a program starts, with
   `logger.New` (`APP_LOG_LEVEL`: `trace` … `error`, empty: trace on local, info
   elsewhere) and **injected**: an infrastructure client, a driven adapter or
   bootstrap receives `*logger.Logger` in its constructor. There is no global

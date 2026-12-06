@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 
 var databases atomic.Int64
 
-// newDB makes a database for one test, opened and migrated as the app does it.
+// newDB makes a database for one test, with the tables cmd/migrate makes.
 func newDB(t *testing.T) *registry.DBRegistry {
 	t.Helper()
 	if *postgresPort == 0 {
@@ -60,9 +60,12 @@ func newDB(t *testing.T) *registry.DBRegistry {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := db.CloseAll(context.Background()); err != nil {
-			t.Error(err)
+		if closeErr := db.CloseAll(context.Background()); closeErr != nil {
+			t.Error(closeErr)
 		}
 	})
+	if err = db.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }

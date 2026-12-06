@@ -19,8 +19,11 @@ also a **boilerplate**: new projects start as a copy of it and keep its structur
 ## Map
 
 ```
-cmd/server/         entry point (main.go): config, logger, signals; Swagger metadata
-internal/bootstrap/ wiring: builds registries, adapters, services; start/stop
+cmd/               the three programs, one main.go each: api (HTTP; Swagger metadata),
+                   worker (Kafka messages, scheduled jobs), migrate (database tables)
+internal/bootstrap/ wiring: what the api and the worker share (bootstrap.go), each
+                   program's own part (api.go, worker.go, migrate.go), how every
+                   program starts (process.go) and stops (lifecycle.go)
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
 internal/infrastructure/  technical clients (postgres, redis, kafka, cache, http router,
@@ -71,14 +74,14 @@ docs/              conventions, workflow, roadmap, generated swagger
   holds what two or more domains need in the same form, nothing used by one
   domain only, and imports nothing but the standard library.
 - **Config:** a value that comes from the environment is read only in
-  `internal/config`, once, by `main` calling `config.Load()` (no `init()`, no
-  global); bootstrap passes each value to the constructor that needs it. A value
-  that does not parse fails the start-up. A fixed value (tuning, keys, defaults)
+  `internal/config`, once, by `bootstrap` calling `config.Load()` as a program
+  starts (no `init()`, no global); bootstrap passes each value to the constructor
+  that needs it. A value that does not parse fails the start-up. A fixed value (tuning, keys, defaults)
   lives in a `const.go` beside the package that uses it. Driving adapters and
   `pkg/` never import `internal/config`. See CONVENTION §9.
 - Every driven adapter carries a compile-time check:
   `var _ game.DrivenRepository = (*GameRepository)(nil)`.
-- Wiring happens only in `internal/bootstrap/bootstrap.go` and the two containers
+- Wiring happens only in `internal/bootstrap` and the two containers
   (`internal/adapters/driving/container.go`, `internal/adapters/driven/container.go`).
 - Every error under `internal/` is an `internal/errs` value: sentinels per domain
   coded `<domain>.<name>`, causes attached with `Wrap`, matched with `errors.Is`.
@@ -95,13 +98,13 @@ docs/              conventions, workflow, roadmap, generated swagger
 |---|---|
 | first-time setup (tools, deps, git hook) | `make at-first` |
 | local stack | `make docker-up` / `make docker-down` (`make docker-up-app` adds the app) |
-| run | `make run` |
+| run (migrate, then the api and the worker) | `make run`; one of them: `make run-api` / `make run-worker` |
 | build | `make build` (or `go build ./...`) |
 | format (writes) | `make format` |
 | lint | `make lint` |
 | unit tests | `make test-unit` |
 | swagger | `make swag` |
-| migrations | applied by the app at start-up (`make run`) |
+| migrations | `make migrate`; the api and the worker refuse to start without them |
 | every commit check (format, go.mod, build, lint, tests; never writes) | `make check` |
 | format, then check | `make precommit` |
 

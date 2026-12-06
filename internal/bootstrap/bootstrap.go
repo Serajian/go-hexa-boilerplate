@@ -3,9 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
-	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/cache"
@@ -18,21 +16,14 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/token"
 	tracingadapter "github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/tracing"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/jobs"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer"
-	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/messageconsumer/event"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/user"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/httpserver"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/jwt"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
-	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/auth"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/deadletters"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
@@ -43,7 +34,8 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
 )
 
-// App encapsulates the application's core services.
+// App is what the api and the worker share: the clients, the adapters on them
+// and the use cases.
 type App struct {
 	cfg         *config.Config
 	log         *logger.Logger
@@ -57,18 +49,20 @@ type App struct {
 	driving     *driving.Container
 	db          *registry.DBRegistry
 	cache       *registry.CacheRegistry
-	httpServer  *registry.HTTPServerRegistry
 	rateLimiter *registry.RateLimiterRegistry
 	messaging   *registry.MessagingRegistry
-	consumer    *messaging.KafkaConsumer
-	deadLetters *messaging.KafkaProducer // takes the messages the consumer fails to handle
-	messages    *messaging.Router
-	scheduler   *scheduler.Scheduler
 }
 
-// Initialize sets up the application's core services. When it fails it closes
-// whatever it had already opened.
-func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ *App, err error) {
+// initialize builds what the api and the worker share; mq is the part of cfg.MQ
+// the program connects to, and topics lists the ones it reads, once it runs. When
+// it fails it closes whatever it had already opened.
+func initialize(
+	ctx context.Context,
+	cfg *config.Config,
+	mq []config.MQConfig,
+	topics func() []string,
+	log *logger.Logger,
+) (_ *App, err error) {
 	app := &App{cfg: cfg, log: log}
 	defer func() {
 		if err != nil {
@@ -85,6 +79,9 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 		return nil, err
 	}
 	app.db = dbRegistry
+	if err = dbRegistry.CheckMigrated(ctx); err != nil {
+		return nil, err
+	}
 
 	rdb, err := dbRegistry.Redis()
 	if err != nil {
@@ -102,19 +99,11 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, rdb, log)
 
 	// 4) initialize message queue
-	mRegistry, err := registry.NewMessagingRegistry(ctx, cfg.MQ, cfg.App.Name, log)
+	mRegistry, err := registry.NewMessagingRegistry(ctx, mq, cfg.App.Name, log)
 	if err != nil {
 		return nil, err
 	}
 	app.messaging = mRegistry
-	if app.consumer, err = mRegistry.KafkaConsumer(); err != nil {
-		return nil, err
-	}
-	if app.deadLetters, err = mRegistry.KafkaProducer(); err != nil {
-		return nil, err
-	}
-	// its routes come last, in step 14; until then it is empty
-	app.messages = messaging.NewRouter()
 
 	// 5) initialize driven repository adapters
 	if app.repo, err = app.initDrivenRepositoryAdapters(ctx); err != nil {
@@ -122,7 +111,7 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	}
 
 	// 6) initialize driven publisher adapters
-	if app.publisher, err = app.initDrivenPublisherAdapters(ctx); err != nil {
+	if app.publisher, err = app.initDrivenPublisherAdapters(ctx, topics); err != nil {
 		return nil, err
 	}
 
@@ -141,38 +130,6 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 
 	// 10) initialize domain services and the use cases built on them
 	app.driving = app.initUseCases(ctx)
-
-	// 11) create the first admin, or nobody could log in
-	if err = app.driving.Auth.EnsureAdmin(ctx, auth.EnsureAdminInput(cfg.FirstAdmin)); err != nil {
-		return nil, fmt.Errorf("first admin: %w", err)
-	}
-
-	// 12) initialize httpserver server
-	pages, err := httpserver.Templates()
-	if err != nil {
-		return nil, err
-	}
-	httpOpts := http.Options{
-		Pages:          pages,
-		Metrics:        app.metrics.Handler(),
-		TrustedProxies: cfg.HTTPServer.TrustedProxies,
-	}
-	if !cfg.App.Stage.IsProd() {
-		httpOpts.Docs = httpserver.Docs(cfg.App.AdminToken)
-	}
-	router := httpserver.NewRouter()
-	http.Register(router, app.driving, httpOpts)
-	app.httpServer = registry.NewHTTPServerRegistry(router, cfg.HTTPServer, log)
-
-	// 13) initialize the scheduler and register the jobs on it
-	if app.scheduler, err = app.initScheduler(); err != nil {
-		return nil, err
-	}
-
-	// 14) register the message handlers; the consumer reads the topics they route
-	messageconsumer.Register(app.messages, app.driving, messageconsumer.Topics{
-		Game: event.GameTopics(cfg.Topics.Game),
-	})
 
 	app.log.Info(ctx, "finish initializing app")
 
@@ -202,7 +159,10 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repos
 	}, nil
 }
 
-func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publisher, error) {
+func (app *App) initDrivenPublisherAdapters(
+	ctx context.Context,
+	topics func() []string,
+) (*driven.Publisher, error) {
 	producer, err := app.messaging.KafkaProducer()
 	if err != nil {
 		return nil, err
@@ -216,7 +176,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publis
 			producer,
 			publisher.GameTopics(app.cfg.Topics.Game),
 		),
-		DeadLetters: publisher.NewBoilerplateDeadLetters(producer, app.messages.Topics),
+		DeadLetters: publisher.NewBoilerplateDeadLetters(producer, topics),
 	}, nil
 }
 
@@ -290,56 +250,21 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 	}
 }
 
-// initScheduler builds the scheduler, with the jobs on it.
-func (app *App) initScheduler() (*scheduler.Scheduler, error) {
-	sched, err := scheduler.New(app.cfg.App.Timezone, app.cfg.App.IsMaster, app.log)
-	if err != nil {
-		return nil, err
-	}
-	j := jobs.New(app.driving.Health, app.driving.DeadLetters, app.driving.Tracing)
-	if err = j.Register(sched); err != nil {
-		return nil, err
-	}
-	return sched, nil
-}
-
-// Run starts the app and blocks until ctx is done (the shutdown signal) or a
-// component fails. Then it stops taking work in, waits for the work in flight,
-// and only then closes the producers, the cache and the databases, all within
-// the configured shutdown timeout.
-func (app *App) Run(ctx context.Context) error {
+// run starts the program's own components beside the ones every program has,
+// and blocks until ctx is done (the shutdown signal) or a component fails. Then
+// it stops taking work in, waits for the work in flight, and only then closes
+// the producers, the cache and the databases, all within the configured
+// shutdown timeout.
+func (app *App) run(ctx context.Context, components ...component) error {
 	app.log.Info(ctx, "starting application")
 
 	return runAll(ctx, app.log, app.cfg.HTTPServer.ShutdownTimeout,
-		[]component{
-			{name: "http server", run: app.httpServer.Start, stop: app.stopHTTP},
-			{name: "kafka consumer", run: func(ctx context.Context) error {
-				return app.consumer.Consume(ctx, app.messages, app.deadLetters)
-			}},
-			{name: "scheduler", run: func(ctx context.Context) error {
-				app.scheduler.Start(ctx)
-				return nil
-			}},
-			{name: "cache invalidation", run: app.cache.Listen},
-		},
+		append(components, component{name: "cache invalidation", run: app.cache.Listen}),
 		app.closers(),
 	)
 }
 
-// stopHTTP takes the app out of service before it closes the server:
-// readiness answers 503 from now on, and the server keeps serving for the
-// drain period, so a load balancer stops routing here while requests already
-// on their way still land.
-func (app *App) stopHTTP(ctx context.Context) error {
-	app.driving.Health.Drain()
-	select {
-	case <-time.After(app.cfg.HTTPServer.ShutdownDrain):
-	case <-ctx.Done():
-	}
-	return app.httpServer.Stop(ctx)
-}
-
-// closers lists, in closing order, what Initialize has opened so far.
+// closers lists, in closing order, what initialize has opened so far.
 func (app *App) closers() []closer {
 	var cs []closer
 	if app.messaging != nil {

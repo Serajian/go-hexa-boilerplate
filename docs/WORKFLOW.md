@@ -39,7 +39,8 @@ go mod tidy
 
 - `.env.example` / `.env`: `DATABASE_1_NAME`, user, password, Redis host and port.
 - `deployment/docker/docker-compose.yml` names the project and the database
-  from `APP_NAME`; the `app` service's environment mirrors `.env.example` with
+  from `APP_NAME`; the environment of its `migrate` service,
+  which `api` and `worker` share, mirrors `.env.example` with
   in-stack hosts — keep the two in step.
 
 ### A4. Kafka
@@ -49,7 +50,7 @@ go mod tidy
 
 ### A5. Swagger and visible names
 
-- `cmd/server/main.go`: `@title`, `@description`; then `make swag`.
+- `cmd/api/main.go`: `@title`, `@description`; then `make swag`.
 - `README.md`, `public/templates/index.html` (`<title>`): replace `boiler` / `BOILER`.
 
 ### A6. Sample domains
@@ -72,7 +73,7 @@ metrics) and stays under the new app's name. For a new project:
 - keep `game` until the first real domain exists (copy it — recipe B), then delete
   it: `internal/core/domain/game`, `http/v1/api/api_admin_game.go`, `http/v1/dto/dto_game.go`,
   `repository/game_repo.go`, `cache/game_cache.go`, its container fields, its
-  wiring in `bootstrap.go`, its routes, and migration `0001_create_game_table`
+  wiring in `internal/bootstrap`, its routes, and migration `0001_create_game_table`
   (only before the project's first deploy).
 
 ### A7. Project documents
@@ -168,8 +169,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    `TEXT`, a unique rule as a partial unique index `WHERE d_at IS NULL`; the
    domain's own enum types in the same migration, and a `BEFORE UPDATE`
    trigger calling `update_u_at_column()` (from `0000`).
-3. `make run` against the local stack: the app applies pending migrations at
-   start-up.
+3. `make migrate` against the local stack applies it; `make run` does so first.
 4. Never edit a merged migration; write a new one.
 
 ## E. Add a config value
@@ -192,7 +192,7 @@ Fixed in code: a constant in `const.go` of the package that uses it — never in
 1. **Name and contract, once:**
    - config: one key per topic, named after its event (`MQ_TOPIC_GAME_CREATED`,
      default `game.created`), read in `internal/config/cfg_mq.go` into its
-     domain's group of `TopicsConfig` (`Topics.Game.Created`), listed in `.env.example` and the compose `app` service;
+     domain's group of `TopicsConfig` (`Topics.Game.Created`), listed in `.env.example` and the compose `migrate` service;
      bootstrap passes it to the publisher and the consumer, never a constant;
    - contract: a channel in `docs/asyncapi.yaml` with its message schema — what
      a consumer here or in another service reads to learn the topic.
@@ -339,7 +339,7 @@ required field, a changed meaning):
    - register it in `Register` with `r.Every`, `r.DailyAt`, `r.WeeklyAt` or
      `r.Cron`; add the engine method to `registrar` if it is new to the package.
 3. Test in `jobs_test.go` with the spy registrar and a spy of the use case.
-4. `bootstrap.go`: pass the use case to `jobs.New`.
+4. `internal/bootstrap/worker.go`: pass the use case to `jobs.New`.
 
 ## J. Call an external HTTP service
 

@@ -10,12 +10,12 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # The app: on the host (make run, APP_PORT in the root .env) or in the stack
+  # The api: on the host (make run, APP_PORT in the root .env) or in the stack
   # (make docker-up-app). Whichever is not running shows as down.
   - job_name: app
     metrics_path: /api/metrics
     static_configs:
-      - targets: ["host.docker.internal:2010", "app:8080"]
+      - targets: ["host.docker.internal:2010", "api:8080"]
 
   - job_name: postgres
     static_configs:

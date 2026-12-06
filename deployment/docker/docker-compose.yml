@@ -1,6 +1,6 @@
 # The local stack. Run it through make, which writes the ports into .env first:
 #   make docker-up       infrastructure only; run the app on the host (make run)
-#   make docker-up-app   infrastructure and the app in a container
+#   make docker-up-app   infrastructure and the app in containers
 # Host ports come from deployment/docker/.env, written by gen-ports.sh beside this file from BASE_PORT.
 # Credentials here are for this local stack only.
 name: "${APP_NAME:-boiler}"
@@ -185,7 +185,9 @@ services:
     logging: *logging
 
   ### --- THE APP (make docker-up-app) ---
-  app:
+  # One image and one environment, three programs: migrate prepares the database
+  # and ends, then the api and the worker start.
+  migrate: &app
     profiles: [app]
     build:
       context: ../..
@@ -193,13 +195,9 @@ services:
       args:
         GOPROXY: "${GOPROXY:-https://proxy.golang.org,direct}"
     image: "${APP_NAME}:local"
-    restart: unless-stopped
+    command: ["./migrate"]
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      kafka: { condition: service_healthy }
-    ports:
-      - "${BASE_PORT}:8080"
     environment:
       APP_ENV: dev # local would look for a .env file, which the image does not carry
       APP_NAME: "${APP_NAME}"
@@ -246,3 +244,26 @@ services:
       FIRST_ADMIN_USERNAME: admin
       FIRST_ADMIN_PASSWORD: local-only-password
     logging: *logging
+
+  api:
+    <<: *app
+    command: ["./api"]
+    restart: unless-stopped
+    depends_on: &app-needs
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    ports:
+      - "${BASE_PORT}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["./worker"]
+    restart: unless-stopped
+    depends_on: *app-needs

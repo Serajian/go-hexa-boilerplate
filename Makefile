@@ -5,7 +5,8 @@
 APP_NAME := hexag_bp
 BASE_PORT ?= 1000
 BUILD_DIR := build
-MAIN := ./cmd/server
+# What a program's name is put after to run it; brun puts it after $(BUILD_DIR)/.
+RUN := go run ./cmd/
 
 DOCKER_DIR := deployment/docker
 DOCKER_COMPOSE := $(DOCKER_DIR)/docker-compose.yml
@@ -89,24 +90,36 @@ deps: ## [Setup] Tidy and download Go modules
 # BUILD
 # ==================================================================================== #
 .PHONY: build
-build: ## [Build] Build the app binary into ./build
+build: ## [Build] Build the programs (migrate, api, worker) into ./build
 	@echo "$(COLOR_YELLOW)🔨 Building app...$(COLOR_RESET)"
-	@mkdir -p $(BUILD_DIR)
-	@go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
+	@go build -o $(BUILD_DIR)/ ./cmd/...
 	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
 
 # ==================================================================================== #
 # RUN
 # ==================================================================================== #
 .PHONY: run
-run: ## [Run] Run the app locally
-	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
-	@APP_ENV=$${APP_ENV:-local} go run $(MAIN)
+run: migrate ## [Run] Run the whole app locally: migrate, then the api and the worker
+	@$(MAKE) --no-print-directory -j2 run-api run-worker
+
+.PHONY: migrate
+migrate: ## [Run] Bring the database tables up to date
+	@echo "$(COLOR_YELLOW)🚀 Migrating the database...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)migrate
+
+.PHONY: run-api
+run-api: ## [Run] Run the api only (HTTP)
+	@echo "$(COLOR_YELLOW)🚀 Running the api...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)api
+
+.PHONY: run-worker
+run-worker: ## [Run] Run the worker only (Kafka messages and scheduled jobs)
+	@echo "$(COLOR_YELLOW)🚀 Running the worker...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)worker
 
 .PHONY: brun
-brun: build ## [Run] Build and run the binary
-	@echo "$(COLOR_YELLOW)🚀 Running built app...$(COLOR_RESET)"
-	@APP_ENV=$${APP_ENV:-local} ./$(BUILD_DIR)/$(APP_NAME)
+brun: build ## [Run] Build the programs, then run the whole app
+	@$(MAKE) --no-print-directory run RUN=./$(BUILD_DIR)/
 
 # ==================================================================================== #
 # DOC
@@ -114,7 +127,7 @@ brun: build ## [Run] Build and run the binary
 .PHONY: swag
 swag: ## [Doc] Generate the Swagger doc from the handler annotations
 	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
-	@$(SWAG) init -d cmd/server,internal/adapters/driving/http -g main.go -o docs --parseInternal
+	@$(SWAG) init -d cmd/api,internal/adapters/driving/http -g main.go -o docs --parseInternal
 	@echo "$(COLOR_GREEN)📚 Generated.$(COLOR_RESET)"
 
 # ==================================================================================== #

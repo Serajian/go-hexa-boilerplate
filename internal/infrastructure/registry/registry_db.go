@@ -21,15 +21,16 @@ type DBRegistry struct {
 	log      *logger.Logger
 }
 
+var errNoPostgres = errors.New("db registry: postgres is not configured")
+
 // store is what the registry needs from every database to open and close it.
 type store interface {
 	Connect(ctx context.Context) error
-	RunMigrations(ctx context.Context) error
 	Ping(ctx context.Context) error
 	Close(ctx context.Context) error
 }
 
-// NewDBRegistry connects, migrates and pings every database in cfgs.
+// NewDBRegistry connects and pings every database in cfgs.
 func NewDBRegistry(
 	ctx context.Context,
 	cfgs []config.DatabaseConfig,
@@ -70,9 +71,6 @@ func NewDBRegistry(
 		if err := db.Connect(ctx); err != nil {
 			return nil, fmt.Errorf("failed to connect database: %s : %w", dbCFG.Typ, err)
 		}
-		if err := db.RunMigrations(ctx); err != nil {
-			return nil, fmt.Errorf("failed to run database migrations: %w", err)
-		}
 		if err := db.Ping(ctx); err != nil {
 			return nil, fmt.Errorf("failed to ping database: %s : %w", dbCFG.Typ, err)
 		}
@@ -83,11 +81,27 @@ func NewDBRegistry(
 	return r, nil
 }
 
+// Migrate runs the migrations Postgres has not had yet.
+func (r *DBRegistry) Migrate(ctx context.Context) error {
+	if r.postgres == nil {
+		return errNoPostgres
+	}
+	return r.postgres.RunMigrations(ctx)
+}
+
+// CheckMigrated fails while Postgres misses a migration this app was built with.
+func (r *DBRegistry) CheckMigrated(ctx context.Context) error {
+	if r.postgres == nil {
+		return errNoPostgres
+	}
+	return r.postgres.CheckMigrated(ctx)
+}
+
 // Postgres returns the Postgres client, or an error when config has none.
 // Call it while wiring, not per request.
 func (r *DBRegistry) Postgres() (*sql.DB, error) {
 	if r.postgres == nil {
-		return nil, errors.New("db registry: postgres is not configured")
+		return nil, errNoPostgres
 	}
 	return r.postgres.DB, nil
 }

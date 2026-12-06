@@ -19,22 +19,22 @@ COPY . .
 # timetzdata embeds the zone database, so APP_TIMEZONE works without tzdata in
 # the runtime image.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -tags timetzdata -ldflags="-s -w" -o /out/app ./cmd/server
+    go build -trimpath -tags timetzdata -ldflags="-s -w" -o /out/ ./cmd/...
 
 # ---------- Stage 2: run ----------
-# alpine already carries the CA bundle and busybox wget (for the healthcheck).
+# alpine already carries the CA bundle and busybox wget (for a health check).
 FROM alpine:3.22
 
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 
-COPY --from=builder /out/app ./app
+# one image, three programs: ./migrate, ./api and ./worker
+COPY --from=builder /out/ ./
 # read relative to the working directory at start-up
 COPY migrations ./migrations
 COPY public ./public
 
 USER app:app
 EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
-    CMD wget -qO- "http://127.0.0.1:${APP_PORT:-8080}/api/healthz" || exit 1
-ENTRYPOINT ["./app"]
+# no HEALTHCHECK: only the api answers HTTP, so it belongs where the api is run
+CMD ["./api"]

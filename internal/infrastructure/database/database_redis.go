@@ -42,11 +42,6 @@ func (r *Redis) Connect(ctx context.Context) error {
 	return nil
 }
 
-// RunMigrations is not applicable to Redis but satisfies the interface.
-func (r *Redis) RunMigrations(_ context.Context) error {
-	return nil
-}
-
 // Close closes the Redis connection.
 func (r *Redis) Close(ctx context.Context) error {
 	r.Log.Warn(ctx, "closing redis connection")
