@@ -1,0 +1,31 @@
+# Alert rules Prometheus evaluates. They show on its /alerts page; sending them
+# on (mail, chat) is Alertmanager's job, which a stage adds.
+groups:
+  - name: kafka
+    rules:
+      # A message went to a dead-letter topic: the app failed to handle it and
+      # moved past it. The app replays it a few times by itself; after that it
+      # waits there only as long as the topic keeps messages. Its dlt.error
+      # header says why it failed.
+      # The second half catches the first message of a dead-letter topic that
+      # message itself created, which has no earlier value to increase from;
+      # for the same reason a Prometheus with no history alerts once for every
+      # dead-letter topic that already holds messages. It clears 10 minutes
+      # after the last write.
+      - alert: KafkaDeadLetter
+        expr: |
+          sum by (topic) (increase(kafka_topic_partition_current_offset{topic=~".+\\.dlt"}[10m])) > 0
+          or
+          (
+            sum by (topic) (kafka_topic_partition_current_offset{topic=~".+\\.dlt"}) > 0
+            unless
+            sum by (topic) (kafka_topic_partition_current_offset{topic=~".+\\.dlt"} offset 10m)
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: "A message went to {{ $labels.topic }}"
+          description: >-
+            The app could not handle a message and copied it to {{ $labels.topic }}.
+            Its dlt.error header says why. The app replays it up to three times,
+            then leaves it there.

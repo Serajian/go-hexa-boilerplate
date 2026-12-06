@@ -1,8 +1,19 @@
 #!/bin/sh
-#first time enter this command
-#make at-first
+# Enable once with: make at-first
+#
+# make check reads the working tree, so the working tree must be what is being
+# committed: refuse while Go files differ between the two. The hook never
+# rewrites a file; run make format yourself and stage the result.
+set -eu
 
-echo "🔍 Running project checks before commit..."
-make precommit || exit 1
+unstaged=$(git diff --name-only -- '*.go' go.mod go.sum)
+untracked=$(git ls-files --others --exclude-standard -- '*.go')
+if [ -n "$unstaged" ] || [ -n "$untracked" ]; then
+	echo "✋ The commit would differ from what the checks see. Stage or stash these first:"
+	for f in $unstaged; do echo "   modified, not staged: $f"; done
+	for f in $untracked; do echo "   untracked: $f"; done
+	exit 1
+fi
 
-echo "✅ All checks passed. Proceeding with commit."
+echo "🔍 Running make check (format, go.mod, build, lint, tests)..."
+make --no-print-directory check

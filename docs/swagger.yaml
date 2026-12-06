@@ -1,8 +1,5 @@
 basePath: /api
 definitions:
-  api.HcResponse:
-    additionalProperties: true
-    type: object
   dto.CreateGameRequest:
     properties:
       default_league_id:
@@ -14,7 +11,10 @@ definitions:
       start_date:
         type: string
       status:
-        $ref: '#/definitions/game.StatusType'
+        enum:
+        - ACTIVE
+        - INACTIVE
+        type: string
     required:
     - default_league_id
     - end_date
@@ -24,13 +24,65 @@ definitions:
     type: object
   dto.CreateGameResponse:
     properties:
+      game:
+        $ref: '#/definitions/dto.Game'
       message:
+        type: string
+    type: object
+  dto.Feed-dto_Game:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.Game'
+        type: array
+      next:
+        description: the cursor to read on from; empty at the end of the list
+        type: string
+    type: object
+  dto.Game:
+    properties:
+      default_league_id:
+        type: integer
+      end_date:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
         type: string
     type: object
   dto.GetGameResponse:
     properties:
       game:
-        $ref: '#/definitions/game.Entity'
+        $ref: '#/definitions/dto.Game'
+    type: object
+  dto.LoginRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  dto.LoginResponse:
+    properties:
+      token:
+        type: string
+    type: object
+  dto.Page-dto_Game:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/dto.Game'
+        type: array
+      total:
+        description: how many items the whole list has
+        type: integer
     type: object
   dto.UpdateGameRequest:
     properties:
@@ -38,89 +90,73 @@ definitions:
         type: integer
       end_date:
         type: string
-      id:
-        type: integer
       name:
         type: string
       start_date:
         type: string
       status:
-        $ref: '#/definitions/game.StatusType'
-    required:
-    - id
+        enum:
+        - ACTIVE
+        - INACTIVE
+        type: string
     type: object
   dto.UpdateGameResponse:
     properties:
       game:
-        $ref: '#/definitions/game.Entity'
+        $ref: '#/definitions/dto.Game'
       message:
         type: string
     type: object
-  game.Entity:
+  httpres.ErrorBody:
     properties:
-      d_at:
+      code:
+        description: stable code clients branch on, e.g. "game.not_found"
         type: string
-      default_league_id:
-        type: integer
-      end_date:
-        type: string
-      i_at:
-        type: string
-      id:
-        type: integer
-      name:
-        type: string
-      start_date:
-        type: string
-      status:
-        $ref: '#/definitions/game.StatusType'
-      u_at:
-        type: string
-    type: object
-  game.StatusType:
-    enum:
-    - ACTIVE
-    - INACTIVE
-    type: string
-    x-enum-varnames:
-    - ActiveGame
-    - InactiveGame
-  httpresponse.Error:
-    properties:
       message:
-        description: Human-readable error message
+        description: safe to show to a user
         type: string
       reason:
-        description: Technical reason (usually the error message)
+        description: the error's category, e.g. "not_found"
         type: string
     type: object
-  httpresponse.ErrorResponse:
+  httpres.ErrorResponse:
     properties:
       error:
-        allOf:
-        - $ref: '#/definitions/httpresponse.Error'
-        description: Structured error object
+        $ref: '#/definitions/httpres.ErrorBody'
       metadata:
-        $ref: '#/definitions/httpresponse.Metadata'
+        $ref: '#/definitions/httpres.Metadata'
     type: object
-  httpresponse.Metadata:
+  httpres.Metadata:
     properties:
+      duration_ms:
+        description: 0 when the start was not stamped
+        type: number
       message:
+        type: string
+      request_time:
+        description: empty when the start was not stamped
+        type: string
+      response_time:
         type: string
       status_code:
         type: integer
-      timestamp:
-        type: string
       trace_id:
-        description: Correlation/Trace ID for debugging and logging
         type: string
     type: object
-  httpresponse.SuccessResponse:
+  httpres.SuccessResponse:
     properties:
-      data:
-        description: The actual response payload
+      data: {}
       metadata:
-        $ref: '#/definitions/httpresponse.Metadata'
+        $ref: '#/definitions/httpres.Metadata'
+    type: object
+  system.HcResponse:
+    properties:
+      isHealthy:
+        type: boolean
+      status:
+        additionalProperties:
+          type: string
+        type: object
     type: object
 info:
   contact: {}
@@ -128,35 +164,83 @@ info:
   title: BOILER API
   version: "1.0"
 paths:
-  /hc:
+  /healthz:
     get:
-      description: Health check
+      description: |-
+        Liveness probe: the process answers. It checks no dependency, so
+        an outage of one never gets the app restarted.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: ALIVE
+          schema:
+            type: string
+      summary: Liveness
+      tags:
+      - Devops
+  /readyz:
+    get:
+      description: |-
+        Readiness probe: 200, with each dependency's status, while the app
+        should get requests; 503 while a dependency is down or the app is
+        shutting down.
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/api.HcResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/system.HcResponse'
+              type: object
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
-      summary: HC
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Readiness
       tags:
       - Devops
-  /v1/admin/game/:
+  /startupz:
     get:
-      description: Returns a game by id
+      description: |-
+        Startup probe: 503 until every dependency has answered once, then
+        200 for good; until it passes, Kubernetes runs no other probe.
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "503":
+          description: starting up
+          schema:
+            type: string
+      summary: Startup
+      tags:
+      - Devops
+  /v1/admin/game:
+    get:
+      description: Returns one page of the games, by id, and how many games there
+        are
       parameters:
-      - description: Game ID
+      - default: 1
+        description: page number, from 1
         in: query
-        name: id
-        required: true
+        name: page
+        type: integer
+      - default: 20
+        description: games in a page, at most 100
+        in: query
+        name: size
         type: integer
       produces:
       - application/json
@@ -165,54 +249,30 @@ paths:
           description: OK
           schema:
             allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - $ref: '#/definitions/httpres.SuccessResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/dto.GetGameResponse'
+                  $ref: '#/definitions/dto.Page-dto_Game'
               type: object
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
-      summary: Get game by id
-      tags:
-      - Admin_Game
-    patch:
-      consumes:
-      - application/json
-      description: Updates an existing game
-      parameters:
-      - description: Update game payload
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/dto.UpdateGameRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/dto.UpdateGameResponse'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
-      summary: Update game
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List games
       tags:
       - Admin_Game
     post:
@@ -233,7 +293,7 @@ paths:
           description: Created
           schema:
             allOf:
-            - $ref: '#/definitions/httpresponse.SuccessResponse'
+            - $ref: '#/definitions/httpres.SuccessResponse'
             - properties:
                 data:
                   $ref: '#/definitions/dto.CreateGameResponse'
@@ -241,12 +301,263 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "409":
+          description: a live game has the same name and dates
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/httpresponse.ErrorResponse'
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Create game
       tags:
       - Admin_Game
+  /v1/admin/game/{id}:
+    delete:
+      description: Deletes a game
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete game
+      tags:
+      - Admin_Game
+    get:
+      description: Returns a game by id
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.GetGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get game by id
+      tags:
+      - Admin_Game
+    patch:
+      consumes:
+      - application/json
+      description: Updates an existing game
+      parameters:
+      - description: Game ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Update game payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateGameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.UpdateGameResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "409":
+          description: a live game has the same name and dates
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update game
+      tags:
+      - Admin_Game
+  /v1/admin/game/feed:
+    get:
+      description: Returns the games after a cursor, by id, and the cursor to read
+        on from
+      parameters:
+      - description: the next of the previous answer; empty starts at the first game
+        in: query
+        name: after
+        type: string
+      - default: 20
+        description: games in an answer, at most 100
+        in: query
+        name: size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.Feed-dto_Game'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: no token, or one that is not good
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "403":
+          description: the token of a user who is not an admin
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Feed of games
+      tags:
+      - Admin_Game
+  /v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Checks a username and password and returns a token
+      parameters:
+      - description: Username and password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/httpres.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/dto.LoginResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "401":
+          description: wrong username or password
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/httpres.ErrorResponse'
+      summary: Log in
+      tags:
+      - Auth
+securityDefinitions:
+  BearerAuth:
+    description: '"Bearer", a space, and the token that logging in gave'
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

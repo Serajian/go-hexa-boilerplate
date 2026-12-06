@@ -1,0 +1,57 @@
+package database
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+
+	"github.com/redis/go-redis/v9"
+)
+
+// RedisConfig holds configuration settings for a Redis connection.
+type RedisConfig struct {
+	Host     string
+	Port     int
+	Password string
+}
+
+// Redis owns the client of one Redis server.
+type Redis struct {
+	Log    *logger.Logger
+	Client *redis.Client
+	Config *RedisConfig
+}
+
+// Connect establishes a new Redis connection.
+func (r *Redis) Connect(ctx context.Context) error {
+	r.Client = redis.NewClient(&redis.Options{
+		Addr:     fmt.Sprintf("%s:%d", r.Config.Host, r.Config.Port),
+		Password: r.Config.Password,
+		DB:       0,
+
+		ContextTimeoutEnabled: true, // otherwise a deadline does not stop a command that hangs
+	})
+
+	if err := r.Client.Ping(ctx).Err(); err != nil {
+		return fmt.Errorf("failed to connect to Redis: %w", err)
+	}
+
+	r.Log.Info(ctx, "connected redis")
+
+	return nil
+}
+
+// Close closes the Redis connection.
+func (r *Redis) Close(ctx context.Context) error {
+	r.Log.Warn(ctx, "closing redis connection")
+
+	return r.Client.Close()
+}
+
+// Ping tests the Redis connection.
+func (r *Redis) Ping(ctx context.Context) error {
+	r.Log.Info(ctx, "pinging redis")
+
+	return r.Client.Ping(ctx).Err()
+}

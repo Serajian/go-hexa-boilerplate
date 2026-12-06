@@ -1,0 +1,145 @@
+# The contract of every Kafka topic this service writes or reads: the one place
+# a consumer, here or in another service, learns a topic and its messages.
+# Each channel's address is the default of its config key; a stage may rename
+# the topic through that key without changing this contract. A new topic adds
+# its config key (internal/config/mq_config.go) and a channel here, in the same
+# change (CONVENTION §5, WORKFLOW F).
+asyncapi: 3.0.0
+
+info:
+  title: go-hexa-boilerplate events
+  version: 1.0.0
+  description: |
+    Messages are JSON, keyed by the id of the entity they describe, so the
+    events of one entity stay in order on one partition. Every message carries
+    a trace_id and a source header. Fields are only ever added, never renamed or retyped;
+    a consumer ignores fields it does not know.
+
+servers:
+  local:
+    host: 127.0.0.1:1007
+    protocol: kafka
+    description: the local stack (PORT_KAFKA of deployment/docker/.env)
+
+channels:
+  gameCreated:
+    address: game.created # MQ_TOPIC_GAME_CREATED
+    description: One message per game created through the admin API.
+    messages:
+      gameCreated:
+        $ref: '#/components/messages/GameCreated'
+  gameCreatedDeadLetter:
+    address: game.created.dlt # the consumed topic + ".dlt"
+    description: |
+      The game.created messages the consumer failed to handle, kept as long as
+      the topic's retention. A job copies each one back to game.created, with a
+      dlt.replays header, up to three times; then it stays here.
+    messages:
+      gameCreatedDeadLetter:
+        $ref: '#/components/messages/GameCreatedDeadLetter'
+
+operations:
+  publishGameCreated:
+    action: send
+    channel:
+      $ref: '#/channels/gameCreated'
+    summary: The game service publishes it once the game is stored.
+    messages:
+      - $ref: '#/channels/gameCreated/messages/gameCreated'
+  receiveGameCreated:
+    action: receive
+    channel:
+      $ref: '#/channels/gameCreated'
+    summary: The game events use case announces the game (the example consumer).
+    description: |
+      Read in the consumer group MQ_2_GROUP_ID. Delivery is at least once, so
+      handling is safe to repeat. A message that cannot be handled is tried
+      three times, then copied to game.created.dlt and skipped.
+    messages:
+      - $ref: '#/channels/gameCreated/messages/gameCreated'
+  sendGameCreatedDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/gameCreatedDeadLetter'
+    summary: The consumer copies here every game.created message it failed to handle.
+    messages:
+      - $ref: '#/channels/gameCreatedDeadLetter/messages/gameCreatedDeadLetter'
+
+components:
+  messages:
+    GameCreated:
+      name: GameCreated
+      title: A game was created
+      contentType: application/json
+      headers:
+        type: object
+        properties:
+          trace_id:
+            type: string
+            description: the trace of the request that created the game
+          source:
+            type: string
+            description: the service that sent it (APP_NAME)
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: the game id, in decimal
+      payload:
+        $ref: '#/components/schemas/Game'
+    GameCreatedDeadLetter:
+      name: GameCreatedDeadLetter
+      title: A game.created message that was not handled
+      contentType: application/json
+      description: The original key, value and headers, plus where and why it failed.
+      headers:
+        type: object
+        properties:
+          trace_id:
+            type: string
+          source:
+            type: string
+          dlt.error:
+            type: string
+            description: the last error of the handler
+          dlt.topic:
+            type: string
+            description: the topic it was read from
+          dlt.partition:
+            type: string
+            description: the partition it was read from, in decimal
+          dlt.offset:
+            type: string
+            description: its offset there, in decimal
+          dlt.replays:
+            type: string
+            description: how many times it was replayed, in decimal; absent before the first
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: the game id, in decimal
+      payload:
+        $ref: '#/components/schemas/Game'
+
+  schemas:
+    Game:
+      type: object
+      description: The whole game at the moment of the event (a fact event).
+      required: [id, name, default_league_id, start_date, end_date, status]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        default_league_id:
+          type: integer
+        start_date:
+          type: string
+          format: date-time
+        end_date:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]

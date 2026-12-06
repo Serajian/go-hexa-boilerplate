@@ -5,15 +5,13 @@
 APP_NAME := hexag_bp
 BASE_PORT ?= 1000
 BUILD_DIR := build
-MAIN := ./main.go
+# What a program's name is put after to run it; brun puts it after $(BUILD_DIR)/.
+RUN := go run ./cmd/
 
 DOCKER_DIR := deployment/docker
 DOCKER_COMPOSE := $(DOCKER_DIR)/docker-compose.yml
 DOCKER_ENV_FILE := $(DOCKER_DIR)/.env
 VOLUMES_DIR := $(DOCKER_DIR)/volumes
-INIT_DIR := $(DOCKER_DIR)/init
-
-MIGRATIONS_DIR := infrastructure/db/migrations
 
 COLOR_RESET=\033[0m
 COLOR_GREEN=\033[32m
@@ -22,9 +20,18 @@ COLOR_RED=\033[31m
 COLOR_BLUE=\033[34m
 
 TEST_TIMEOUT=10m
-INTEGRATION_TEST_TIMEOUT=15m
 
-GOLANGCI_LINT := /opt/homebrew/bin/golangci-lint
+# The one installed dev tool: golangci-lint lints, and formats (gofumpt, gci,
+# golines). Pinned so every machine and the hook agree; bump it here only. Taken
+# from PATH (e.g. Homebrew), else from where `make setup-dev` installs it.
+GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $$(go env GOPATH)/bin/golangci-lint)
+
+# swag runs through go run at the version go.mod pins: nothing to install.
+SWAG := go run github.com/swaggo/swag/cmd/swag@$(shell go list -m -f '{{.Version}}' github.com/swaggo/swag)
+
+# govulncheck runs through go run too, at the version pinned here.
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 # Default target
 .DEFAULT_GOAL := help
@@ -70,14 +77,9 @@ help: ## [Help] Show this help
 at-first: setup-dev deps git-precommit ## [Setup] First-time setup (tools + deps + git hook)
 
 .PHONY: setup-dev
-setup-dev: ## [Setup] Install dev tools (gofumpt, gci, golangci-lint, misspell, ...)
-	@echo "$(COLOR_YELLOW)📦 Installing development tools...$(COLOR_RESET)"
-	@go install github.com/segmentio/golines@latest
-	@go install github.com/daixiang0/gci@latest
-	@go install mvdan.cc/gofumpt@latest
-	@go install github.com/gordonklaus/ineffassign@latest
-	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
-	@go install github.com/client9/misspell/cmd/misspell@latest
+setup-dev: ## [Setup] Install the pinned golangci-lint (linter and formatter)
+	@echo "$(COLOR_YELLOW)📦 Installing golangci-lint $(GOLANGCI_LINT_VERSION)...$(COLOR_RESET)"
+	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	@echo "$(COLOR_GREEN)✅ Dev tools installed successfully.$(COLOR_RESET)"
 
 .PHONY: deps
@@ -91,99 +93,96 @@ deps: ## [Setup] Tidy and download Go modules
 # BUILD
 # ==================================================================================== #
 .PHONY: build
-build: ## [Build] Build the app binary into ./build
+build: ## [Build] Build the programs (migrate, api, worker) into ./build
 	@echo "$(COLOR_YELLOW)🔨 Building app...$(COLOR_RESET)"
-	@mkdir -p $(BUILD_DIR)
-	@go build -o $(BUILD_DIR)/$(APP_NAME) $(MAIN)
+	@go build -o $(BUILD_DIR)/ ./cmd/...
 	@echo "$(COLOR_GREEN)✅ Build complete.$(COLOR_RESET)"
 
 # ==================================================================================== #
 # RUN
 # ==================================================================================== #
 .PHONY: run
-run: ## [Run] Run the app locally
-	@echo "$(COLOR_YELLOW)🚀 Running app...$(COLOR_RESET)"
-	@go run $(MAIN)
+run: migrate ## [Run] Run the whole app locally: migrate, then the api and the worker
+	@$(MAKE) --no-print-directory -j2 run-api run-worker
+
+.PHONY: migrate
+migrate: ## [Run] Bring the database tables up to date
+	@echo "$(COLOR_YELLOW)🚀 Migrating the database...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)migrate
+
+.PHONY: run-api
+run-api: ## [Run] Run the api only (HTTP)
+	@echo "$(COLOR_YELLOW)🚀 Running the api...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)api
+
+.PHONY: run-worker
+run-worker: ## [Run] Run the worker only (Kafka messages and scheduled jobs)
+	@echo "$(COLOR_YELLOW)🚀 Running the worker...$(COLOR_RESET)"
+	@APP_ENV=$${APP_ENV:-local} $(RUN)worker
 
 .PHONY: brun
-brun: build ## [Run] Build and run the binary
-	@echo "$(COLOR_YELLOW)🚀 Running built app...$(COLOR_RESET)"
-	@./$(BUILD_DIR)/$(APP_NAME)
+brun: build ## [Run] Build the programs, then run the whole app
+	@$(MAKE) --no-print-directory run RUN=./$(BUILD_DIR)/
 
 # ==================================================================================== #
 # DOC
 # ==================================================================================== #
 .PHONY: swag
-swag: ## [Doc] Generate doc for api by swagger
+swag: ## [Doc] Generate the Swagger doc from the handler annotations
 	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
-	@swag init -g main.go -o docs --parseInternal --parseDependency
+	@$(SWAG) init -d cmd/api,internal/adapters/driving/http -g main.go -o docs --parseInternal
 	@echo "$(COLOR_GREEN)📚 Generated.$(COLOR_RESET)"
 
-
 # ==================================================================================== #
-# FORMAT & BASIC CHECKS
+# FORMAT, LINT, CHECK
 # ==================================================================================== #
 .PHONY: format
-format: gofumpt gci golines misspell govet ineffassign ## [Format] Format code + run basic checks
-	@echo "$(COLOR_GREEN)✅ Code formatted & checked successfully.$(COLOR_RESET)"
+format: ## [Format] Format the code in place (gofumpt, gci, golines) and tidy go.mod
+	@echo "$(COLOR_YELLOW)🧹 Formatting...$(COLOR_RESET)"
+	@$(GOLANGCI_LINT) fmt ./...
+	@go mod tidy
+	@echo "$(COLOR_GREEN)✅ Formatted.$(COLOR_RESET)"
 
-.PHONY: gofumpt
-gofumpt: ## [Format] Format Go files using gofumpt (-extra)
-	@echo "$(COLOR_YELLOW)🧹 gofumpt...$(COLOR_RESET)"
-	@gofumpt -extra -w .
-
-.PHONY: gci
-gci: ## [Format] Sort/group imports using gci
-	@echo "$(COLOR_YELLOW)🧹 gci...$(COLOR_RESET)"
-	@gci write --skip-generated \
-		-s standard \
-		-s "prefix($(APP_NAME))" \
-		-s default \
-		--custom-order \
-		.
-
-.PHONY: golines
-golines: ## [Format] Wrap long lines using golines (max 100)
-	@echo "$(COLOR_YELLOW)🧹 golines...$(COLOR_RESET)"
-	@golines --max-len=100 -w .
-
-.PHONY: misspell
-misspell: ## [Format] Fix common misspellings (Go files only)
-	@echo "$(COLOR_YELLOW)🔎 misspell (Go files only)...$(COLOR_RESET)"
-	@find . -type f -name '*.go' \
-		-not -path './vendor/*' \
-		-not -path './build/*' \
-		-not -path './deployment/*' \
-		-not -path './.git/*' \
-		-print0 | xargs -0 misspell -w
-
-.PHONY: govet
-govet: ## [Format] Run go vet
-	@echo "$(COLOR_YELLOW)🔎 go vet...$(COLOR_RESET)"
-	@go vet ./...
-
-.PHONY: ineffassign
-ineffassign: ## [Format] Detect ineffectual assignments
-	@echo "$(COLOR_YELLOW)🔎 ineffassign...$(COLOR_RESET)"
-	@ineffassign ./...
-
-# ==================================================================================== #
-# LINT
-# ==================================================================================== #
 .PHONY: lint
-lint: ## [Lint] Run golangci-lint
+lint: ## [Lint] Run golangci-lint, test files included
 	@echo "$(COLOR_YELLOW)🧹 Running golangci-lint...$(COLOR_RESET)"
-	@$(GOLANGCI_LINT) run --timeout 2m ./...
+	@$(GOLANGCI_LINT) config verify
+	@$(GOLANGCI_LINT) run ./...
 	@echo "$(COLOR_GREEN)✅ Lint passed.$(COLOR_RESET)"
 
 .PHONY: lint-fix
-lint-fix: format ## [Lint] Run format then golangci-lint --fix
+lint-fix: format ## [Lint] Format, then golangci-lint --fix
 	@echo "$(COLOR_YELLOW)🔧 Running golangci-lint with --fix...$(COLOR_RESET)"
-	@$(GOLANGCI_LINT) run --fix --timeout 2m ./...
+	@$(GOLANGCI_LINT) run --fix ./...
 	@echo "$(COLOR_GREEN)✅ Lint autofix done.$(COLOR_RESET)"
 
+.PHONY: check
+check: ## [Lint] Everything a commit must pass; reads the code, never writes it
+	@echo "$(COLOR_YELLOW)🔎 Format...$(COLOR_RESET)"
+	@diff="$$($(GOLANGCI_LINT) fmt --diff ./... 2>&1)"; if [ -n "$$diff" ]; then \
+		echo "$$diff"; \
+		echo "$(COLOR_RED)✋ Not formatted: run make format, then stage the result.$(COLOR_RESET)"; \
+		exit 1; \
+	fi
+	@echo "$(COLOR_YELLOW)🔎 go.mod...$(COLOR_RESET)"
+	@go mod tidy -diff || { echo "$(COLOR_RED)✋ go.mod/go.sum not tidy: run make format.$(COLOR_RESET)"; exit 1; }
+	@echo "$(COLOR_YELLOW)🔎 Build...$(COLOR_RESET)"
+	@go build ./...
+	@$(MAKE) --no-print-directory lint
+	@echo "$(COLOR_YELLOW)🔎 Tests...$(COLOR_RESET)"
+	@go test -race -timeout=$(TEST_TIMEOUT) ./...
+	@echo "$(COLOR_GREEN)✅ All checks passed.$(COLOR_RESET)"
+
+# The vulnerability database is downloaded as a Go module, through GOPROXY:
+# vuln.go.dev, where govulncheck looks on its own, refuses some networks.
+.PHONY: vuln
+vuln: ## [Lint] Look for known vulnerabilities in Go and the modules (needs the network)
+	@echo "$(COLOR_YELLOW)🔎 Known vulnerabilities...$(COLOR_RESET)"
+	@go mod download golang.org/x/vulndb@master
+	@$(GOVULNCHECK) -db "file://$$(go list -m -f '{{.Dir}}' golang.org/x/vulndb@master)/data/osv" ./...
+
 .PHONY: precommit
-precommit: deps format lint ## [Lint] Pre-commit pipeline (deps + format + lint)
+precommit: format check ## [Lint] Format in place, then run every check
 
 # ==================================================================================== #
 # GIT
@@ -195,107 +194,50 @@ git-precommit: ## [Git] Configure git hooks path and enable pre-commit hook
 	@chmod +x .githooks/pre-commit
 	@echo "$(COLOR_GREEN)✅ Git hooks configured.$(COLOR_RESET)"
 
-.PHONY: clean-branches
-clean-branches: ## [Git] Delete all local branches except master,main and dev
-	@echo "$(COLOR_YELLOW)🗑️ Cleaning local branches (except main,master & dev)...$(COLOR_RESET)"
-	@git branch | grep -vE "main|master|dev" | xargs git branch -D
-	@git fetch --prune
-	@echo "$(COLOR_GREEN)✅ Local branches cleaned.$(COLOR_RESET)"
-
-.PHONY: dev
-dev: ## [Git] Go to dev, sync it with the remote, drop local branches already merged there
-	@if [ -n "$$(git status --porcelain --untracked-files=no)" ]; then \
-		echo "$(COLOR_RED)✋ You have uncommitted changes.$(COLOR_RESET)"; \
-		git status --short --untracked-files=no; \
-		echo "$(COLOR_RED)   Checking out dev would carry them onto dev, which is exactly what we never do.$(COLOR_RESET)"; \
-		echo "$(COLOR_RED)   Commit them on your branch, or stash them, then run make dev again.$(COLOR_RESET)"; \
-		exit 1; \
-	fi
-	@echo "$(COLOR_YELLOW)🔀 Switching to dev...$(COLOR_RESET)"
-	@git checkout dev
-	@echo "$(COLOR_YELLOW)📡 Fetching every remote (pruning branches deleted upstream)...$(COLOR_RESET)"
-	@git fetch --all --prune
-	@echo "$(COLOR_YELLOW)⬇️  Pulling dev...$(COLOR_RESET)"
-	@git pull --ff-only
-	@echo "$(COLOR_YELLOW)🗑️  Deleting local branches already merged into origin/dev...$(COLOR_RESET)"
-	@merged=$$(git branch --merged origin/dev --format='%(refname:short)' \
-		| grep -vE '^(dev|main|master)$$' || true); \
-	if [ -z "$$merged" ]; then \
-		echo "   nothing to delete"; \
-	else \
-		echo "$$merged" | xargs -n1 git branch -d; \
-	fi
-	@stale=$$(git branch -vv | grep ': gone\]' | sed -E 's/^\*? *([^ ]+).*/\1/' \
-		| grep -vE '^(dev|main|master)$$' || true); \
-	if [ -n "$$stale" ]; then \
-		echo "$(COLOR_YELLOW)⚠️  Gone upstream but NOT merged into origin/dev — squashed, or genuinely unmerged work.$(COLOR_RESET)"; \
-		echo "$(COLOR_YELLOW)   Left alone on purpose. Check, then delete by hand:$(COLOR_RESET)"; \
-		echo "$$stale" | sed 's/^/   git branch -D /'; \
-	fi
-	@echo "$(COLOR_GREEN)✅ dev is up to date.$(COLOR_RESET)"
-
 # ==================================================================================== #
 # DOCKER
 # ==================================================================================== #
 .PHONY: docker-build
 docker-build: ## [Docker] Build Docker image
 	@echo "$(COLOR_YELLOW)🐳 Building Docker image...$(COLOR_RESET)"
-	@docker build -t $(APP_NAME):latest -f $(DOCKER_DIR)/Dockerfile .
+	@docker build -t $(APP_NAME):local -f $(DOCKER_DIR)/Dockerfile .
 	@echo "$(COLOR_GREEN)✅ Docker image built.$(COLOR_RESET)"
 
 .PHONY: gen-ports
 gen-ports: ## [Docker] Generate docker env file (ports + app name)
-	@chmod +x scripts/gen-ports-env.sh
-	@APP_NAME=$(APP_NAME) ./scripts/gen-ports-env.sh $(BASE_PORT) $(DOCKER_ENV_FILE)
+	@APP_NAME=$(APP_NAME) $(DOCKER_DIR)/gen-ports.sh $(BASE_PORT) $(DOCKER_ENV_FILE)
 
 .PHONY: docker-up
 docker-up: gen-ports ## [Docker] Start docker-compose
 	@echo "$(COLOR_YELLOW)🐳📦 Starting docker-compose...$(COLOR_RESET)"
-	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) up -d
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) up -d --wait
 	@echo "$(COLOR_GREEN)✅ Docker services up.$(COLOR_RESET)"
+
+.PHONY: docker-up-app
+docker-up-app: gen-ports ## [Docker] Start docker-compose with the app built and run in a container
+	@echo "$(COLOR_YELLOW)🐳📦 Starting docker-compose with the app...$(COLOR_RESET)"
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) --profile app up -d --build --wait
+	@echo "$(COLOR_GREEN)✅ Docker services and app up.$(COLOR_RESET)"
 
 .PHONY: docker-down
 docker-down: gen-ports ## [Docker] Stop docker-compose
 	@echo "$(COLOR_YELLOW)🐳🛑 Stopping docker-compose...$(COLOR_RESET)"
-	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) down
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) --profile app down
 	@echo "$(COLOR_GREEN)✅ Docker services down.$(COLOR_RESET)"
 
 .PHONY: del-volumes
-del-volumes: docker-down ## [Docker] Remove docker volumes + init folders
-	@echo "$(COLOR_YELLOW)🐳🗑️ Removing volumes and init folders...$(COLOR_RESET)"
-	@rm -rf $(VOLUMES_DIR) $(INIT_DIR)
-	@echo "$(COLOR_GREEN)✅ Volumes and init folders removed.$(COLOR_RESET)"
-
-.PHONY: docker-hard-down
-docker-hard-down: docker-down del-volumes ## [Docker] Stop docker-compose + del-volumes
-	@echo "$(COLOR_GREEN)🐳 Docker Hard Down Completed.$(COLOR_RESET)"
+del-volumes: docker-down ## [Docker] Remove docker volumes
+	@echo "$(COLOR_YELLOW)🐳🗑️ Removing volumes...$(COLOR_RESET)"
+	@rm -rf $(VOLUMES_DIR)
+	@echo "$(COLOR_GREEN)✅ Volumes removed.$(COLOR_RESET)"
 
 .PHONY: reset-docker
 reset-docker: del-volumes docker-up ## [Docker] Reset docker environment (down -> delete -> up)
 	@echo "$(COLOR_GREEN)🐳♻️ Docker environment reset complete.$(COLOR_RESET)"
 
 # ==================================================================================== #
-# MIGRATIONS
+# TEST
 # ==================================================================================== #
-
-.PHONY: migrate-up
-migrate-up: ## [Migrations] Apply database migrations
-	@echo "$(COLOR_YELLOW)📂 Running migrations up...$(COLOR_RESET)"
-	@migrate -path $(MIGRATIONS_DIR) -database "postgres://admin:admin@localhost:5432/boiler_db?sslmode=disable" up
-	@echo "$(COLOR_GREEN)✅ Migrations applied.$(COLOR_RESET)"
-
-.PHONY: migrate-down
-migrate-down: ## [Migrations] Roll back database migrations
-	@echo "$(COLOR_YELLOW)📂 Running migrations down...$(COLOR_RESET)"
-	@migrate -path $(MIGRATIONS_DIR) -database "postgres://admin:admin@localhost:5432/boiler_db?sslmode=disable" down
-	@echo "$(COLOR_GREEN)✅ Migrations rolled back.$(COLOR_RESET)"
-
-# ==================================================================================== #
-# TEST & BENCH
-# ==================================================================================== #
-
-.PHONY: test
-test: test-unit test-integration ## [Test] Run unit + integration tests
 
 .PHONY: test-unit
 test-unit: ## [Test] Run unit tests
@@ -303,28 +245,27 @@ test-unit: ## [Test] Run unit tests
 	@go test -v -race -timeout=$(TEST_TIMEOUT) ./...
 	@echo "$(COLOR_GREEN)✓ Unit tests passed$(COLOR_RESET)"
 
+# The image is the one docker-compose.yml runs. Its data stays in memory, and the
+# container goes when the tests end, however they end.
 .PHONY: test-integration
-test-integration: ## [Test] Run integration tests
+test-integration: ## [Test] Run integration tests on a throwaway Postgres (needs Docker)
 	@echo "$(COLOR_BLUE)→ Running integration tests...$(COLOR_RESET)"
-	@go test -v -timeout=$(INTEGRATION_TEST_TIMEOUT) ./tests/integration/...
+	@id=$$(docker run -d --rm --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 \
+		-e POSTGRES_USER=test -e POSTGRES_PASSWORD=test postgres:17-alpine) || exit 1; \
+	trap "docker rm -f $$id >/dev/null" EXIT; trap 'exit 1' INT TERM; \
+	tries=0; \
+	until docker exec $$id pg_isready -q -h 127.0.0.1; do \
+		tries=$$((tries + 1)); \
+		[ $$tries -lt 60 ] || { echo "Postgres did not start"; docker logs $$id; exit 1; }; \
+		sleep 0.5; \
+	done; \
+	port=$$(docker port $$id 5432/tcp); \
+	go test -v -race -count=1 -timeout=$(TEST_TIMEOUT) -tags=integration ./tests/integration \
+		-args -postgres-port=$${port##*:}
 	@echo "$(COLOR_GREEN)✓ Integration tests passed$(COLOR_RESET)"
-
-.PHONY: test-short
-test-short: ## [Test] Run only short tests
-	@echo "$(COLOR_BLUE)→ Running short tests...$(COLOR_RESET)"
-	@go test -v -short -race ./...
-
-.PHONY: test-verbose
-test-verbose: ## [Test] Run tests with verbose output (no cache)
-	@go test -v -race -timeout=$(TEST_TIMEOUT) ./... -count=1
 
 .PHONY: test-coverage
 test-coverage: ## [Test] Generate coverage report
 	@echo "$(COLOR_BLUE)→ Running tests with coverage...$(COLOR_RESET)"
 	@go test ./... -coverprofile=coverage.out -coverpkg=./internal/...
 	@go tool cover -func=coverage.out | grep total | awk '{print "$(COLOR_GREEN)✓ Total coverage: " $$3 "$(COLOR_RESET)"}'
-
-.PHONY: bench
-bench: ## [Test] Run benchmarks
-	@echo "$(COLOR_BLUE)→ Running benchmarks...$(COLOR_RESET)"
-	@go test -bench=. -benchmem ./...

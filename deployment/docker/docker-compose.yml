@@ -1,12 +1,21 @@
+# The local stack. Run it through make, which writes the ports into .env first:
+#   make docker-up       infrastructure only; run the app on the host (make run)
+#   make docker-up-app   infrastructure and the app in containers
+# Host ports come from deployment/docker/.env, written by gen-ports.sh beside this file from BASE_PORT.
+# Credentials here are for this local stack only.
 name: "${APP_NAME:-boiler}"
-version: '3.8'
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   ### --- POSTGRES ---
-  postgres-service:
-    image: postgres:latest
-    container_name: "${APP_NAME}_postgres"
-    restart: always
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin
@@ -15,247 +24,246 @@ services:
       - "${PORT_POSTGRES}:5432"
     volumes:
       - ./volumes/postgres:/var/lib/postgresql/data
-      - ./init/init.sql:/docker-entrypoint-initdb.d/init.sql
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "100m"
-        max-file: "5"
-    networks: [ default ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d ${APP_NAME}_postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
 
-  ### --- ADMINER ---
   adminer:
-    image: adminer:latest
-    container_name: "${APP_NAME}_adminer_postgres"
-    restart: always
+    image: adminer:5.3.0
+    restart: unless-stopped
     depends_on:
-      - postgres-service
+      postgres: { condition: service_healthy }
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
     ports:
       - "${PORT_ADMINER}:8080"
-    volumes:
-      - ./adminer.css:/var/www/html/adminer.css
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-  ### --- POSTGRES EXPORTER ---
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter
-    container_name: "${APP_NAME}_postgres_exporter"
-    restart: always
+    image: prometheuscommunity/postgres-exporter:v0.19.1
+    restart: unless-stopped
     depends_on:
-      - postgres-service
+      postgres: { condition: service_healthy }
+    environment:
+      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres:5432/${APP_NAME}_postgres?sslmode=disable"
     ports:
       - "${PORT_POSTGRES_EXPORTER}:9187"
-    environment:
-      DATA_SOURCE_NAME: "postgresql://admin:admin@postgres-service:5432/${APP_NAME}_postgres?sslmode=disable"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-
-  ###-------------------------------###
   ### --- REDIS ---
-  redis-service:
-    image: redis:latest
-    container_name: "${APP_NAME}_redis"
-    restart: always
+  redis:
+    image: redis:7.4.9
+    restart: unless-stopped
     ports:
       - "${PORT_REDIS}:6379"
     volumes:
       - ./volumes/redis:/data
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
 
-  ### --- REDIS INSIGHT ---
   redis-insight:
-    image: redislabs/redisinsight:latest
-    container_name: "${APP_NAME}_redis_insight"
-    restart: always
+    image: redis/redisinsight:3.4.2
+    restart: unless-stopped
     depends_on:
-      - redis-service
+      redis: { condition: service_healthy }
     ports:
       - "${PORT_REDIS_INSIGHT}:5540"
     volumes:
-      - ./volumes/redisinsight:/database
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+      - ./volumes/redisinsight:/data
+    logging: *logging
 
-  ### --- REDIS EXPORTER ---
   redis-exporter:
-    image: oliver006/redis_exporter:latest
-    container_name: "${APP_NAME}_redis_exporter"
-    restart: always
+    image: oliver006/redis_exporter:v1.83.0
+    restart: unless-stopped
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      REDIS_ADDR: redis:6379
     ports:
       - "${PORT_REDIS_EXPORTER}:9121"
-    environment:
-      REDIS_ADDR: redis-service:6379
-    depends_on:
-      - redis-service
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-  ###-------------------------------###
-  ### --- PROMETHEUS ---
+  ### --- KAFKA ---
+  # One node in KRaft mode, broker and controller in one process: fine locally;
+  # production runs dedicated controllers.
+  # Listeners: INTERNAL (kafka:9092) for containers, HOST (127.0.0.1:PORT_KAFKA)
+  # for the app on the host. A client is sent back the advertised address of the
+  # listener it reached, so each must be reachable from where its clients run.
+  kafka:
+    image: confluentinc/cp-kafka:7.7.8
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk # any base64 UUID; fixed so the data dir survives restarts
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://127.0.0.1:${PORT_KAFKA}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # a single broker cannot hold more than one replica
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "${PORT_KAFKA}:29092"
+    volumes:
+      - ./volumes/kafka:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+    logging: *logging
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    restart: unless-stopped
+    depends_on:
+      kafka: { condition: service_healthy }
+    command: ["--kafka.server=kafka:9092"]
+    ports:
+      - "${PORT_KAFKA_EXPORTER}:9308"
+    logging: *logging
+
+  ### --- OBSERVABILITY ---
   prometheus:
-    image: prom/prometheus:latest
-    container_name: "${APP_NAME}_Prometheus"
+    image: prom/prometheus:v3.11.3
     restart: unless-stopped
     ports:
       - "${PORT_PROMETHEUS}:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # the app when it runs on the host
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ./volumes/prometheus:/prometheus
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-  ### --- GRAFANA ---
   grafana:
-    image: grafana/grafana:latest
-    container_name: "${APP_NAME}_Grafana"
+    image: grafana/grafana:13.2.2
     restart: unless-stopped
     depends_on:
       - prometheus
+      - loki
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
     ports:
       - "${PORT_GRAFANA}:3000"
     volumes:
       - ./volumes/grafana:/var/lib/grafana
-    environment:
-      GF_SECURITY_ADMIN_USER: "admin"
-      GF_SECURITY_ADMIN_PASSWORD: "mypass"
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-  ### --- LOKI ---
   loki:
     image: grafana/loki:2.9.4
-    container_name: "${APP_NAME}_Loki"
     restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
     ports:
       - "${PORT_LOKI}:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    logging: *logging
 
-  ### --- PROMTAIL ---
   promtail:
     image: grafana/promtail:2.9.4
-    container_name: "${APP_NAME}_promtail"
     restart: unless-stopped
-    volumes:
-      - /var/log:/var/log
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ./promtail/promtail-config.yml:/etc/promtail/config.yml
+    depends_on:
+      - loki
     command: -config.file=/etc/promtail/config.yml
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    networks: [ default ]
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+    logging: *logging
 
-  ###-------------------------------###
-  ### --- MAIN APP: BOILER ---
-#  app:
-#    container_name: "${APP_NAME}"
-#    build:
-#      context: ../../
-#      dockerfile: deployment/docker/Dockerfile
-#    restart: always
-#    ports:
-#      - "${BASE_PORT:-8080}:8080"
-#    depends_on:
-#      - postgres-service
-#      - redis-service
-#    environment:
-#      # APP
-#      APP_PORT: 8080
-#      APP_DEBUG: false
-#      APP_LOG_LEVEL: info # fix on prod
-#      APP_LOG_CALLER_SKIP: 3
-#      APP_IS_MASTER: false # fix on prod
-#      APP_SECRET_SALT_KEY: my_salt # fix on prod
-#
-#      # DB
-#      DATABASE_1_TYPE: postgres
-#      DATABASE_1_HOST: postgres-service
-#      DATABASE_1_PORT: 5432
-#      DATABASE_1_NAME: hexag_bp_postgres # fix on prod
-#      DATABASE_1_USER: admin # fix on prod
-#      DATABASE_1_PASSWORD: admin # fix on prod
-#      DATABASE_1_SSL: false
-#
-#      DATABASE_2_TYPE: redis
-#      DATABASE_2_HOST: redis-service
-#      DATABASE_2_PORT: 6379
-#      DATABASE_2_PASSWORD: # fix on prod
-#
-#      # HTTP SERVER
-#      HTTP_SERVER_TIMEOUT_WRITE: 15
-#      HTTP_SERVER_TIMEOUT_READ: 15
-#      HTTP_SERVER_TIMEOUT_IDLE: 10
-#      HTTP_SERVER_TIMEOUT_SHUTDOWN: 5
-#
-#      # MQ 1 - Producer
-#      MQ_1_NAME: kafka-producer
-#      MQ_1_TYPE: producer
-#      MQ_1_ADDRESS: kafka-service
-#      MQ_1_PORT: 29092
-#      MQ_1_USERNAME: # fix on prod
-#      MQ_1_PASSWORD: # fix on prod
-#      MQ_1_GROUP_ID: # fix on prod
-#
-#      # MQ 2 - Consumer
-#      MQ_2_NAME: kafka-consumer
-#      MQ_2_TYPE: consumer
-#      MQ_2_ADDRESS: kafka-service
-#      MQ_2_PORT: 29092
-#      MQ_2_USERNAME:
-#      MQ_2_PASSWORD:
-#      MQ_2_GROUP_ID: "${APP_NAME}_group"
-#      MQ_2_TOPICS: "hc_${APP_NAME}, ${APP_NAME}"
-#    healthcheck:
-#      test: ["CMD", "wget", "-qO-", "http://localhost:8080/hc"]
-#      interval: 30s
-#      timeout: 10s
-#      retries: 3
-#    networks:
-#      - default
-#      - shared_net
+  ### --- THE APP (make docker-up-app) ---
+  # One image and one environment, three programs: migrate prepares the database
+  # and ends, then the api and the worker start.
+  migrate: &app
+    profiles: [app]
+    build:
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile
+      args:
+        GOPROXY: "${GOPROXY:-https://proxy.golang.org,direct}"
+    image: "${APP_NAME}:local"
+    command: ["./migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      APP_ENV: dev # local would look for a .env file, which the image does not carry
+      APP_NAME: "${APP_NAME}"
+      APP_PORT: 8080
+      APP_LOG_LEVEL: debug
+      APP_IS_MASTER: "true"
+      APP_ADMIN_TOKEN: admin # the Swagger UI password (user admin)
+      APP_TIMEZONE: Asia/Tehran
 
-###-------------------------------###
+      DATABASE_1_TYPE: postgres
+      DATABASE_1_HOST: postgres
+      DATABASE_1_PORT: 5432
+      DATABASE_1_NAME: "${APP_NAME}_postgres"
+      DATABASE_1_USER: admin
+      DATABASE_1_PASSWORD: admin
+      DATABASE_1_SSL: "false"
 
-networks:
-  shared_net:
-    external: true
-    name: shared_net
+      DATABASE_2_TYPE: redis
+      DATABASE_2_HOST: redis
+      DATABASE_2_PORT: 6379
+      DATABASE_2_PASSWORD: ""
+
+      HTTP_SERVER_TIMEOUT_WRITE: 15
+      HTTP_SERVER_TIMEOUT_READ: 15
+      HTTP_SERVER_TIMEOUT_IDLE: 10
+      HTTP_SERVER_TIMEOUT_SHUTDOWN: 5
+      HTTP_SERVER_SHUTDOWN_DRAIN: 0
+
+      MQ_1_NAME: kafka-producer
+      MQ_1_TYPE: producer
+      MQ_1_ADDRESS: kafka
+      MQ_1_PORT: 9092
+      MQ_2_NAME: kafka-consumer
+      MQ_2_TYPE: consumer
+      MQ_2_ADDRESS: kafka
+      MQ_2_PORT: 9092
+      MQ_2_GROUP_ID: "${APP_NAME}_group"
+      MQ_TOPIC_GAME_CREATED: game.created
+
+      JWT_SIGNATURE: local-only-jwt-signature-of-32-bytes!
+      JWT_LEEWAY: 1
+      JWT_VALID_DURATION: 1
+
+      FIRST_ADMIN_USERNAME: admin
+      FIRST_ADMIN_PASSWORD: local-only-password
+    logging: *logging
+
+  api:
+    <<: *app
+    command: ["./api"]
+    restart: unless-stopped
+    depends_on: &app-needs
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    ports:
+      - "${BASE_PORT}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["./worker"]
+    restart: unless-stopped
+    depends_on: *app-needs

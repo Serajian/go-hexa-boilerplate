@@ -15,55 +15,125 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/hc": {
+        "/healthz": {
             "get": {
-                "description": "Health check",
+                "description": "Liveness probe: the process answers. It checks no dependency, so\nan outage of one never gets the app restarted.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Devops"
+                ],
+                "summary": "Liveness",
+                "responses": {
+                    "200": {
+                        "description": "ALIVE",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/readyz": {
+            "get": {
+                "description": "Readiness probe: 200, with each dependency's status, while the app\nshould get requests; 503 while a dependency is down or the app is\nshutting down.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Devops"
                 ],
-                "summary": "HC",
+                "summary": "Readiness",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/api.HcResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/system.HcResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/v1/admin/game/": {
+        "/startupz": {
             "get": {
-                "description": "Returns a game by id",
+                "description": "Startup probe: 503 until every dependency has answered once, then\n200 for good; until it passes, Kubernetes runs no other probe.",
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Devops"
+                ],
+                "summary": "Startup",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "starting up",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/game": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns one page of the games, by id, and how many games there are",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin_Game"
                 ],
-                "summary": "Get game by id",
+                "summary": "List games",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Game ID",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
+                        "default": 1,
+                        "description": "page number, from 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "games in a page, at most 100",
+                        "name": "size",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -72,13 +142,13 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/dto.GetGameResponse"
+                                            "$ref": "#/definitions/dto.Page-dto_Game"
                                         }
                                     }
                                 }
@@ -88,18 +158,35 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Creates a new game",
                 "consumes": [
                     "application/json"
@@ -128,7 +215,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
@@ -144,18 +231,252 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "a live game has the same name and dates",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/game/feed": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the games after a cursor, by id, and the cursor to read on from",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin_Game"
+                ],
+                "summary": "Feed of games",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the next of the previous answer; empty starts at the first game",
+                        "name": "after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "games in an answer, at most 100",
+                        "name": "size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.Feed-dto_Game"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/game/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns a game by id",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin_Game"
+                ],
+                "summary": "Get game by id",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.GetGameResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a game",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin_Game"
+                ],
+                "summary": "Delete game",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
             },
             "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Updates an existing game",
                 "consumes": [
                     "application/json"
@@ -168,6 +489,13 @@ const docTemplate = `{
                 ],
                 "summary": "Update game",
                 "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
                     {
                         "description": "Update game payload",
                         "name": "body",
@@ -184,7 +512,7 @@ const docTemplate = `{
                         "schema": {
                             "allOf": [
                                 {
-                                    "$ref": "#/definitions/httpresponse.SuccessResponse"
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
                                 },
                                 {
                                     "type": "object",
@@ -200,13 +528,107 @@ const docTemplate = `{
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "no token, or one that is not good",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "the token of a user who is not an admin",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "a live game has the same name and dates",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/httpresponse.ErrorResponse"
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/login": {
+            "post": {
+                "description": "Checks a username and password and returns a token",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Log in",
+                "parameters": [
+                    {
+                        "description": "Username and password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/httpres.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.LoginResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "wrong username or password",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpres.ErrorResponse"
                         }
                     }
                 }
@@ -214,10 +636,6 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "api.HcResponse": {
-            "type": "object",
-            "additionalProperties": true
-        },
         "dto.CreateGameRequest": {
             "type": "object",
             "required": [
@@ -241,14 +659,59 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.StatusType"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE"
+                    ]
                 }
             }
         },
         "dto.CreateGameResponse": {
             "type": "object",
             "properties": {
+                "game": {
+                    "$ref": "#/definitions/dto.Game"
+                },
                 "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.Feed-dto_Game": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Game"
+                    }
+                },
+                "next": {
+                    "description": "the cursor to read on from; empty at the end of the list",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.Game": {
+            "type": "object",
+            "properties": {
+                "default_league_id": {
+                    "type": "integer"
+                },
+                "end_date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "start_date": {
+                    "type": "string"
+                },
+                "status": {
                     "type": "string"
                 }
             }
@@ -257,24 +720,56 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "game": {
-                    "$ref": "#/definitions/game.Entity"
+                    "$ref": "#/definitions/dto.Game"
+                }
+            }
+        },
+        "dto.LoginRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "username"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.LoginResponse": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.Page-dto_Game": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Game"
+                    }
+                },
+                "total": {
+                    "description": "how many items the whole list has",
+                    "type": "integer"
                 }
             }
         },
         "dto.UpdateGameRequest": {
             "type": "object",
-            "required": [
-                "id"
-            ],
             "properties": {
                 "default_league_id": {
                     "type": "integer"
                 },
                 "end_date": {
                     "type": "string"
-                },
-                "id": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -283,7 +778,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
-                    "$ref": "#/definitions/game.StatusType"
+                    "type": "string",
+                    "enum": [
+                        "ACTIVE",
+                        "INACTIVE"
+                    ]
                 }
             }
         },
@@ -291,113 +790,96 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "game": {
-                    "$ref": "#/definitions/game.Entity"
+                    "$ref": "#/definitions/dto.Game"
                 },
                 "message": {
                     "type": "string"
                 }
             }
         },
-        "game.Entity": {
+        "httpres.ErrorBody": {
             "type": "object",
             "properties": {
-                "d_at": {
+                "code": {
+                    "description": "stable code clients branch on, e.g. \"game.not_found\"",
                     "type": "string"
                 },
-                "default_league_id": {
-                    "type": "integer"
-                },
-                "end_date": {
-                    "type": "string"
-                },
-                "i_at": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "start_date": {
-                    "type": "string"
-                },
-                "status": {
-                    "$ref": "#/definitions/game.StatusType"
-                },
-                "u_at": {
-                    "type": "string"
-                }
-            }
-        },
-        "game.StatusType": {
-            "type": "string",
-            "enum": [
-                "ACTIVE",
-                "INACTIVE"
-            ],
-            "x-enum-varnames": [
-                "ActiveGame",
-                "InactiveGame"
-            ]
-        },
-        "httpresponse.Error": {
-            "type": "object",
-            "properties": {
                 "message": {
-                    "description": "Human-readable error message",
+                    "description": "safe to show to a user",
                     "type": "string"
                 },
                 "reason": {
-                    "description": "Technical reason (usually the error message)",
+                    "description": "the error's category, e.g. \"not_found\"",
                     "type": "string"
                 }
             }
         },
-        "httpresponse.ErrorResponse": {
+        "httpres.ErrorResponse": {
             "type": "object",
             "properties": {
                 "error": {
-                    "description": "Structured error object",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/httpresponse.Error"
-                        }
-                    ]
+                    "$ref": "#/definitions/httpres.ErrorBody"
                 },
                 "metadata": {
-                    "$ref": "#/definitions/httpresponse.Metadata"
+                    "$ref": "#/definitions/httpres.Metadata"
                 }
             }
         },
-        "httpresponse.Metadata": {
+        "httpres.Metadata": {
             "type": "object",
             "properties": {
+                "duration_ms": {
+                    "description": "0 when the start was not stamped",
+                    "type": "number"
+                },
                 "message": {
+                    "type": "string"
+                },
+                "request_time": {
+                    "description": "empty when the start was not stamped",
+                    "type": "string"
+                },
+                "response_time": {
                     "type": "string"
                 },
                 "status_code": {
                     "type": "integer"
                 },
-                "timestamp": {
-                    "type": "string"
-                },
                 "trace_id": {
-                    "description": "Correlation/Trace ID for debugging and logging",
                     "type": "string"
                 }
             }
         },
-        "httpresponse.SuccessResponse": {
+        "httpres.SuccessResponse": {
             "type": "object",
             "properties": {
-                "data": {
-                    "description": "The actual response payload"
-                },
+                "data": {},
                 "metadata": {
-                    "$ref": "#/definitions/httpresponse.Metadata"
+                    "$ref": "#/definitions/httpres.Metadata"
                 }
             }
+        },
+        "system.HcResponse": {
+            "type": "object",
+            "properties": {
+                "isHealthy": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                }
+            }
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "\"Bearer\", a space, and the token that logging in gave",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`

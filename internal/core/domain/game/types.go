@@ -3,8 +3,6 @@ package game
 import (
 	"encoding/json"
 	"strings"
-
-	"github.com/Serajian/go-hexa-boilerplate/pkg/errs"
 )
 
 type StatusType string
@@ -19,8 +17,17 @@ func (gs *StatusType) Validate() error {
 	case ActiveGame, InactiveGame:
 		return nil
 	default:
-		return errs.BadRequestErr("invalid game status")
+		return ErrInvalidStatus
 	}
+}
+
+// ParseStatus turns user input into a StatusType, case-insensitively.
+func ParseStatus(s string) (StatusType, error) {
+	st := StatusType(strings.ToUpper(s))
+	if err := st.Validate(); err != nil {
+		return "", err
+	}
+	return st, nil
 }
 
 func (gs *StatusType) MarshalJSON() ([]byte, error) {
@@ -30,13 +37,11 @@ func (gs *StatusType) MarshalJSON() ([]byte, error) {
 func (gs *StatusType) UnmarshalJSON(s []byte) error {
 	var status string
 	if err := json.Unmarshal(s, &status); err != nil {
-		return err
+		return ErrInvalidStatus.Wrap(err)
 	}
 
-	normalized := strings.ToUpper(status)
-
-	st := StatusType(normalized)
-	if err := st.Validate(); err != nil {
+	st, err := ParseStatus(status)
+	if err != nil {
 		return err
 	}
 

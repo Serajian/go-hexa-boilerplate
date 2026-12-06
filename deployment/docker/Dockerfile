@@ -1,39 +1,40 @@
-# ---------- Stage 1: Builder ----------
-FROM golang:1.25-alpine AS builder
+# Build from the repository root:
+#   docker build -f deployment/docker/Dockerfile .
+# The root .dockerignore keeps .git, .env and local volumes out of the context.
 
-LABEL author="MOHSEN_SERAJIAN"
+# ---------- Stage 1: build ----------
+FROM golang:1.27.4-alpine AS builder
 
-WORKDIR /app
+# The module proxy; override where the default is not reachable:
+#   docker build --build-arg GOPROXY=https://goproxy.io,direct ...
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY} CGO_ENABLED=0
 
-# Install Git (needed for go mod download)
-RUN apk add --no-cache git ca-certificates
+WORKDIR /src
 
-# Use a proxy (your network can reach these) and fallback to direct
-ENV GOPROXY=https://goproxy.cn,https://goproxy.io,direct
-ENV GOSUMDB=off
-
-# Copy Go module files and download deps
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
-# Copy full source
 COPY . .
+# timetzdata embeds the zone database, so APP_TIMEZONE works without tzdata in
+# the runtime image.
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -tags timetzdata -ldflags="-s -w" -o /out/ ./cmd/...
 
-# Build binary (static build for Distroless)
-RUN CGO_ENABLED=0 go build -o app -ldflags="-s -w" ./main.go
+# ---------- Stage 2: run ----------
+# alpine already carries the CA bundle and busybox wget (for a health check).
+FROM alpine:3.22
 
-
-# ---------- Stage 2: Runtime ----------
-FROM alpine:3.20
-
-RUN apk add --no-cache ca-certificates wget
-RUN addgroup -S nonroot && adduser -S nonroot -G nonroot
-
+RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
-COPY --from=builder /app/app ./app
-COPY --from=builder /app/infrastructure/database/migrations ./infrastructure/database/migrations
-COPY --from=builder /app/public ./public
 
-USER nonroot:nonroot
+# one image, three programs: ./migrate, ./api and ./worker
+COPY --from=builder /out/ ./
+# read relative to the working directory at start-up
+COPY migrations ./migrations
+COPY public ./public
+
+USER app:app
 EXPOSE 8080
-ENTRYPOINT ["./app"]
+# no HEALTHCHECK: only the api answers HTTP, so it belongs where the api is run
+CMD ["./api"]
