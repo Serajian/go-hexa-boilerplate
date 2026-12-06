@@ -24,6 +24,10 @@ var required = map[string]string{
 	envMQ2Address:  "kafka",
 	envMQ2Port:     "9092",
 	envMQ2GroupID:  "test_group",
+
+	envJWTSignature:       "a signature",
+	envFirstAdminUsername: "root",
+	envFirstAdminPassword: " a secret ",
 }
 
 // from builds a lookup over a fixed environment, so no test touches the real one:
@@ -73,7 +77,7 @@ func TestLoadRejectsARequiredKeyThatIsEmpty(t *testing.T) {
 	}
 }
 
-func TestLoadKeepsTheDatabasePasswordAsItIs(t *testing.T) {
+func TestLoadKeepsAPasswordAsItIs(t *testing.T) {
 	t.Parallel()
 	cfg, err := load(from(map[string]string{envAppEnv: "local"}))
 	if err != nil {
@@ -81,7 +85,23 @@ func TestLoadKeepsTheDatabasePasswordAsItIs(t *testing.T) {
 	}
 
 	if got := cfg.Databases[0].Password; got != " a secret " {
-		t.Errorf("password = %q, want its spaces kept", got)
+		t.Errorf("database password = %q, want its spaces kept", got)
+	}
+	if got := cfg.FirstAdmin.Password; got != " a secret " {
+		t.Errorf("first admin's password = %q, want its spaces kept", got)
+	}
+}
+
+func TestLoadReadsTheFirstAdminAndTheJWTSignature(t *testing.T) {
+	t.Parallel()
+	cfg, err := load(from(map[string]string{envAppEnv: "local"}))
+	if err != nil {
+		t.Fatalf("load = %v, want no error", err)
+	}
+
+	if cfg.FirstAdmin.Username != "root" || string(cfg.JWT.Signature) != "a signature" {
+		t.Errorf("first admin %q, signature %q; want root and a signature",
+			cfg.FirstAdmin.Username, cfg.JWT.Signature)
 	}
 }
 

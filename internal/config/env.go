@@ -66,3 +66,8 @@ const (
 	envJWTLeeway        string = "JWT_LEEWAY"
 	envJWTValidDuration string = "JWT_VALID_DURATION"
 )
+
+const (
+	envFirstAdminUsername string = "FIRST_ADMIN_USERNAME"
+	envFirstAdminPassword string = "FIRST_ADMIN_PASSWORD"
+)

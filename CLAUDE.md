@@ -24,8 +24,8 @@ internal/bootstrap/ wiring: builds registries, adapters, services; start/stop
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
 internal/infrastructure/  technical clients (postgres, redis, kafka, cache, http router,
-                   rate limiter, scheduler, outbound HTTP, jwt, logger, traceid,
-                   metrics); each keeps its fixed
+                   rate limiter, scheduler, outbound HTTP, jwt, password, logger,
+                   traceid, metrics); each keeps its fixed
                    values in its own const.go
   registry/        owns the clients' lifecycle; adapters receive registries
 internal/core/     domain: entities, driven ports, services — no framework, no infrastructure
@@ -35,7 +35,7 @@ internal/adapters/
                    middleware, httpres, reqctx (request-scoped values);
                    message consumer; scheduled jobs
   driven/          outbound: repository, cache (a layer in front of a repository),
-                   publisher, collector, limiter, gateway, logging
+                   publisher, collector, limiter, hasher, token, gateway, logging
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
 pkg/               reusable helpers that import nothing from internal/ (empty for now)
 deployment/docker/ local stack (postgres, redis, kafka KRaft, prometheus, ...) and the Dockerfile

@@ -66,6 +66,7 @@ func Register(r router, usecases *driving.Container, opts Options) {
 		base[:len(base):len(base)],
 		middleware.RateLimit(usecases.RateLimit, opts.TrustedProxies),
 	)
+	api.NewAuthHandler(usecases.Auth).RegisterRoutes(group("/api/v1/auth", v1))
 	api.NewGameAdminHandler(usecases.GameAdmin).RegisterRoutes(group("/api/v1/admin/game", v1))
 
 	r.Handle(catchAll, chain(noRoute(r), base))

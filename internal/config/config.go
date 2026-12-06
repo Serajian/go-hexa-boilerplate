@@ -25,6 +25,7 @@ type Config struct {
 	Databases  []DatabaseConfig
 	MQ         []MQConfig
 	Topics     TopicsConfig
+	FirstAdmin FirstAdminConfig
 }
 
 // Load reads the configuration. The stage comes from the process environment;
@@ -61,6 +62,7 @@ func load(lookup func(string) (string, bool)) (*Config, error) {
 		Databases:  initDatabasesConfig(e),
 		MQ:         initMQConfig(e),
 		Topics:     initTopicsConfig(e),
+		FirstAdmin: initFirstAdminConfig(e),
 	}
 	validate(e, cfg)
 

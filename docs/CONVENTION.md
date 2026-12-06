@@ -49,7 +49,7 @@ of plain Go types on `router.Handle(topic, handler)`.
 | `internal/core/shared` | stdlib | everything else |
 | `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, HTTP router, sql, redis, kafka |
 | `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*` | `internal/core/...`, driven adapters, `internal/infrastructure/...`, `internal/config` (settings come as constructor arguments) |
-| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
+| `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{jwt,password}`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config` (its types only, received from bootstrap), other infrastructure packages, `pkg/*` | core, use cases, adapters |
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
@@ -361,8 +361,8 @@ A job is a driving adapter:
 
 `internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
 `cache/game_cache.go`, `publisher/<domain>_publisher.go`, `collector/boilerplate_collector.go`,
-`limiter/boilerplate_limiter.go`, `gateway/<service>_gateway.go`. Driven adapters
-are the only layer that uses `internal/infrastructure`. What the adapters of one
+`limiter/boilerplate_limiter.go`, `hasher/user_hasher.go`, `token/user_token.go`,
+`gateway/<service>_gateway.go`. Driven adapters are the only layer that uses `internal/infrastructure`. What the adapters of one
 package share — the seam on their infrastructure client, the package doc — lives
 in a file of its own named after it (`publisher/producer.go`), never in one
 domain's file, so adding or deleting a domain's adapter leaves it in place.
@@ -459,8 +459,8 @@ adapters follow the same naming (`system/<app>.go`, `<app>_repo.go`, …).
 Adding anything that has a port touches exactly these places:
 
 1. `internal/adapters/driven/container.go` — a field in the struct of its kind
-   (`Repository`, `Publisher`, `MetricCollector`, `RateLimiter`; add the struct
-   for a new kind).
+   (`Repository`, `Publisher`, `MetricCollector`, `RateLimiter`, `Hasher`,
+   `Token`; add the struct for a new kind).
 2. `internal/adapters/driving/container.go` — a `<Capability> *<capability>.UseCase`
    field. The container holds use cases only, never domain services.
 3. `internal/bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the

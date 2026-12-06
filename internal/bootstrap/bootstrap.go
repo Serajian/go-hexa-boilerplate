@@ -3,16 +3,19 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/cache"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/hasher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/limiter"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/logging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/publisher"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/repository"
+	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/token"
 	tracingadapter "github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/tracing"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http"
@@ -22,12 +25,15 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/user"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/httpserver"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/jwt"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/auth"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/deadletters"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameevents"
@@ -46,6 +52,8 @@ type App struct {
 	publisher   *driven.Publisher
 	collector   *driven.MetricCollector
 	limiter     *driven.RateLimiter
+	hasher      *driven.Hasher
+	token       *driven.Token
 	driving     *driving.Container
 	db          *registry.DBRegistry
 	cache       *registry.CacheRegistry
@@ -105,7 +113,7 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	if app.deadLetters, err = mRegistry.KafkaProducer(); err != nil {
 		return nil, err
 	}
-	// its routes come last, in step 12; until then it is empty
+	// its routes come last, in step 14; until then it is empty
 	app.messages = messaging.NewRouter()
 
 	// 5) initialize driven repository adapters
@@ -125,10 +133,21 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	// 8) initialize driven rate limiter adapters
 	app.limiter = app.initDrivenRateLimiterAdapters(ctx)
 
-	// 9) initialize domain services and the use cases built on them
+	// 9) initialize driven hasher and token adapters
+	app.hasher = app.initDrivenHasherAdapters(ctx)
+	if app.token, err = app.initDrivenTokenAdapters(ctx); err != nil {
+		return nil, err
+	}
+
+	// 10) initialize domain services and the use cases built on them
 	app.driving = app.initUseCases(ctx)
 
-	// 10) initialize httpserver server
+	// 11) create the first admin, or nobody could log in
+	if err = app.driving.Auth.EnsureAdmin(ctx, auth.EnsureAdminInput(cfg.FirstAdmin)); err != nil {
+		return nil, fmt.Errorf("first admin: %w", err)
+	}
+
+	// 12) initialize httpserver server
 	pages, err := httpserver.Templates()
 	if err != nil {
 		return nil, err
@@ -145,18 +164,12 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	http.Register(router, app.driving, httpOpts)
 	app.httpServer = registry.NewHTTPServerRegistry(router, cfg.HTTPServer, log)
 
-	// 11) initialize the scheduler and register the jobs on it
-	sched, err := scheduler.New(cfg.App.Timezone, cfg.App.IsMaster, log)
-	if err != nil {
+	// 13) initialize the scheduler and register the jobs on it
+	if app.scheduler, err = app.initScheduler(); err != nil {
 		return nil, err
 	}
-	j := jobs.New(app.driving.Health, app.driving.DeadLetters, app.driving.Tracing)
-	if err = j.Register(sched); err != nil {
-		return nil, err
-	}
-	app.scheduler = sched
 
-	// 12) register the message handlers; the consumer reads the topics they route
+	// 14) register the message handlers; the consumer reads the topics they route
 	messageconsumer.Register(app.messages, app.driving, messageconsumer.Topics{
 		Game: event.GameTopics(cfg.Topics.Game),
 	})
@@ -175,12 +188,17 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repos
 	if err != nil {
 		return nil, err
 	}
+	userRepo, err := repository.NewUserRepository(app.db)
+	if err != nil {
+		return nil, err
+	}
 
 	app.log.Info(ctx, "driven repository adapters initialized")
 
 	return &driven.Repository{
 		Boilerplate: boilerplateAdapters,
 		Game:        cache.NewGameCache(gameRepo, app.cache), // service → cache → repository
+		User:        userRepo,
 	}, nil
 }
 
@@ -225,6 +243,21 @@ func (app *App) initDrivenRateLimiterAdapters(ctx context.Context) *driven.RateL
 	}
 }
 
+func (app *App) initDrivenHasherAdapters(ctx context.Context) *driven.Hasher {
+	app.log.Info(ctx, "driven hasher adapters initialized")
+	return &driven.Hasher{User: hasher.UserHasher{}}
+}
+
+func (app *App) initDrivenTokenAdapters(ctx context.Context) (*driven.Token, error) {
+	signer, err := jwt.New(app.cfg.JWT)
+	if err != nil {
+		return nil, err
+	}
+
+	app.log.Info(ctx, "driven token adapters initialized")
+	return &driven.Token{User: token.NewUserTokenIssuer(signer)}, nil
+}
+
 // initUseCases builds the domain services and the use cases over them; driving
 // adapters only ever receive use cases.
 func (app *App) initUseCases(ctx context.Context) *driving.Container {
@@ -241,17 +274,33 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 	)
 	gameService := game.NewService(app.repo.Game, app.publisher.Game, logging.New(app.log))
 
+	userService := user.NewService(app.repo.User, app.hasher.User, app.token.User)
+
 	app.log.Info(ctx, "use cases initialized")
 
 	return &driving.Container{
 		Health:      health.New(boilerplateService),
 		Monitoring:  monitoring.New(boilerplateService),
+		Auth:        auth.New(userService),
 		GameAdmin:   gameadmin.New(gameService),
 		GameEvents:  gameevents.New(gameService),
 		RateLimit:   ratelimit.New(boilerplateService),
 		Tracing:     tracing.New(boilerplateService),
 		DeadLetters: deadletters.New(boilerplateService),
 	}
+}
+
+// initScheduler builds the scheduler, with the jobs on it.
+func (app *App) initScheduler() (*scheduler.Scheduler, error) {
+	sched, err := scheduler.New(app.cfg.App.Timezone, app.cfg.App.IsMaster, app.log)
+	if err != nil {
+		return nil, err
+	}
+	j := jobs.New(app.driving.Health, app.driving.DeadLetters, app.driving.Tracing)
+	if err = j.Register(sched); err != nil {
+		return nil, err
+	}
+	return sched, nil
 }
 
 // Run starts the app and blocks until ctx is done (the shutdown signal) or a

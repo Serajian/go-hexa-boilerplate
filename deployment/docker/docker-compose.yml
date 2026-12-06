@@ -242,4 +242,7 @@ services:
       JWT_SIGNATURE: local-only-jwt-signature-of-32-bytes!
       JWT_LEEWAY: 1
       JWT_VALID_DURATION: 1
+
+      FIRST_ADMIN_USERNAME: admin
+      FIRST_ADMIN_PASSWORD: local-only-password
     logging: *logging

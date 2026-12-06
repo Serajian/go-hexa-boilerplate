@@ -283,23 +283,22 @@ A database, cache, queue, external API, limiter — anything new. Example: an
 ## G3. Authenticate requests with JWT
 
 `internal/infrastructure/jwt` signs and verifies tokens (`Signer.Sign`,
-`Signer.Verify`); nothing uses it yet. To authenticate requests:
+`Signer.Verify`). The `user` domain issues one when a user logs in
+(`POST /api/v1/auth/login`); no request is asked for it yet. To authenticate
+requests:
 
-1. **Port** — in the domain that owns identity, `port.go`:
-   `DrivenTokenIssuer { Issue(ctx, userID string) (string, error); Verify(ctx, token string) (userID string, err error) }`,
-   and its errors (`ErrUnauthenticated`, `errs.Unauthorized(...)`) in `errors.go`.
-2. **Driven adapter** — `internal/adapters/driven/token/<domain>_token.go` holds
-   the `*jwt.Signer` and maps `jwt.ErrExpired` and `jwt.ErrInvalidToken` to the
-   domain's errors.
-3. **Service and use case** — the service issues a token on login and verifies one
-   on `Authenticate`; a use case `auth` returns its own `Principal` type.
+1. **Port** — in the `user` domain, `Verify(ctx, token string) (userID int, err error)`
+   in the `DrivenTokenIssuer` of `port.go`, and its error (`ErrUnauthenticated`,
+   `errs.Unauthorized(...)`) in `errors.go`.
+2. **Driven adapter** — `internal/adapters/driven/token/user_token.go` maps
+   `jwt.ErrExpired` and `jwt.ErrInvalidToken` to the domain's errors.
+3. **Service and use case** — the service verifies a token on `Authenticate`; the
+   use case `auth` returns its own `Principal` type.
 4. **Middleware** — `middleware/auth_middleware.go` takes the token from
    `Authorization: Bearer <token>`, calls the use case, stores the principal with
    `reqctx.SetUser`, and answers `httpres.Err` on failure. Handlers read
    `reqctx.User(ctx)` and pass the user id in the use case's input (CONVENTION §5).
-5. **Bootstrap** — `jwt.New(cfg.JWT)` (it fails on an unsafe config, so the app does not
-   start), then the adapter, then the service.
-6. A new claim is a field in `jwt.Claims` and its wire form, with a test.
+5. A new claim is a field in `jwt.Claims` and its wire form, with a test.
 
 ## G4. Cache a repository read
 
