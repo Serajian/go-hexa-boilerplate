@@ -33,14 +33,17 @@ Remove the `//TODO:1:change name to yours` line from `go.mod`.
 
 - `Makefile`: `APP_NAME := <project>`.
 - `.env.example` → copy to `.env`; set `APP_NAME`, `APP_PORT`.
-- Local stack on other ports: `make docker-up BASE_PORT=<n>`.
+- Local stack on other ports: `make docker-up BASE_PORT=<n>`; then set the
+  ports in `.env` from `deployment/docker/.env` (`PORT_POSTGRES`, `PORT_REDIS`,
+  `PORT_KAFKA`) and the app's port in `deployment/docker/prometheus/prometheus.yml`.
 
 ### A3. Database and Redis
 
 - `.env.example` / `.env`: `DATABASE_1_NAME`, user, password, Redis host and port.
 - `Makefile`: the connection string in `migrate-up` / `migrate-down`.
-- `deployment/docker/docker-compose.yml` names containers from `APP_NAME`; check
-  the rest matches.
+- `deployment/docker/docker-compose.yml` names the project and the database
+  from `APP_NAME`; the `app` service's environment mirrors `.env.example` with
+  in-stack hosts — keep the two in step.
 
 ### A4. Kafka
 
@@ -50,8 +53,7 @@ Remove the `//TODO:1:change name to yours` line from `go.mod`.
 ### A5. Swagger and visible names
 
 - `cmd/server/main.go`: `@title`, `@description`; then `make swag`.
-- `README.md`, `public/templates/index.html` (`<title>`), comments in
-  `deployment/docker/docker-compose.yml`: replace `boiler` / `BOILER`.
+- `README.md`, `public/templates/index.html` (`<title>`): replace `boiler` / `BOILER`.
 
 ### A6. Sample domains
 

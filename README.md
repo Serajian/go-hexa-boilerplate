@@ -32,17 +32,23 @@
 cp .env.example .env
 ```
 
-2. Start local dependencies (postgres, redis, kafka, ...):
+2. Start local dependencies (postgres, redis, kafka in KRaft mode, prometheus,
+   grafana, loki, ...). Host ports come from `BASE_PORT` (default 1000) and are
+   written to `deployment/docker/.env`; `make docker-up` waits until every
+   service is healthy:
 
 ```bash
 make docker-up
 ```
 
-3. Run app:
+3. Run app on the host:
 
 ```bash
-go run ./cmd/server
+make run
 ```
+
+   Or build and run it in the stack too: `make docker-up-app` (served on
+   `BASE_PORT`; Swagger user/password `admin` / `admin`).
 
 4. Verify app is up:
 
@@ -73,7 +79,7 @@ curl -s http://localhost:2010/api/hc
 | `DATABASE_2_PORT` | `1004` | redis port (local stack) |
 | `MQ_1_TYPE` | `producer` | kafka producer adapter type |
 | `MQ_1_ADDRESS` | `127.0.0.1` | kafka broker host |
-| `MQ_1_PORT` | `29092` | kafka broker port |
+| `MQ_1_PORT` | `1007` | kafka broker port (`PORT_KAFKA` of the local stack) |
 | `MQ_2_TYPE` | `consumer` | kafka consumer adapter type |
 | `MQ_2_GROUP_ID` | `kharazmi_group` | consumer group id |
 
@@ -93,12 +99,10 @@ curl -s http://localhost:2010/api/hc
 ├── config                            # کانفیگ‌ها و ENV parsing
 ├── deployment                        # فایل‌های دیپلوی/لوکال استک (Docker و observability)
 │   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
-│       ├── Dockerfile                # دستور ساخت image اپ
-│       ├── docker-compose.yml        # استک لوکال: db/redis/monitoring/...
-│       ├── init                      # اسکریپت‌های init برای سرویس‌ها
-│       │   └── init.sql              # init/seed دیتابیس برای محیط لوکال
+│       ├── Dockerfile                # ساخت image اپ (context: ریشه‌ی repo، .dockerignore در ریشه)
+│       ├── docker-compose.yml        # استک لوکال: postgres/redis/kafka/monitoring؛ اپ پشت profile app
 │       ├── prometheus                # کانفیگ Prometheus
-│       │   └── prometheus.yml        # scrape targets / rules (اگر تعریف شده)
+│       │   └── prometheus.yml        # scrape targets: اپ، exporterها
 │       ├── promtail                  # کانفیگ Promtail برای جمع‌آوری لاگ
 │       │   └── promtail-config.yml   # ارسال لاگ‌ها به Loki
 │       └── volumes                   # داده‌های persist شده سرویس‌های لوکال (runtime data)
@@ -504,7 +508,7 @@ If not → fix issues and re-commit.
 
 1. پورت Grafana را از فایل `deployment/docker/.env` چک کن (`PORT_GRAFANA`).
 2. Grafana را باز کن: `http://localhost:<PORT_GRAFANA>` (مثال فعلی: `http://localhost:1010`)
-3. Login کن با `admin / mypass`
+3. Login کن با `admin / admin`
 4. از منو برو به: `Configuration` -> `Data Sources` -> `New data source`
 5. نوع datasource را انتخاب کن: `Loki`
 6. URL را بزن: `http://loki:3100`

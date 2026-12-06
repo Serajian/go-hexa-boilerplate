@@ -1,0 +1,26 @@
+# The build context is the repository root (docker build -f deployment/docker/Dockerfile .),
+# so Docker reads this file here. Only what the image needs goes in.
+
+# VCS, editors, OS
+.git
+.gitignore
+.githooks
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*~
+
+# Build output and caches
+/build/
+/bin/
+/dist/
+*.test
+*.out
+
+# Local data and secrets: never in an image
+deployment/docker/volumes/
+.env
+.env.*
+**/.env
+*.log

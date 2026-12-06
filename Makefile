@@ -11,7 +11,6 @@ DOCKER_DIR := deployment/docker
 DOCKER_COMPOSE := $(DOCKER_DIR)/docker-compose.yml
 DOCKER_ENV_FILE := $(DOCKER_DIR)/.env
 VOLUMES_DIR := $(DOCKER_DIR)/volumes
-INIT_DIR := $(DOCKER_DIR)/init
 
 MIGRATIONS_DIR := migrations
 
@@ -228,20 +227,26 @@ gen-ports: ## [Docker] Generate docker env file (ports + app name)
 .PHONY: docker-up
 docker-up: gen-ports ## [Docker] Start docker-compose
 	@echo "$(COLOR_YELLOW)🐳📦 Starting docker-compose...$(COLOR_RESET)"
-	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) up -d
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) up -d --wait
 	@echo "$(COLOR_GREEN)✅ Docker services up.$(COLOR_RESET)"
+
+.PHONY: docker-up-app
+docker-up-app: gen-ports ## [Docker] Start docker-compose with the app built and run in a container
+	@echo "$(COLOR_YELLOW)🐳📦 Starting docker-compose with the app...$(COLOR_RESET)"
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) --profile app up -d --build --wait
+	@echo "$(COLOR_GREEN)✅ Docker services and app up.$(COLOR_RESET)"
 
 .PHONY: docker-down
 docker-down: gen-ports ## [Docker] Stop docker-compose
 	@echo "$(COLOR_YELLOW)🐳🛑 Stopping docker-compose...$(COLOR_RESET)"
-	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) down
+	@docker compose --env-file $(DOCKER_ENV_FILE) -f $(DOCKER_COMPOSE) --profile app down
 	@echo "$(COLOR_GREEN)✅ Docker services down.$(COLOR_RESET)"
 
 .PHONY: del-volumes
-del-volumes: docker-down ## [Docker] Remove docker volumes + init folders
-	@echo "$(COLOR_YELLOW)🐳🗑️ Removing volumes and init folders...$(COLOR_RESET)"
-	@rm -rf $(VOLUMES_DIR) $(INIT_DIR)
-	@echo "$(COLOR_GREEN)✅ Volumes and init folders removed.$(COLOR_RESET)"
+del-volumes: docker-down ## [Docker] Remove docker volumes
+	@echo "$(COLOR_YELLOW)🐳🗑️ Removing volumes...$(COLOR_RESET)"
+	@rm -rf $(VOLUMES_DIR)
+	@echo "$(COLOR_GREEN)✅ Volumes removed.$(COLOR_RESET)"
 
 .PHONY: docker-hard-down
 docker-hard-down: docker-down del-volumes ## [Docker] Stop docker-compose + del-volumes

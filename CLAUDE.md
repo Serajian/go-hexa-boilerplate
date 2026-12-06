@@ -38,7 +38,7 @@ internal/adapters/
                    logging
 internal/errs/      the one error type of internal/ (kind, code, message, cause)
 pkg/               reusable helpers that import nothing from internal/ (empty for now)
-deployment/docker/ local stack (postgres, redis, kafka, prometheus, ...)
+deployment/docker/ local stack (postgres, redis, kafka KRaft, prometheus, ...) and the Dockerfile
 docs/              conventions, workflow, roadmap, generated swagger
 ```
 
@@ -94,7 +94,7 @@ docs/              conventions, workflow, roadmap, generated swagger
 | Purpose | Command |
 |---|---|
 | first-time setup (tools, deps, git hook) | `make at-first` |
-| local stack | `make docker-up` / `make docker-down` |
+| local stack | `make docker-up` / `make docker-down` (`make docker-up-app` adds the app) |
 | run | `make run` |
 | build | `make build` (or `go build ./...`) |
 | format (writes) | `make format` |

@@ -3,22 +3,25 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  # Scrape Prometheus
-  - job_name: "prometheus"
+  - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
 
-  # Scrape Postgres
-  - job_name: "postgres"
+  # The app: on the host (make run, APP_PORT in the root .env) or in the stack
+  # (make docker-up-app). Whichever is not running shows as down.
+  - job_name: app
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["host.docker.internal:2010", "app:8080"]
+
+  - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
 
-  # Scrape Redis
-  - job_name: "redis"
+  - job_name: redis
     static_configs:
       - targets: ["redis-exporter:9121"]
 
-  # Scrape Kafka
-  - job_name: "kafka"
+  - job_name: kafka
     static_configs:
       - targets: ["kafka-exporter:9308"]
