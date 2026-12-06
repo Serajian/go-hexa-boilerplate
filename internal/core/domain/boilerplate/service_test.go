@@ -20,7 +20,7 @@ func (s *spyLimiter) Allow(_ context.Context, key string) bool {
 }
 
 func newService(l boilerplate.DrivenRateLimiter) *boilerplate.Service {
-	return boilerplate.NewService(nil, nil, nil, l, nil, nil)
+	return boilerplate.NewService(nil, nil, l, nil, nil)
 }
 
 func TestAdmitLetsAClientInWhileTheLimiterAllows(t *testing.T) {
@@ -109,7 +109,7 @@ func TestReportFailureLogsTheErrorWithItsCauseOnce(t *testing.T) {
 	cause := errors.New("connection refused")
 	failure := boilerplate.ErrRateLimited.Wrap(cause) // any errs value with a cause
 
-	boilerplate.NewService(nil, nil, nil, nil, log, nil).
+	boilerplate.NewService(nil, nil, nil, log, nil).
 		ReportFailure(context.Background(), "GET /api/v1/games/:id", failure)
 
 	if len(log.errors) != 1 {
@@ -138,7 +138,7 @@ func TestStartTraceHandsTheIncomingIDToTheTracer(t *testing.T) {
 	t.Parallel()
 	spy := &spyTracer{}
 
-	ctx, id := boilerplate.NewService(nil, nil, nil, nil, nil, spy).
+	ctx, id := boilerplate.NewService(nil, nil, nil, nil, spy).
 		StartTrace(context.Background(), "upstream-42")
 
 	if len(spy.incoming) != 1 || spy.incoming[0] != "upstream-42" {
@@ -150,5 +150,50 @@ func TestStartTraceHandsTheIncomingIDToTheTracer(t *testing.T) {
 			ctx.Value(traceKey{}),
 			id,
 		)
+	}
+}
+
+// stubChecker answers Check with err.
+type stubChecker struct {
+	name string
+	err  error
+}
+
+func (c stubChecker) Name() string                  { return c.name }
+func (c stubChecker) Check(_ context.Context) error { return c.err }
+
+func TestHCIsHealthyWhenEveryDependencyAnswers(t *testing.T) {
+	t.Parallel()
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
+		stubChecker{name: "POSTGRES"},
+		stubChecker{name: "KAFKA"},
+	}, nil, nil, nil, nil)
+
+	healthy, got := svc.HC(context.Background())
+
+	if !healthy {
+		t.Error("HC reports unhealthy, want healthy")
+	}
+	for _, name := range []string{"POSTGRES", "KAFKA"} {
+		if got[name] != "OK" {
+			t.Errorf("status of %s = %q, want OK", name, got[name])
+		}
+	}
+}
+
+func TestHCIsUnhealthyWhenOneDependencyFails(t *testing.T) {
+	t.Parallel()
+	svc := boilerplate.NewService([]boilerplate.DrivenHealthChecker{
+		stubChecker{name: "POSTGRES"},
+		stubChecker{name: "KAFKA", err: errors.New("no broker")},
+	}, nil, nil, nil, nil)
+
+	healthy, got := svc.HC(context.Background())
+
+	if healthy {
+		t.Error("HC reports healthy, want unhealthy")
+	}
+	if got["POSTGRES"] != "OK" || got["KAFKA"] != "no broker" {
+		t.Errorf("statuses = %v, want POSTGRES OK and KAFKA \"no broker\"", got)
 	}
 }

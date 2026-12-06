@@ -275,9 +275,18 @@ A job is a driving adapter:
 ## 6. Driven adapters (outbound)
 
 `internal/adapters/driven/<kind>/<domain>_<kind>.go` — `repository/game_repo.go`,
-`publisher/game_publisher.go`, `collector/boilerplate_collector.go`,
+`publisher/<domain>_publisher.go`, `collector/boilerplate_collector.go`,
 `limiter/boilerplate_limiter.go`, `gateway/<service>_gateway.go`. Driven adapters
-are the only layer that uses `internal/infrastructure`.
+are the only layer that uses `internal/infrastructure`. What the adapters of one
+package share — the seam on their infrastructure client, the package doc — lives
+in a file of its own named after it (`publisher/producer.go`), never in one
+domain's file, so adding or deleting a domain's adapter leaves it in place.
+The app's health check goes through one port, `boilerplate.DrivenHealthChecker`,
+implemented where each technology already lives: `repository/boilerplate_repo.go`
+returns one checker per store (Postgres, Redis), `publisher/boilerplate_publisher.go`
+one for the message queue. Each asks its dependency to answer and changes
+nothing in it — the Kafka one asks for metadata and produces nothing. A new
+dependency adds a checker; the service loops over them and does not change.
 
 - The adapter receives registries (`*registry.DBRegistry`, `*registry.CacheRegistry`,
   `*registry.MessagingRegistry`), never raw config. A gateway receives the
@@ -347,8 +356,9 @@ adapters follow the same naming (`system/<app>.go`, `<app>_repo.go`, …).
 
 Adding anything that has a port touches exactly these places:
 
-1. `internal/adapters/driven/container.go` — a field in `Repository`, `Publisher`
-   or `MetricCollector`.
+1. `internal/adapters/driven/container.go` — a field in the struct of its kind
+   (`Repository`, `Publisher`, `MetricCollector`, `RateLimiter`; add the struct
+   for a new kind).
 2. `internal/adapters/driving/container.go` — a `<Capability> *<capability>.UseCase`
    field. The container holds use cases only, never domain services.
 3. `internal/bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the

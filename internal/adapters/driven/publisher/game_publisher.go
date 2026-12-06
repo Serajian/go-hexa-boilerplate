@@ -1,5 +1,3 @@
-// Package publisher implements the domains' DrivenEventPublisher ports on top
-// of the message queue.
 package publisher
 
 import (

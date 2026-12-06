@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
@@ -146,7 +147,7 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 }
 
 func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repository, error) {
-	boilerplateAdapter, err := repository.NewBoilerplateRepository(app.db)
+	boilerplateAdapters, err := repository.NewBoilerplateRepositories(app.db)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +159,7 @@ func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repos
 	app.log.Info(ctx, "driven repository adapters initialized")
 
 	return &driven.Repository{
-		Boilerplate: boilerplateAdapter,
+		Boilerplate: boilerplateAdapters,
 		Game:        gameAdapter,
 	}, nil
 }
@@ -172,7 +173,7 @@ func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publis
 	app.log.Info(ctx, "driven publisher adapters initialized")
 
 	return &driven.Publisher{
-		Boilerplate: publisher.NewBoilerplateAdapter(producer),
+		Boilerplate: publisher.NewBoilerplatePublisher(producer),
 		Game: publisher.NewGamePublisher(
 			producer,
 			publisher.GameTopics(app.cfg.Topics.Game),
@@ -201,9 +202,11 @@ func (app *App) initDrivenRateLimiterAdapters(ctx context.Context) *driven.RateL
 // initUseCases builds the domain services and the use cases over them; driving
 // adapters only ever receive use cases.
 func (app *App) initUseCases(ctx context.Context) *driving.Container {
+	// the app's health check asks each store, then the message queue
+	checkers := slices.Concat(app.repo.Boilerplate,
+		[]boilerplate.DrivenHealthChecker{app.publisher.Boilerplate})
 	boilerplateService := boilerplate.NewService(
-		app.repo.Boilerplate,
-		app.publisher.Boilerplate,
+		checkers,
 		app.collector.Boilerplate,
 		app.limiter.Boilerplate,
 		logging.New(app.log),

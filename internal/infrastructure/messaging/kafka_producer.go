@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,6 +25,7 @@ type KafkaProducer struct {
 	Log      *logger.Logger
 	Config   *KafkaProducerConfig // Producer configuration
 	Producer sarama.SyncProducer  // Sarama synchronous producer instance
+	client   sarama.Client        // the producer's connection; Ping asks it for metadata
 }
 
 // Connect initializes the Kafka producer with production-ready settings
@@ -61,14 +63,15 @@ func (p *KafkaProducer) Connect(ctx context.Context) error {
 	// 8. Compression to reduce bandwidth usage and improve throughput
 	cfg.Producer.Compression = sarama.CompressionSnappy
 
-	// Create a new SyncProducer with the above config
-	producer, err := sarama.NewSyncProducer(brokers, cfg)
+	client, err := sarama.NewClient(brokers, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to connect to Kafka producer: %w", err)
 	}
-
-	// Assign the producer to the adapter
-	p.Producer = producer
+	producer, err := sarama.NewSyncProducerFromClient(client)
+	if err != nil {
+		return errors.Join(fmt.Errorf("failed to create Kafka producer: %w", err), client.Close())
+	}
+	p.client, p.Producer = client, producer
 
 	p.Log.Info(ctx, "connected Kafka producer")
 
@@ -130,12 +133,25 @@ func (p *KafkaProducer) Produce(
 	return nil
 }
 
-// Close gracefully shuts down the Kafka producer connection.
+// Ping asks the brokers for the cluster metadata, the first thing every client
+// does on connect, so it shows a broker is reachable without writing anything.
+// shortcut: sarama takes no context here, so ctx cannot cut the request short;
+// its own Net/Metadata timeouts bound it.
+func (p *KafkaProducer) Ping(_ context.Context) error {
+	return p.client.RefreshMetadata()
+}
+
+// Close gracefully shuts down the Kafka producer connection. A producer made
+// from a client does not close it, so the client is closed after it.
 func (p *KafkaProducer) Close() error {
+	var err error
 	if p.Producer != nil {
-		return p.Producer.Close()
+		err = p.Producer.Close()
 	}
-	return nil
+	if p.client != nil {
+		err = errors.Join(err, p.client.Close())
+	}
+	return err
 }
 
 // buildValueEncoder chooses the best Kafka encoder based on the type of input.

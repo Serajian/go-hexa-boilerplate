@@ -8,29 +8,26 @@ import (
 )
 
 type Service struct {
-	repo      DrivenRepository
-	messaging DrivenPublisher
-	metric    DrivenMetricCollector
-	limiter   DrivenRateLimiter
-	log       DrivenLogger
-	tracer    DrivenTracer
+	checkers []DrivenHealthChecker
+	metric   DrivenMetricCollector
+	limiter  DrivenRateLimiter
+	log      DrivenLogger
+	tracer   DrivenTracer
 }
 
 func NewService(
-	r DrivenRepository,
-	m DrivenPublisher,
+	checkers []DrivenHealthChecker,
 	met DrivenMetricCollector,
 	l DrivenRateLimiter,
 	log DrivenLogger,
 	tracer DrivenTracer,
 ) *Service {
 	return &Service{
-		repo:      r,
-		messaging: m,
-		metric:    met,
-		limiter:   l,
-		log:       log,
-		tracer:    tracer,
+		checkers: checkers,
+		metric:   met,
+		limiter:  l,
+		log:      log,
+		tracer:   tracer,
 	}
 }
 
@@ -63,31 +60,20 @@ func (s *Service) Admit(ctx context.Context, clientIP string) error {
 	return nil
 }
 
+// HC asks every dependency whether it answers, and reports each one by name:
+// "OK", or why it failed. The app is healthy only when all of them answer.
 func (s *Service) HC(ctx context.Context) (bool, map[string]string) {
-	results := make(map[string]string)
-	ok := "OK"
-	isHealthy := true
-
-	results[s.repo.Name()] = ok
-	results[s.messaging.Name()] = ok
-
-	errR := s.repo.Check(ctx)
-	if errR != nil {
-		results[s.repo.Name()] = errR.Error()
-	}
-
-	errK := s.messaging.Check(ctx)
-	if errK != nil {
-		results[s.messaging.Name()] = errK.Error()
-	}
-
-	for _, v := range results {
-		if v != ok {
-			isHealthy = false
+	results := make(map[string]string, len(s.checkers))
+	healthy := true
+	for _, c := range s.checkers {
+		if err := c.Check(ctx); err != nil {
+			results[c.Name()] = err.Error()
+			healthy = false
+			continue
 		}
+		results[c.Name()] = "OK"
 	}
-
-	return isHealthy, results
+	return healthy, results
 }
 
 func (s *Service) IncActiveConn() { s.metric.ActiveConnectionsInc() }

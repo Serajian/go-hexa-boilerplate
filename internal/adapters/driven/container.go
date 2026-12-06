@@ -6,12 +6,12 @@ import (
 )
 
 type Repository struct {
-	Boilerplate boilerplate.DrivenRepository
+	Boilerplate []boilerplate.DrivenHealthChecker // one per store: Postgres, Redis
 	Game        game.DrivenRepository
 }
 
 type Publisher struct {
-	Boilerplate boilerplate.DrivenPublisher
+	Boilerplate boilerplate.DrivenHealthChecker // the message queue
 	Game        game.DrivenEventPublisher
 }
 

@@ -2,19 +2,23 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 
+	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
-
-	"github.com/redis/go-redis/v9"
 )
 
+// BoilerplateRepository reports whether one store of the app answers. It
+// changes nothing in the store: it only pings it.
 type BoilerplateRepository struct {
-	pg  *sql.DB
-	rdb *redis.Client
+	name string
+	ping func(ctx context.Context) error
 }
 
-func NewBoilerplateRepository(db *registry.DBRegistry) (*BoilerplateRepository, error) {
+// NewBoilerplateRepositories returns one checker per store the app needs
+// (Postgres, Redis), so the health report names the one that fails.
+func NewBoilerplateRepositories(
+	db *registry.DBRegistry,
+) ([]boilerplate.DrivenHealthChecker, error) {
 	pg, err := db.Postgres()
 	if err != nil {
 		return nil, err
@@ -23,19 +27,16 @@ func NewBoilerplateRepository(db *registry.DBRegistry) (*BoilerplateRepository, 
 	if err != nil {
 		return nil, err
 	}
-	return &BoilerplateRepository{pg: pg, rdb: rdb}, nil
+	return []boilerplate.DrivenHealthChecker{
+		&BoilerplateRepository{name: "POSTGRES", ping: pg.PingContext},
+		&BoilerplateRepository{name: "REDIS", ping: func(ctx context.Context) error {
+			return rdb.Ping(ctx).Err()
+		}},
+	}, nil
 }
 
-func (hc *BoilerplateRepository) Name() string { return "REPOSITORY" }
+func (r *BoilerplateRepository) Name() string { return r.name }
 
-func (hc *BoilerplateRepository) Check(ctx context.Context) error {
-	if err := hc.pg.PingContext(ctx); err != nil {
-		return err
-	}
+func (r *BoilerplateRepository) Check(ctx context.Context) error { return r.ping(ctx) }
 
-	if err := hc.rdb.Ping(ctx).Err(); err != nil {
-		return err
-	}
-
-	return nil
-}
+var _ boilerplate.DrivenHealthChecker = (*BoilerplateRepository)(nil)

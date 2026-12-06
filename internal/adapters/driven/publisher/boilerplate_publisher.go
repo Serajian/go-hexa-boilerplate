@@ -2,36 +2,29 @@ package publisher
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 )
 
-// healthCheckTopic must exist in the broker, or the broker must create topics on first use.
-const healthCheckTopic = "HC"
-
-// producer is what the adapter needs from the message queue.
-type producer interface {
-	Produce(ctx context.Context, topic, key string, msg any) error
+// broker is what the app's health check needs from the message queue: only
+// whether a broker answers. It is not the shared producer seam, so the event
+// publishers are not asked for a method they never call.
+type broker interface {
+	Ping(ctx context.Context) error
 }
 
-type BoilerplateAdapter struct {
-	producer producer
+// BoilerplatePublisher reports whether the message queue answers. It asks a
+// broker for metadata and produces nothing, so a probe leaves no message.
+type BoilerplatePublisher struct {
+	broker broker
 }
 
-func NewBoilerplateAdapter(p producer) *BoilerplateAdapter {
-	return &BoilerplateAdapter{
-		producer: p,
-	}
+func NewBoilerplatePublisher(b broker) *BoilerplatePublisher {
+	return &BoilerplatePublisher{broker: b}
 }
 
-func (p *BoilerplateAdapter) Name() string { return "MESSAGING" }
+func (p *BoilerplatePublisher) Name() string { return "KAFKA" }
 
-func (p *BoilerplateAdapter) Check(ctx context.Context) error {
-	msg := map[string]interface{}{"hc": "check Kafka producer health"}
-	jsonMSG, _ := json.Marshal(msg)
+func (p *BoilerplatePublisher) Check(ctx context.Context) error { return p.broker.Ping(ctx) }
 
-	return p.producer.Produce(ctx, healthCheckTopic, "", jsonMSG)
-}
-
-var _ boilerplate.DrivenPublisher = (*BoilerplateAdapter)(nil)
+var _ boilerplate.DrivenHealthChecker = (*BoilerplatePublisher)(nil)

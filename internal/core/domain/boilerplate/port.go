@@ -5,12 +5,10 @@ import (
 	"time"
 )
 
-type DrivenRepository interface {
-	Name() string
-	Check(ctx context.Context) error
-}
-
-type DrivenPublisher interface {
+// DrivenHealthChecker tells whether one dependency the app needs to serve
+// answers now. The app is ready only when every checker passes.
+type DrivenHealthChecker interface {
+	// Name labels the dependency in the readiness report.
 	Name() string
 	Check(ctx context.Context) error
 }

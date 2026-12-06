@@ -118,7 +118,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    - `<capability>_test.go`: tests against a spy of the service interface.
 5. **Containers**
    - `internal/adapters/driven/container.go`: `League league.DrivenRepository`
-     in `Repository` (and `Publisher`).
+     in `Repository` (and in `Publisher` when the domain publishes events).
    - `internal/adapters/driving/container.go`: `LeagueAdmin *leagueadmin.UseCase`.
 6. **Bootstrap** — `internal/bootstrap/bootstrap.go`: build the repository in
    `initDrivenRepositoryAdapters`; the service and the use case in `initUseCases`.
