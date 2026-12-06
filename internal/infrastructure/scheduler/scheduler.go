@@ -130,11 +130,15 @@ func (s *Scheduler) add(
 }
 
 // Start runs the jobs and blocks until ctx is cancelled or Stop is called; it
-// returns only after running jobs have finished. Off the master it returns at
-// once without running anything.
+// returns only after running jobs have finished. Off the master it runs
+// nothing but still blocks, so the app does not read its return as a failure.
 func (s *Scheduler) Start(ctx context.Context) {
 	if !s.enabled {
 		s.log.Info(ctx, "scheduler disabled: not the master instance")
+		select {
+		case <-ctx.Done():
+		case <-s.stopped:
+		}
 		return
 	}
 	s.cron.Start()

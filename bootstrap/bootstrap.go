@@ -2,10 +2,7 @@ package bootstrap
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"runtime/debug"
-	"sync"
+	"errors"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driven/collector"
@@ -22,6 +19,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/registry"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/scheduler"
@@ -34,7 +32,6 @@ import (
 
 // App encapsulates the application's core services.
 type App struct {
-	sync.WaitGroup
 	log         *logger.Logger
 	metrics     *metrics.Registry
 	repo        *driven.Repository
@@ -47,14 +44,19 @@ type App struct {
 	httpServer  *registry.HTTPServerRegistry
 	rateLimiter *registry.RateLimiterRegistry
 	messaging   *registry.MessagingRegistry
+	consumer    *messaging.KafkaConsumer
 	scheduler   *scheduler.Scheduler
 }
 
-// Initialize sets up the application's core services.
-func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
-	var err error
-
+// Initialize sets up the application's core services. When it fails it closes
+// whatever it had already opened.
+func Initialize(ctx context.Context, log *logger.Logger) (_ *App, err error) {
 	app := &App{log: log}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, app.close(ctx))
+		}
+	}()
 
 	// 0) initialize metrics
 	app.metrics = metrics.New()
@@ -66,15 +68,20 @@ func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 	}
 	app.db = dbRegistry
 
+	rdb, err := dbRegistry.Redis()
+	if err != nil {
+		return nil, err
+	}
+
 	// 2) initialize cache
-	cacheRegistry, err := registry.NewCacheRegistry(ctx, dbRegistry.GetRedisClient(), log)
+	cacheRegistry, err := registry.NewCacheRegistry(ctx, rdb, log)
 	if err != nil {
 		return nil, err
 	}
 	app.cache = cacheRegistry
 
 	// 3) initialize rate limiter
-	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, dbRegistry.GetRedisClient(), log)
+	app.rateLimiter = registry.NewRateLimiterRegistry(ctx, rdb, log)
 
 	// 4) initialize message queue
 	handler := messageconsumer.NewHandler()
@@ -83,14 +90,19 @@ func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 		return nil, err
 	}
 	app.messaging = mRegistry
+	if app.consumer, err = mRegistry.KafkaConsumer(); err != nil {
+		return nil, err
+	}
 
 	// 5) initialize driven repository adapters
-	repo := app.initDrivenRepositoryAdapters(ctx)
-	app.repo = repo
+	if app.repo, err = app.initDrivenRepositoryAdapters(ctx); err != nil {
+		return nil, err
+	}
 
 	// 6) initialize driven publisher adapters
-	pub := app.initDrivenPublisherAdapters(ctx)
-	app.publisher = pub
+	if app.publisher, err = app.initDrivenPublisherAdapters(ctx); err != nil {
+		return nil, err
+	}
 
 	// 7) initialize driven metric collector adapters
 	coll := app.initDrivenMetricCollectorAdapters(ctx)
@@ -123,31 +135,39 @@ func Initialize(ctx context.Context, log *logger.Logger) (*App, error) {
 
 	app.log.Info(ctx, "finish initializing app")
 
-	return app, err
+	return app, nil
 }
 
-func (app *App) initDrivenRepositoryAdapters(ctx context.Context) *driven.Repository {
-	boilerplateAdapter := repository.NewBoilerplateRepository(app.db)
-	gameAdapter := repository.NewGameRepository(app.db, app.cache)
+func (app *App) initDrivenRepositoryAdapters(ctx context.Context) (*driven.Repository, error) {
+	boilerplateAdapter, err := repository.NewBoilerplateRepository(app.db)
+	if err != nil {
+		return nil, err
+	}
+	gameAdapter, err := repository.NewGameRepository(app.db, app.cache)
+	if err != nil {
+		return nil, err
+	}
 
 	app.log.Info(ctx, "driven repository adapters initialized")
 
 	return &driven.Repository{
 		Boilerplate: boilerplateAdapter,
 		Game:        gameAdapter,
-	}
+	}, nil
 }
 
-func (app *App) initDrivenPublisherAdapters(ctx context.Context) *driven.Publisher {
-	boilerplateAdapter := publisher.NewBoilerplateAdapter(app.messaging.GetKafkaProducer())
-	gameAdapter := publisher.NewAdapter(app.messaging)
+func (app *App) initDrivenPublisherAdapters(ctx context.Context) (*driven.Publisher, error) {
+	producer, err := app.messaging.KafkaProducer()
+	if err != nil {
+		return nil, err
+	}
 
 	app.log.Info(ctx, "driven publisher adapters initialized")
 
 	return &driven.Publisher{
-		Boilerplate: boilerplateAdapter,
-		Game:        gameAdapter,
-	}
+		Boilerplate: publisher.NewBoilerplateAdapter(producer),
+		Game:        publisher.NewAdapter(producer),
+	}, nil
 }
 
 func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.MetricCollector {
@@ -192,94 +212,53 @@ func (app *App) initUseCases(ctx context.Context) *driving.Container {
 	}
 }
 
-// Start begins the application's core services.
-func (app *App) Start(ctx context.Context) {
+// Run starts the app and blocks until ctx is done (the shutdown signal) or a
+// component fails. Then it stops taking work in, waits for the work in flight,
+// and only then closes the producers, the cache and the databases, all within
+// the configured shutdown timeout.
+func (app *App) Run(ctx context.Context) error {
 	app.log.Info(ctx, "starting application")
 
-	app.Add(4)
-	go app.safeRun(ctx, "httpserver", func() {
-		if err := app.httpServer.Start(ctx); err != nil {
-			app.log.Error(ctx, "failed http server", "error", err.Error())
-		}
-	})
-	go app.safeRun(ctx, "scheduler", func() { app.scheduler.Start(ctx) })
-	go app.safeRun(ctx, "cache invalidation", func() {
-		if err := app.cache.Listen(ctx); err != nil {
-			app.log.Error(ctx, "cache invalidation listener", "error", err.Error())
-		}
-	})
-	go app.safeRun(ctx, "Kafka consumer", func() {
-		if err := app.messaging.GetKafkaConsumer().Consume(ctx); err != nil {
-			app.log.Error(ctx, "failed Kafka consumer", "error", err.Error())
-		}
-	})
+	return runAll(ctx, app.log, config.HTTPServer().ShutdownTimeout(),
+		[]component{
+			{name: "http server", run: app.httpServer.Start, stop: app.httpServer.Stop},
+			{name: "kafka consumer", run: app.consumer.Consume},
+			{name: "scheduler", run: func(ctx context.Context) error {
+				app.scheduler.Start(ctx)
+				return nil
+			}},
+			{name: "cache invalidation", run: app.cache.Listen},
+		},
+		app.closers(),
+	)
 }
 
-// Stop gracefully shuts down the application's core services.
-func (app *App) Stop(ctx context.Context) {
-	app.log.Warn(ctx, "stopping application")
-
-	// jobs may still use the stores closed below
-	if app.scheduler != nil {
-		if err := app.scheduler.Stop(); err != nil {
-			app.log.Error(ctx, "stop scheduler", "error", err.Error())
-		}
-	}
-
-	if app.db != nil {
-		if err := app.db.CloseAll(ctx); err != nil {
-			app.log.Error(ctx, "close databases", "error", err.Error())
-		}
-	}
-
-	if app.cache != nil {
-		app.cache.Close()
-	}
-
+// closers lists, in closing order, what Initialize has opened so far.
+func (app *App) closers() []closer {
+	var cs []closer
 	if app.messaging != nil {
-		if err := app.messaging.Close(); err != nil {
-			app.log.Error(ctx, "close messaging", "error", err.Error())
-		}
+		cs = append(cs, closer{name: "messaging", close: func(context.Context) error {
+			return app.messaging.Close()
+		}})
 	}
-
-	if app.httpServer != nil {
-		if err := app.httpServer.Stop(ctx); err != nil {
-			app.log.Error(ctx, "stop http server", "error", err.Error())
-		}
+	if app.cache != nil {
+		cs = append(cs, closer{name: "cache", close: func(context.Context) error {
+			app.cache.Close()
+			return nil
+		}})
 	}
+	if app.db != nil {
+		cs = append(cs, closer{name: "databases", close: app.db.CloseAll})
+	}
+	return cs
 }
 
-// GracefulShutdown handles the graceful shutdown of the application.
-// It waits for an OS signal, stops the application services, and signals completion.
-func (app *App) GracefulShutdown(
-	ctx context.Context,
-	quitSignal <-chan os.Signal,
-	done chan<- bool,
-) {
-	// wait for os signals
-	<-quitSignal
-
-	app.log.Warn(ctx, "start graceful shutdown")
-
-	app.Stop(ctx)
-
-	app.log.Info(ctx, "finish graceful shutdown")
-
-	close(done)
-}
-
-// safeRun wraps a function to recover from panic and log it
-func (app *App) safeRun(ctx context.Context, component string, fn func()) {
-	msg := fmt.Sprintf("%s panic recovered", component)
-	defer app.Done()
-	defer func() {
-		if r := recover(); r != nil {
-			app.log.Error(ctx,
-				"Panic recovered",
-				"message", msg,
-				"recover", r,
-				"stack", string(debug.Stack()))
-		}
-	}()
-	fn()
+// close runs the closers outside runAll, for a start-up that failed.
+func (app *App) close(ctx context.Context) error {
+	closers := app.closers()
+	errs := make([]error, 0, len(closers))
+	for _, c := range closers {
+		errs = append(errs, c.close(ctx))
+	}
+	return errors.Join(errs...)
 }

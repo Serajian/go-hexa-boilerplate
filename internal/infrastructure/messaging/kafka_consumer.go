@@ -19,8 +19,7 @@ type KafkaConsumerConfig struct {
 	Topics  []string // List of topics to subscribe to
 }
 
-// KafkaConsumer implements the ports.MessageQueueConsumer interface
-// using Sarama's ConsumerGroup.
+// KafkaConsumer consumes topics with a Sarama consumer group.
 type KafkaConsumer struct {
 	Log      *logger.Logger
 	Config   *KafkaConsumerConfig // Consumer configuration
@@ -61,8 +60,8 @@ func (c *KafkaConsumer) Connect(ctx context.Context) error {
 	return nil
 }
 
-// Consume starts consuming messages for the configured topics
-// using the provided ConsumerGroupHandler.
+// Consume consumes the configured topics with Handler until ctx is done, then
+// returns nil; it returns an error only when consuming fails.
 func (c *KafkaConsumer) Consume(
 	ctx context.Context,
 ) error {
@@ -71,11 +70,14 @@ func (c *KafkaConsumer) Consume(
 	}
 
 	for {
-		if err := c.Consumer.Consume(ctx, c.Config.Topics, c.Handler); err != nil {
-			return err
+		err := c.Consumer.Consume(ctx, c.Config.Topics, c.Handler)
+		select {
+		case <-ctx.Done():
+			return nil // asked to stop: an error the stop caused is not a failure
+		default:
 		}
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if err != nil {
+			return err
 		}
 	}
 }
@@ -87,5 +89,3 @@ func (c *KafkaConsumer) Close() error {
 	}
 	return nil
 }
-
-// Ensure KafkaConsumer implements the MessageQueueConsumer interface.

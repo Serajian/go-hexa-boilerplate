@@ -114,7 +114,7 @@ curl -s http://localhost:2010/api/hc
 │   ├── cache                         # پیاده‌سازی cache engine
 │   │   └── cache.go                  # per-instance cache, invalidated across instances via Redis
 │   ├── httpserver                    # setup سرور HTTP در سطح infra
-│   │   └── http_server.go            # start/stop/graceful server wiring
+│   │   └── http_server.go            # HTTP server: serve, then Shutdown waiting for requests in flight
 │   ├── messaging                     # آداپترهای messaging (Kafka)
 │   │   ├── kafka_consumer.go         # مصرف پیام‌ها و dispatch به handlerها
 │   │   └── kafka_producer.go         # تولید/ارسال پیام‌ها (publish)

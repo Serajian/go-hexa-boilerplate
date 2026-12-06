@@ -100,17 +100,33 @@ func TestStartReturnsWhenTheContextIsCancelled(t *testing.T) {
 	}
 }
 
-func TestStartReturnsAtOnceOffTheMaster(t *testing.T) {
+func TestStartOffTheMasterRunsNothingAndReturnsWhenCtxIsDone(t *testing.T) {
 	t.Parallel()
-	s := newTestScheduler(t, false)
+	logged := make(chan struct{})
+	log, err := logger.New(logger.Config{Level: "info", Out: signalWriter(logged)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newScheduler(time.UTC, false, log)
+	if err != nil {
+		t.Fatalf("newScheduler: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
 	returned := make(chan struct{})
 
-	go func() { s.Start(context.Background()); close(returned) }()
+	go func() { s.Start(ctx); close(returned) }()
 
+	<-logged // Start is past its log line: the old code returned right here
+	select {
+	case <-returned:
+		t.Fatal("Start returned before ctx was done; the app would read it as a failure")
+	default:
+	}
+	cancel()
 	select {
 	case <-returned:
 	case <-time.After(waitLimit):
-		t.Fatal("Start blocked on a non-master instance")
+		t.Fatal("Start did not return after ctx was done on a non-master instance")
 	}
 }
 
@@ -121,4 +137,16 @@ func TestCronRejectsAnInvalidExpression(t *testing.T) {
 	if err := s.Cron("broken", "not a cron line", func(context.Context) error { return nil }); err == nil {
 		t.Error("Cron accepted an invalid expression")
 	}
+}
+
+// signalWriter closes ch on the first write.
+type signalWriter chan struct{}
+
+func (w signalWriter) Write(b []byte) (int, error) {
+	select {
+	case <-w:
+	default:
+		close(w)
+	}
+	return len(b), nil
 }

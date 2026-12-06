@@ -78,20 +78,22 @@ func NewDBRegistry(ctx context.Context, log *logger.Logger) (*DBRegistry, error)
 	return r, nil
 }
 
-// GetPostgres returns the Postgres client; Postgres must be in config.
-func (r *DBRegistry) GetPostgres() *sql.DB {
+// Postgres returns the Postgres client, or an error when config has none.
+// Call it while wiring, not per request.
+func (r *DBRegistry) Postgres() (*sql.DB, error) {
 	if r.postgres == nil {
-		r.log.Fatal(context.Background(), "get postgres", "err", "postgres is not configured")
+		return nil, errors.New("db registry: postgres is not configured")
 	}
-	return r.postgres.DB
+	return r.postgres.DB, nil
 }
 
-// GetRedisClient returns the Redis client; Redis must be in config.
-func (r *DBRegistry) GetRedisClient() *redis.Client {
+// Redis returns the Redis client, or an error when config has none. Call it
+// while wiring, not per request.
+func (r *DBRegistry) Redis() (*redis.Client, error) {
 	if r.redis == nil {
-		r.log.Fatal(context.Background(), "get redis", "err", "redis is not configured")
+		return nil, errors.New("db registry: redis is not configured")
 	}
-	return r.redis.Client
+	return r.redis.Client, nil
 }
 
 // CloseAll closes every opened database.

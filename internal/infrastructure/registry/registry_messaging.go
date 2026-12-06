@@ -71,34 +71,26 @@ func NewMessagingRegistry(
 	return mqRegistry, nil
 }
 
-func (r *MessagingRegistry) GetKafkaProducer() *messaging.KafkaProducer {
-	kafka, err := r.getPublisher("kafka-producer")
-	if err != nil {
-		r.log.Fatal(context.Background(), "get Kafka producer", "err", err)
-	}
-	return kafka
+// KafkaProducer returns the producer named in config. Call it while wiring.
+func (r *MessagingRegistry) KafkaProducer() (*messaging.KafkaProducer, error) {
+	return r.getPublisher("kafka-producer")
 }
 
-func (r *MessagingRegistry) GetKafkaConsumer() *messaging.KafkaConsumer {
-	kafka, err := r.getReceiver("kafka-consumer")
-	if err != nil {
-		r.log.Fatal(context.Background(), "get Kafka consumer", "err", err)
-	}
-	return kafka
+// KafkaConsumer returns the consumer named in config. Call it while wiring.
+func (r *MessagingRegistry) KafkaConsumer() (*messaging.KafkaConsumer, error) {
+	return r.getReceiver("kafka-consumer")
 }
 
+// Close closes every producer and consumer, even when one of them fails.
 func (r *MessagingRegistry) Close() error {
+	errs := make([]error, 0, len(r.publisher)+len(r.receiver))
 	for _, p := range r.publisher {
-		if err := p.Close(); err != nil {
-			return err
-		}
+		errs = append(errs, p.Close())
 	}
 	for _, c := range r.receiver {
-		if err := c.Close(); err != nil {
-			return err
-		}
+		errs = append(errs, c.Close())
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (r *MessagingRegistry) getPublisher(name string) (*messaging.KafkaProducer, error) {

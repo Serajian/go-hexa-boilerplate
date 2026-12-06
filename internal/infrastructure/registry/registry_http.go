@@ -10,9 +10,7 @@ import (
 )
 
 type HTTPServerRegistry struct {
-	server  *httpserver.ServerHTTP
-	handler http.Handler
-	cfg     *config.HTTPServerConfig
+	server *httpserver.ServerHTTP
 }
 
 func NewHTTPServerRegistry(
@@ -20,17 +18,9 @@ func NewHTTPServerRegistry(
 	cfg *config.HTTPServerConfig,
 	log *logger.Logger,
 ) *HTTPServerRegistry {
-	return &HTTPServerRegistry{
-		server:  &httpserver.ServerHTTP{Log: log},
-		handler: handler,
-		cfg:     cfg,
-	}
+	return &HTTPServerRegistry{server: httpserver.New(handler, cfg, log)}
 }
 
-func (s *HTTPServerRegistry) Start(ctx context.Context) error {
-	return s.server.Start(ctx, s.handler, s.cfg)
-}
+func (s *HTTPServerRegistry) Start(ctx context.Context) error { return s.server.Start(ctx) }
 
-func (s *HTTPServerRegistry) Stop(ctx context.Context) error {
-	return s.server.Stop(ctx, s.cfg)
-}
+func (s *HTTPServerRegistry) Stop(ctx context.Context) error { return s.server.Stop(ctx) }

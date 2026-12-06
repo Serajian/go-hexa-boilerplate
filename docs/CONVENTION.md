@@ -231,7 +231,8 @@ Time is an input like a request or a message. The engine is
 `internal/infrastructure/scheduler` (gocron): it runs jobs on the master instance
 only (`APP_IS_MASTER`), in `APP_TIMEZONE`, gives every run its own deadline,
 never overlaps runs of one job, logs a job's error or panic, and on `Stop` waits
-for running jobs. It knows nothing about what a job does.
+for running jobs. Off the master it runs nothing but still blocks until the
+shutdown. It knows nothing about what a job does.
 
 A job is a driving adapter:
 
@@ -252,6 +253,10 @@ are the only layer that uses `internal/infrastructure`.
 - The adapter receives registries (`*registry.DBRegistry`, `*registry.CacheRegistry`,
   `*registry.MessagingRegistry`), never raw config. A gateway receives the
   `*httpclient.Client` of its service, built in bootstrap from that service's config.
+- The constructor takes what it needs from the registry once (`db.Postgres()`,
+  `mq.KafkaProducer()`) and returns the error when it is missing, so a wrong
+  config stops the start-up instead of failing a request. Registry getters never
+  log `Fatal` and are not called per request.
 - Each file ends with `var _ <domain>.Driven<Kind> = (*<Adapter>)(nil)`.
 - SQL is written inline as `const query string`, with `$n` placeholders and
   `...Context` calls. Soft delete: `d_at = now()`; reads filter `d_at IS NULL`.
@@ -318,6 +323,27 @@ Adding anything that has a port touches exactly these places:
 3. `bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the
    domain service and the use cases over it in `initUseCases`.
 4. `internal/adapters/driving/http/http_handler.go` — register the routes.
+
+### Start-up and shutdown
+
+- `main` is the only place that ends the process: `os.Exit(run())`. Nothing else
+  calls `Fatal` or `os.Exit`; errors are returned up to `run`, so every deferred
+  cleanup runs.
+- `bootstrap.Initialize` builds everything; when it fails it closes what it had
+  already opened.
+- `App.Run(ctx)` starts the components that take work in — the HTTP server, the
+  Kafka consumer, the scheduler, the cache invalidation listener — and blocks
+  until SIGINT/SIGTERM or until one of them fails, returns or panics. Either way
+  the whole app shuts down, in this order, within `HTTP_SERVER_TIMEOUT_SHUTDOWN`:
+  1. stop taking work in and wait for the work in flight (requests, messages,
+     running jobs);
+  2. then close what that work uses: producers, cache, databases.
+
+  A second signal kills the process at once.
+- A new long-running component (a second consumer, a gRPC server) is added to
+  the `component` list in `Run`: its `run` blocks until ctx is done (or its
+  `stop` is called) and then returns nil. A new resource that must be released
+  is added to `closers`, in closing order.
 
 ## 8. Errors
 

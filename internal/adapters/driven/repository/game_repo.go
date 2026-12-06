@@ -12,12 +12,19 @@ import (
 )
 
 type GameRepository struct {
-	db    *registry.DBRegistry
+	pg    *sql.DB
 	cache *registry.CacheRegistry
 }
 
-func NewGameRepository(db *registry.DBRegistry, cache *registry.CacheRegistry) *GameRepository {
-	return &GameRepository{db: db, cache: cache}
+func NewGameRepository(
+	db *registry.DBRegistry,
+	cache *registry.CacheRegistry,
+) (*GameRepository, error) {
+	pg, err := db.Postgres()
+	if err != nil {
+		return nil, err
+	}
+	return &GameRepository{pg: pg, cache: cache}, nil
 }
 
 func (g *GameRepository) Create(ctx context.Context, gameData *game.Entity) error {
@@ -26,8 +33,16 @@ INSERT INTO games (name,default_league_id,start_date,end_date,game_status)
 VALUES ($1,$2,$3,$4,$5)
 ON CONFLICT (name, start_date, end_date) DO NOTHING 
 `
-	result, err := g.db.GetPostgres().
-		ExecContext(ctx, query, gameData.Name, gameData.DefaultLeagueID, gameData.StartDate, gameData.EndDate, gameData.Status)
+	result, err := g.pg.
+		ExecContext(
+			ctx,
+			query,
+			gameData.Name,
+			gameData.DefaultLeagueID,
+			gameData.StartDate,
+			gameData.EndDate,
+			gameData.Status,
+		)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return game.ErrNotFound.Wrap(err)
@@ -51,7 +66,7 @@ FROM games
 WHERE id = $1 AND d_at IS NULL
 `
 
-	return readGame(sqlscan.One(ctx, g.db.GetPostgres(), query, scanGame, id))
+	return readGame(sqlscan.One(ctx, g.pg, query, scanGame, id))
 }
 
 func (g *GameRepository) UpdateByID(ctx context.Context, game *game.Entity) (*game.Entity, error) {
@@ -66,7 +81,7 @@ SET
 WHERE id = $1 AND d_at IS NULL
 RETURNING id, name, default_league_id, start_date, end_date, game_status, i_at, u_at, d_at;
 `
-	return readGame(sqlscan.One(ctx, g.db.GetPostgres(), query, scanGame,
+	return readGame(sqlscan.One(ctx, g.pg, query, scanGame,
 		game.ID, game.Name, game.DefaultLeagueID, game.StartDate, game.EndDate, game.Status))
 }
 
@@ -76,7 +91,7 @@ UPDATE games
 SET d_at = now()
 WHERE id = $1 AND d_at IS NULL
 `
-	result, err := g.db.GetPostgres().ExecContext(ctx, query, id)
+	result, err := g.pg.ExecContext(ctx, query, id)
 	if err != nil {
 		return err
 	}
@@ -102,7 +117,7 @@ func (g *GameRepository) List(
 
 	items, total, err := sqlscan.Page(
 		ctx,
-		g.db.GetPostgres(),
+		g.pg,
 		count,
 		query,
 		req.Size,
@@ -136,7 +151,7 @@ func (g *GameRepository) ListAfter(
 			return page.CursorResult[*game.Entity]{}, game.ErrInvalidCursor.Wrap(err)
 		}
 	}
-	items, more, err := sqlscan.After(ctx, g.db.GetPostgres(), query, req.Size, scanGame, after.ID)
+	items, more, err := sqlscan.After(ctx, g.pg, query, req.Size, scanGame, after.ID)
 	if err != nil {
 		return page.CursorResult[*game.Entity]{}, game.ErrInternal.Wrap(err)
 	}

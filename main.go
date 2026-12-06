@@ -19,19 +19,22 @@ import (
 // @description BOILER API documentation
 // @BasePath /api
 func main() {
+	os.Exit(run())
+}
+
+// run returns the process exit code; it is the only place that decides the
+// process ends, so every deferred cleanup runs first.
+func run() int {
 	// Pin process clock to UTC so times round-trip cleanly through no-tz TIMESTAMP columns.
 	time.Local = time.UTC
 
-	ctxRoot := context.Background()
-
-	// Generate Main TraceID for APP
-	traceID := traceid.Generate()
-
-	// Bootstrap the application context
-	ctxWithValue := traceid.Set(ctxRoot, traceID)
-
-	ctx, cancel := context.WithCancel(ctxWithValue)
-	defer cancel()
+	ctx, stop := signal.NotifyContext(
+		traceid.Set(context.Background(), traceid.Generate()),
+		syscall.SIGINT, syscall.SIGTERM,
+	)
+	defer stop()
+	// after the first signal, a second one kills the process at once
+	context.AfterFunc(ctx, stop)
 
 	appCfg := config.App()
 
@@ -41,7 +44,7 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "init logger:", err)
-		os.Exit(1)
+		return 1
 	}
 
 	log.Info(ctx,
@@ -52,29 +55,15 @@ func main() {
 		"stage", appCfg.Stage,
 	)
 
-	// Initialize the bootstrap struct
-	appInstance, err := bootstrap.Initialize(ctx, log)
+	app, err := bootstrap.Initialize(ctx, log)
 	if err != nil {
-		log.Fatal(ctx, "bootstrap initialize", "error", err.Error())
+		log.Error(ctx, "bootstrap initialize", "error", err.Error())
+		return 1
 	}
 
-	// Setup signal handling
-	signals := make(chan os.Signal, 1)
-	done := make(chan bool, 1)
-	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-
-	// Handle graceful shutdown
-	go appInstance.GracefulShutdown(ctx, signals, done)
-
-	// Start application
-	appInstance.Start(ctx)
-
-	// Wait until GracefulShutdown tells us we're done
-	<-done
-
-	// Cleanup context
-	cancel()
-
-	// Wait for background routines to finish
-	appInstance.Wait()
+	if err := app.Run(ctx); err != nil {
+		log.Error(ctx, "application stopped with errors", "error", err.Error())
+		return 1
+	}
+	return 0
 }
