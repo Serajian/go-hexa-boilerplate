@@ -29,6 +29,8 @@ func (r *Redis) Connect(ctx context.Context) error {
 		Addr:     fmt.Sprintf("%s:%d", r.Config.Host, r.Config.Port),
 		Password: r.Config.Password,
 		DB:       0,
+
+		ContextTimeoutEnabled: true, // otherwise a deadline does not stop a command that hangs
 	})
 
 	if err := r.Client.Ping(ctx).Err(); err != nil {

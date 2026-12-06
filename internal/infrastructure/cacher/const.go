@@ -27,3 +27,6 @@ const (
 	invalidationChannel = "CACHE:INVALIDATION_KEY"
 	clearAllSignal      = "CACHE:CLEAR_ALL_SIGNAL"
 )
+
+// How long a write waits for Redis to take its invalidation message.
+const publishTimeout = time.Second

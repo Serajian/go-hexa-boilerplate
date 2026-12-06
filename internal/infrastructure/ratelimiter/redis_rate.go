@@ -37,11 +37,16 @@ func NewSharedRateLimiter(rdb *redis.Client) *SharedRateLimiter {
 	}
 }
 
+// Allow counts one request of key. It returns an error when Redis does not
+// answer within sharedTimeout.
 func (l *SharedRateLimiter) Allow(
 	ctx context.Context,
 	key string,
 	rule Rule,
 ) (*Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, sharedTimeout)
+	defer cancel()
+
 	res, err := l.limiter.Allow(ctx, key, redisrate.Limit{
 		Rate:   rule.Rate,
 		Period: rule.Period,

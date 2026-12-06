@@ -122,7 +122,9 @@ func (c *Cache) InvalidateAll(ctx context.Context) {
 }
 
 func (c *Cache) publish(ctx context.Context, msg string) {
-	ctx = context.WithoutCancel(ctx) // the store has changed, whoever still waits for the answer
+	// the store has changed, whoever still waits for the answer
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+	defer cancel()
 	if err := c.bus.Publish(ctx, msg); err != nil {
 		c.log.Error(ctx, "cache invalidation not sent", "msg", msg, "error", err.Error())
 	}

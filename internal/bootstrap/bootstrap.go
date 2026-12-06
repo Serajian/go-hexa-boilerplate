@@ -208,11 +208,16 @@ func (app *App) initDrivenMetricCollectorAdapters(ctx context.Context) *driven.M
 }
 
 func (app *App) initDrivenRateLimiterAdapters(ctx context.Context) *driven.RateLimiter {
-	boilerplateRL := limiter.NewBoilerplateRateLimiter(app.rateLimiter)
+	local := limiter.NewBoilerplateRateLimiter(app.rateLimiter)
 
 	app.log.Info(ctx, "driven rate limiter adapters initialized")
 	return &driven.RateLimiter{
-		Boilerplate: boilerplateRL,
+		// service → shared limiter → in-process limiter
+		Boilerplate: limiter.NewBoilerplateSharedRateLimiter(
+			local,
+			app.rateLimiter.Shared,
+			app.log,
+		),
 	}
 }
 

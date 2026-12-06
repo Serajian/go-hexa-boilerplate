@@ -196,6 +196,33 @@ func TestInvalidateReachesTheOtherInstancesAfterItsRequestIsCancelled(t *testing
 	}
 }
 
+// deadlineBus keeps the deadline its last message was sent with.
+type deadlineBus struct {
+	*fakeBus
+	deadline time.Time
+}
+
+func (b *deadlineBus) Publish(ctx context.Context, _ string) error {
+	b.deadline, _ = ctx.Deadline()
+	return nil
+}
+
+func TestInvalidateDoesNotWaitLongForTheBus(t *testing.T) {
+	bus := &deadlineBus{fakeBus: newFakeBus()}
+	c, err := newCache(bus, logger.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+
+	start := time.Now()
+	c.Invalidate(context.Background(), "k")
+
+	if got := bus.deadline.Sub(start); got <= 0 || got > 2*time.Second {
+		t.Errorf("the message may take %v, want at most 2s", got)
+	}
+}
+
 func TestInvalidateAllClearsEveryInstance(t *testing.T) {
 	bus := newFakeBus()
 	a, b := pod(t, bus), pod(t, bus)

@@ -26,7 +26,7 @@ the service; a driving adapter calls the use case. Database, cache, producer,
 metrics, logger, rate limiter, and any technology added later go this way — even when the
 caller is a middleware: a middleware is a driving adapter and calls its own use
 case (e.g. `middleware.RateLimit` → `ratelimit` use case → `boilerplate.Admit` →
-`limiter.BoilerplateRateLimiter` → `infrastructure/ratelimiter`).
+`limiter.BoilerplateSharedRateLimiter` → `infrastructure/ratelimiter`).
 Inbound technologies (HTTP server, Kafka consumer, scheduler) also live in
 infrastructure; bootstrap plugs the driving adapter (routes, consumer handler,
 jobs) into them.
