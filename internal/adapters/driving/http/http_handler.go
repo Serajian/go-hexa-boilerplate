@@ -10,6 +10,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/middleware"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/system"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/api"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -30,7 +31,7 @@ type Options struct {
 }
 
 func NewGinAdapter(usecases *driving.Container, opts Options) (*GinAdapter, error) {
-	engine, err := ginEngine(opts.Debug)
+	engine, err := ginEngine(opts.Debug, usecases.Monitoring)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +40,8 @@ func NewGinAdapter(usecases *driving.Container, opts Options) (*GinAdapter, erro
 	return adapter, nil
 }
 
-func ginEngine(isDebug bool) (*gin.Engine, error) {
+// ginEngine builds the engine; rep receives the panics no route-level Recover caught.
+func ginEngine(isDebug bool, rep *monitoring.UseCase) (*gin.Engine, error) {
 	mode := gin.ReleaseMode
 	if isDebug {
 		mode = gin.DebugMode
@@ -48,7 +50,7 @@ func ginEngine(isDebug bool) (*gin.Engine, error) {
 	gin.SetMode(mode)
 
 	router := gin.New()
-	router.Use(gin.Recovery())
+	router.Use(middleware.RecoverAndReport(rep)) // first, so it wraps everything
 
 	if isDebug {
 		router.Use(gin.Logger())
@@ -80,6 +82,7 @@ func (g *GinAdapter) newApiGroup() *gin.RouterGroup {
 		middleware.MetricsHTTP(g.usecases.Monitoring),
 		middleware.TraceID(g.usecases.Tracing),
 		middleware.FailureLog(g.usecases.Monitoring),
+		middleware.Recover(), // last: a panic becomes a 500 the middleware above reports and counts
 	)
 
 	return apiLayer

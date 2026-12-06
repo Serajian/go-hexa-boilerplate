@@ -218,7 +218,16 @@ http/
     get their own package, named after what they do.
 - Middleware order on `/api`: `RequestTime` first (so the duration covers the
   whole chain), then `MetricsHTTP`, then `TraceID`, then `FailureLog` (so the
-  failure it reports carries the trace id).
+  failure it reports carries the trace id), then `Recover` last, right before
+  the handlers.
+- Panics: `Recover` turns a panic in a handler into an ordinary 500
+  (`errPanic` wrapping the panic value, with the stack of the panic) answered by
+  `httpres.Err`, so `FailureLog` reports it and `MetricsHTTP` counts it like any
+  other failure. The engine's first middleware is `RecoverAndReport`, in place
+  of `gin.Recovery`: the last resort for a panic in a middleware or on a route
+  without `Recover`, which reports it itself. Neither swallows
+  `http.ErrAbortHandler` (re-panicked to `net/http`), and a client that hung up
+  (broken pipe, connection reset) is neither answered nor reported.
 
 ### Kafka — `internal/adapters/driving/messageconsumer/`
 
@@ -444,6 +453,8 @@ A migration that is merged is never edited; a change is a new migration.
     keeps the error on the gin context; `middleware.FailureLog` reports every 5xx
     through the `monitoring` use case to `boilerplate.ReportFailure`, which logs
     it once with its cause and stack. So no adapter has to remember to log.
+  - *A panic in a handler*: the same path — `Recover` makes it a 500 that
+    `FailureLog` reports with the panic's stack (see §5).
   - *A failure that is not returned* (an invalidation message not sent, a dropped
     cache write): the client or adapter logs it where it happens.
   - *A business event*: the domain service, through its own `DrivenLogger` port

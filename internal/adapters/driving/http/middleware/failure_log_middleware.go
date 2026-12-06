@@ -22,14 +22,10 @@ func FailureLog(rep failureReporter) gin.HandlerFunc {
 		if c.Writer.Status() < http.StatusInternalServerError {
 			return
 		}
-		route := c.FullPath()
-		if route == "" {
-			route = unmatchedRoute
-		}
 		var err error
 		if last := c.Errors.Last(); last != nil {
 			err = last.Err
 		}
-		rep.RequestFailed(c.Request.Context(), c.Request.Method+" "+route, err)
+		rep.RequestFailed(c.Request.Context(), c.Request.Method+" "+routeOf(c), err)
 	}
 }

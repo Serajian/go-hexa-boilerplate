@@ -24,10 +24,6 @@ func MetricsHTTP(rec requestRecorder) gin.HandlerFunc {
 		c.Next()
 
 		// the route template, not the raw path: ids in URLs would make a series each
-		route := c.FullPath()
-		if route == "" {
-			route = unmatchedRoute
-		}
-		rec.RequestServed(c.Request.Method, route, strconv.Itoa(c.Writer.Status()), start)
+		rec.RequestServed(c.Request.Method, routeOf(c), strconv.Itoa(c.Writer.Status()), start)
 	}
 }
