@@ -3,6 +3,7 @@ package cacher
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -73,6 +74,30 @@ func TestGetOnANilCacheIsAMiss(t *testing.T) {
 	got, ok := Get[string](context.Background(), nil, "k")
 	if ok || got != "" {
 		t.Errorf("Get[string] on nil cache = (%q, %v), want (\"\", false)", got, ok)
+	}
+}
+
+func TestTheCacheHoldsNoMoreThanMaxEntries(t *testing.T) {
+	const written = int(maxEntries) + 10_000
+	c := pod(t, newFakeBus())
+	for i := range written {
+		if !c.Set(context.Background(), strconv.Itoa(i), i, time.Minute) {
+			t.Fatalf("Set(%d) = false", i)
+		}
+		if i%1000 == 0 {
+			c.local.Wait() // before ristretto's buffer is full and drops writes
+		}
+	}
+	c.local.Wait()
+
+	kept := 0
+	for i := range written {
+		if has(c, strconv.Itoa(i)) {
+			kept++
+		}
+	}
+	if kept != int(maxEntries) {
+		t.Errorf("wrote %d entries, the cache holds %d, want %d", written, kept, maxEntries)
 	}
 }
 

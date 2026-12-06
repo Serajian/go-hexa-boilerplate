@@ -43,7 +43,8 @@ func New(client *redis.Client, log *logger.Logger) (*Cache, error) {
 func newCache(b bus, log *logger.Logger) (*Cache, error) {
 	local, err := ristretto.NewCache(&ristretto.Config[string, any]{
 		NumCounters:            numCounters,
-		MaxCost:                maxCost,
+		MaxCost:                maxEntries,
+		IgnoreInternalCost:     true, // an entry costs the 1 Set gives it
 		BufferItems:            bufferItems,
 		TtlTickerDurationInSec: ttlTickerInSec,
 	})

@@ -4,8 +4,10 @@ import "time"
 
 // Ristretto tuning.
 const (
-	numCounters    int64 = 5_000_000
-	maxCost        int64 = 100 * 1024 * 1024 // 100MB
+	// The most entries one instance holds, whatever their size: lower it to
+	// cache large values.
+	maxEntries     int64 = 100_000
+	numCounters    int64 = 10 * maxEntries // what ristretto advises
 	bufferItems    int64 = 64
 	ttlTickerInSec int64 = 5
 )
