@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Serajian/go-hexa-boilerplate/bootstrap"
+	"github.com/Serajian/go-hexa-boilerplate/internal/bootstrap"
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/traceid"

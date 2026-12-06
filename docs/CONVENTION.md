@@ -42,7 +42,7 @@ jobs) into them.
 | `internal/config` | stdlib, third-party | everything in the module |
 | `internal/errs` | stdlib | everything else |
 | `pkg/...` | stdlib, third-party | `internal/...` |
-| `bootstrap` | everything | — |
+| `internal/bootstrap` | everything | — |
 
 ## 2. Interfaces belong to the consumer
 
@@ -329,7 +329,7 @@ Adding anything that has a port touches exactly these places:
    or `MetricCollector`.
 2. `internal/adapters/driving/container.go` — a `<Capability> *<capability>.UseCase`
    field. The container holds use cases only, never domain services.
-3. `bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the
+3. `internal/bootstrap/bootstrap.go` — build the adapter in `initDriven*Adapters`; build the
    domain service and the use cases over it in `initUseCases`.
 4. `internal/adapters/driving/http/http_handler.go` — register the routes.
 

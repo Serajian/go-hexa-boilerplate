@@ -5,7 +5,7 @@
 APP_NAME := hexag_bp
 BASE_PORT ?= 1000
 BUILD_DIR := build
-MAIN := ./main.go
+MAIN := ./cmd/server
 
 DOCKER_DIR := deployment/docker
 DOCKER_COMPOSE := $(DOCKER_DIR)/docker-compose.yml
@@ -115,7 +115,7 @@ brun: build ## [Run] Build and run the binary
 .PHONY: swag
 swag: ## [Doc] Generate doc for api by swagger
 	@echo "$(COLOR_YELLOW)✍️ Generating api doc...$(COLOR_RESET)"
-	@swag init -g main.go -o docs --parseInternal --parseDependency
+	@swag init -g cmd/server/main.go -o docs --parseInternal
 	@echo "$(COLOR_GREEN)📚 Generated.$(COLOR_RESET)"
 
 

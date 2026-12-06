@@ -41,7 +41,7 @@ make docker-up
 3. Run app:
 
 ```bash
-go run main.go
+go run ./cmd/server
 ```
 
 4. Verify app is up:
@@ -88,9 +88,9 @@ curl -s http://localhost:2010/api/hc
 .
 ├── Makefile                          # دستورات build/test/lint/run و کارهای تکراری توسعه
 ├── README.md                         # توضیحات پروژه، نحوه اجرا، معماری، قراردادها
-├── main.go                            # entrypoint: load config + bootstrap + start
-├── bootstrap                         # بوت‌استرپ و wire کردن dependencyها
-│   └── bootstrap.go                  # ساخت container/registryها و آماده‌سازی اجرای اپ
+├── cmd
+│   └── server
+│       └── main.go                   # entrypoint: load config + bootstrap + start
 ├── config                            # کانفیگ‌ها و ENV parsing
 ├── deployment                        # فایل‌های دیپلوی/لوکال استک (Docker و observability)
 │   └── docker                        # منابع مربوط به docker-compose و سرویس‌های جانبی
@@ -124,6 +124,7 @@ curl -s http://localhost:2010/api/hc
 │       ├── registry_http.go          # مدیریت چرخه عمر HTTP server
 │       └── registry_messaging.go     # مدیریت چرخه عمر consumer/producerها
 ├── internal                          # هسته hexagonal + آداپترها
+│   ├── bootstrap                     # wire کردن dependencyها، start/stop
 │   ├── adapters                      # adapters (driving/driven)
 │   │   ├── driven                    # outbound adapters (هسته -> بیرون)
 │   │   │   ├── container.go          # ساخت و نگه‌داری outbound adapterها
@@ -518,7 +519,7 @@ If not → fix issues and re-commit.
 ## Troubleshooting
 
 - `docker-up failed`: ensure Docker daemon is running and rerun `make docker-up`.
-- `connection refused` on `/api/hc`: check app process (`go run main.go`) and `APP_PORT` in `.env`.
+- `connection refused` on `/api/hc`: check app process (`go run ./cmd/server`) and `APP_PORT` in `.env`.
 - `swagger page is empty`: regenerate docs with `make swag` and restart app.
 - `migrate command not found`: install golang-migrate CLI first.
 - `Kafka consumer not receiving`: verify `MQ_2_GROUP_ID`, broker port, and kafka container health.

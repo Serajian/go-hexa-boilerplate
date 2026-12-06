@@ -49,7 +49,7 @@ Remove the `//TODO:1:change name to yours` line from `go.mod`.
 
 ### A5. Swagger and visible names
 
-- `main.go`: `@title`, `@description`; then `make swag`.
+- `cmd/server/main.go`: `@title`, `@description`; then `make swag`.
 - `README.md`, `public/templates/index.html` (`<title>`), comments in
   `deployment/docker/docker-compose.yml`: replace `boiler` / `BOILER`.
 
@@ -123,7 +123,7 @@ Example: domain `league`. Copy from `game` and rename; do not invent a new shape
    - `internal/adapters/driven/container.go`: `League league.DrivenRepository`
      in `Repository` (and `Publisher`).
    - `internal/adapters/driving/container.go`: `LeagueAdmin *leagueadmin.UseCase`.
-6. **Bootstrap** — `bootstrap/bootstrap.go`: build the repository in
+6. **Bootstrap** — `internal/bootstrap/bootstrap.go`: build the repository in
    `initDrivenRepositoryAdapters`; the service and the use case in `initUseCases`.
 7. **HTTP**
    - `internal/adapters/driving/http/v1/dto/dto_league.go`.

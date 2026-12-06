@@ -20,7 +20,7 @@ RUN go mod download
 COPY . .
 
 # Build binary (static build for Distroless)
-RUN CGO_ENABLED=0 go build -o app -ldflags="-s -w" ./main.go
+RUN CGO_ENABLED=0 go build -o app -ldflags="-s -w" ./cmd/server
 
 
 # ---------- Stage 2: Runtime ----------

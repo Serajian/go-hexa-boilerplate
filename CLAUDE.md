@@ -19,8 +19,8 @@ also a **boilerplate**: new projects start as a copy of it and keep its structur
 ## Map
 
 ```
-main.go            entry point, Swagger metadata
-bootstrap/         wiring: builds registries, adapters, services; start/stop
+cmd/server/         entry point (main.go): config, logger, signals; Swagger metadata
+internal/bootstrap/ wiring: builds registries, adapters, services; start/stop
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
 internal/infrastructure/  technical clients (postgres, redis, kafka, cache,
@@ -78,7 +78,7 @@ docs/              conventions, workflow, roadmap, generated swagger
   `pkg/` never import `internal/config`. See CONVENTION §9.
 - Every driven adapter carries a compile-time check:
   `var _ game.DrivenRepository = (*GameRepository)(nil)`.
-- Wiring happens only in `bootstrap/bootstrap.go` and the two containers
+- Wiring happens only in `internal/bootstrap/bootstrap.go` and the two containers
   (`internal/adapters/driving/container.go`, `internal/adapters/driven/container.go`).
 - Every error under `internal/` is an `internal/errs` value: sentinels per domain
   coded `<domain>.<name>`, causes attached with `Wrap`, matched with `errors.Is`.
