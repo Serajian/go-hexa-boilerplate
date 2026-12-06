@@ -6,8 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
-
-	"github.com/gin-gonic/gin"
 )
 
 // healthChecker is what this handler needs from the health use case.
@@ -35,13 +33,14 @@ func NewBoilerplateHandler(health healthChecker, metrics metricsExposer) *Boiler
 	return &BoilerplateHandler{health: health, metricsSrc: metrics}
 }
 
-func (h *BoilerplateHandler) RegisterRoutes(router *gin.RouterGroup) {
-	router.GET("/metrics", h.metrics)
+// RegisterRoutes hands each route to handle, which mounts it under its group.
+func (h *BoilerplateHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
+	handle(http.MethodGet, "/metrics", h.metrics)
 	// Probes
-	router.GET("/hc", h.readinessCheck) // optional (human/debug)
-	router.GET("/healthz", h.livenessCheck)
-	router.GET("/readyz", h.readinessCheck)
-	router.GET("/startupz", h.startupCheck)
+	handle(http.MethodGet, "/hc", h.readinessCheck) // optional (human/debug)
+	handle(http.MethodGet, "/healthz", h.livenessCheck)
+	handle(http.MethodGet, "/readyz", h.readinessCheck)
+	handle(http.MethodGet, "/startupz", h.startupCheck)
 }
 
 // @Summary Readiness
@@ -52,9 +51,8 @@ func (h *BoilerplateHandler) RegisterRoutes(router *gin.RouterGroup) {
 // @Failure 500 {object} httpres.ErrorResponse
 // @Failure 503 {object} httpres.ErrorResponse
 // @Router /hc [get]
-func (h *BoilerplateHandler) readinessCheck(c *gin.Context) {
-	ctx := c.Request.Context()
-	isHealthy, st := h.health.Check(ctx)
+func (h *BoilerplateHandler) readinessCheck(w http.ResponseWriter, r *http.Request) {
+	isHealthy, st := h.health.Check(r.Context())
 
 	resp := &HcResponse{
 		IsHealthy: isHealthy,
@@ -62,13 +60,13 @@ func (h *BoilerplateHandler) readinessCheck(c *gin.Context) {
 	}
 
 	if !isHealthy {
-		httpres.Err(c, errUnhealthy)
+		httpres.Err(w, r, errUnhealthy)
 		return
 	}
 
 	h.startupDone.Store(true)
 
-	httpres.OK(c, resp, "")
+	httpres.OK(w, r, resp, "")
 }
 
 // @Summary Liveness
@@ -77,8 +75,8 @@ func (h *BoilerplateHandler) readinessCheck(c *gin.Context) {
 // @Produce plain
 // @Success 200 {string} string "ALIVE"
 // @Router /healthz [get]
-func (h *BoilerplateHandler) livenessCheck(c *gin.Context) {
-	c.String(http.StatusOK, "ALIVE")
+func (h *BoilerplateHandler) livenessCheck(w http.ResponseWriter, _ *http.Request) {
+	plain(w, "ALIVE")
 }
 
 // @Summary Startup
@@ -88,10 +86,16 @@ func (h *BoilerplateHandler) livenessCheck(c *gin.Context) {
 // @Success 200 {string} string "OK"
 // @Failure 503 {string} string "starting up"
 // @Router /startupz [get]
-func (h *BoilerplateHandler) startupCheck(c *gin.Context) {
-	c.String(http.StatusOK, "OK")
+func (h *BoilerplateHandler) startupCheck(w http.ResponseWriter, _ *http.Request) {
+	plain(w, "OK")
 }
 
-func (h *BoilerplateHandler) metrics(c *gin.Context) {
-	h.metricsSrc.MetricsHandler().ServeHTTP(c.Writer, c.Request)
+func (h *BoilerplateHandler) metrics(w http.ResponseWriter, r *http.Request) {
+	h.metricsSrc.MetricsHandler().ServeHTTP(w, r)
+}
+
+// plain answers 200 with a text body, for the probes.
+func plain(w http.ResponseWriter, body string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte(body)) // a write error is a client that hung up
 }

@@ -2,13 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"strconv"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/v1/dto"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/gameadmin"
-
-	"github.com/gin-gonic/gin"
 )
 
 // gameAdmin is what this handler needs from the game administration use cases.
@@ -37,12 +37,22 @@ func toGameDTO(g *gameadmin.Game) *dto.Game {
 	}
 }
 
-func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
-	{
-		r.POST("/", gah.create)
-		r.GET("/", gah.get)
-		r.PATCH("/", gah.update)
+// RegisterRoutes hands each route to handle, which mounts it under its group.
+func (gah *GameAdminHandler) RegisterRoutes(handle func(method, path string, h http.HandlerFunc)) {
+	handle(http.MethodPost, "/{$}", gah.create)
+	handle(http.MethodGet, "/{$}", gah.get)
+	handle(http.MethodPatch, "/{$}", gah.update)
+}
+
+// decode reads the JSON body into dst and checks the fields it requires.
+func decode(r *http.Request, dst interface{ Validate() error }) error {
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		return errInvalidBody.Wrap(err)
 	}
+	if err := dst.Validate(); err != nil {
+		return errInvalidBody.Wrap(err)
+	}
+	return nil
 }
 
 // @Summary Create game
@@ -55,16 +65,14 @@ func (gah *GameAdminHandler) RegisterRoutes(r *gin.RouterGroup) {
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [post]
-func (gah *GameAdminHandler) create(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (gah *GameAdminHandler) create(w http.ResponseWriter, r *http.Request) {
 	var reqData dto.CreateGameRequest
-	if err := c.ShouldBindJSON(&reqData); err != nil {
-		httpres.Err(c, errInvalidBody.Wrap(err))
+	if err := decode(r, &reqData); err != nil {
+		httpres.Err(w, r, err)
 		return
 	}
 
-	err := gah.uc.CreateGame(ctx, gameadmin.CreateGameInput{
+	err := gah.uc.CreateGame(r.Context(), gameadmin.CreateGameInput{
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
 		StartDate:       reqData.StartDate,
@@ -72,12 +80,12 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 		Status:          reqData.Status,
 	})
 	if err != nil {
-		httpres.Err(c, err)
+		httpres.Err(w, r, err)
 		return
 	}
 
 	resp := &dto.CreateGameResponse{Message: "success"}
-	httpres.Created(c, resp, "created game")
+	httpres.Created(w, r, resp, "created game")
 }
 
 // @Summary Get game by id
@@ -89,31 +97,29 @@ func (gah *GameAdminHandler) create(c *gin.Context) {
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [get]
-func (gah *GameAdminHandler) get(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	gameID := c.Query("id")
+func (gah *GameAdminHandler) get(w http.ResponseWriter, r *http.Request) {
+	gameID := r.URL.Query().Get("id")
 
 	if gameID == "" {
-		httpres.Err(c, errMissingID)
+		httpres.Err(w, r, errMissingID)
 		return
 	}
 
 	// Otherwise, use id
 	id, err := strconv.Atoi(gameID)
 	if err != nil {
-		httpres.Err(c, errInvalidID.Wrap(err))
+		httpres.Err(w, r, errInvalidID.Wrap(err))
 		return
 	}
 
-	g, err := gah.uc.GetGame(ctx, id)
+	g, err := gah.uc.GetGame(r.Context(), id)
 	if err != nil {
-		httpres.Err(c, err)
+		httpres.Err(w, r, err)
 		return
 	}
 
 	resp := &dto.GetGameResponse{Game: toGameDTO(g)}
-	httpres.OK(c, resp, "game found")
+	httpres.OK(w, r, resp, "game found")
 }
 
 // @Summary Update game
@@ -126,16 +132,14 @@ func (gah *GameAdminHandler) get(c *gin.Context) {
 // @Failure 400 {object} httpres.ErrorResponse
 // @Failure 500 {object} httpres.ErrorResponse
 // @Router /v1/admin/game/ [patch]
-func (gah *GameAdminHandler) update(c *gin.Context) {
-	ctx := c.Request.Context()
-
+func (gah *GameAdminHandler) update(w http.ResponseWriter, r *http.Request) {
 	var reqData dto.UpdateGameRequest
-	if err := c.ShouldBindJSON(&reqData); err != nil {
-		httpres.Err(c, errInvalidBody.Wrap(err))
+	if err := decode(r, &reqData); err != nil {
+		httpres.Err(w, r, err)
 		return
 	}
 
-	g, err := gah.uc.UpdateGame(ctx, gameadmin.UpdateGameInput{
+	g, err := gah.uc.UpdateGame(r.Context(), gameadmin.UpdateGameInput{
 		ID:              reqData.ID,
 		Name:            reqData.Name,
 		DefaultLeagueID: reqData.DefaultLeagueID,
@@ -144,7 +148,7 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		Status:          reqData.Status,
 	})
 	if err != nil {
-		httpres.Err(c, err)
+		httpres.Err(w, r, err)
 		return
 	}
 
@@ -152,5 +156,5 @@ func (gah *GameAdminHandler) update(c *gin.Context) {
 		Message: "success",
 		Game:    toGameDTO(g),
 	}
-	httpres.OK(c, resp, "game updated")
+	httpres.OK(w, r, resp, "game updated")
 }

@@ -10,8 +10,6 @@ import (
 	"testing"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-
-	"github.com/gin-gonic/gin"
 )
 
 type errBody struct {
@@ -28,10 +26,8 @@ type errBody struct {
 func sendErr(t *testing.T, err error) (int, errBody, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/x", nil)
 
-	Err(c, err)
+	Err(w, httptest.NewRequest(http.MethodGet, "/x", nil), err)
 
 	var b errBody
 	if jerr := json.Unmarshal(w.Body.Bytes(), &b); jerr != nil {
@@ -93,5 +89,25 @@ func TestErrTreatsAForeignErrorAsInternalWithAGenericMessage(t *testing.T) {
 				t.Errorf("want a generic, non-empty message, got %s", raw)
 			}
 		})
+	}
+}
+
+// keeper is a response writer that keeps the error, as middleware's recorder does.
+type keeper struct {
+	*httptest.ResponseRecorder
+	kept error
+}
+
+func (k *keeper) KeepError(err error) { k.kept = err }
+
+func TestErrHandsTheErrorToAWriterThatKeepsIt(t *testing.T) {
+	t.Parallel()
+	err := errs.Internal("game.internal", "game internal error").Wrap(errors.New("boom"))
+	w := &keeper{ResponseRecorder: httptest.NewRecorder()}
+
+	Err(w, httptest.NewRequest(http.MethodGet, "/x", nil), err)
+
+	if !errors.Is(w.kept, err) {
+		t.Errorf("kept %v, want the error answered, for FailureLog", w.kept)
 	}
 }

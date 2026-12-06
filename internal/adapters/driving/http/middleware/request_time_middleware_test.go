@@ -2,13 +2,10 @@ package middleware
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestRequestTimeStampsWhenTheRequestArrived(t *testing.T) {
@@ -17,12 +14,12 @@ func TestRequestTimeStampsWhenTheRequestArrived(t *testing.T) {
 		seen time.Time
 		ok   bool
 	)
-	r := gin.New()
-	r.Use(RequestTime())
-	r.GET("/x", func(c *gin.Context) { seen, ok = reqctx.ReceivedAt(c.Request.Context()) })
+	mux := route("GET /x", func(_ http.ResponseWriter, r *http.Request) {
+		seen, ok = reqctx.ReceivedAt(r.Context())
+	}, RequestTime())
 
 	before := time.Now()
-	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+	get(mux, "/x")
 	after := time.Now()
 
 	if !ok || seen.Before(before) || seen.After(after) {

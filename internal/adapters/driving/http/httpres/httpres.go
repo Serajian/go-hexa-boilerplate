@@ -14,8 +14,6 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-
-	"github.com/gin-gonic/gin"
 )
 
 // genericMessage answers any error that is not an *errs.Error: its text is not
@@ -49,36 +47,44 @@ type ErrorResponse struct {
 }
 
 // Success writes a success response with a caller-chosen status.
-func Success(c *gin.Context, status int, data any, message string) {
-	writeJSON(c.Writer, status, SuccessResponse{Metadata: meta(c, status, message), Data: data})
+func Success(w http.ResponseWriter, r *http.Request, status int, data any, message string) {
+	writeJSON(w, status, SuccessResponse{Metadata: meta(r, status, message), Data: data})
 }
 
 // OK sends 200 — reads and updates that return the resource.
-func OK(c *gin.Context, data any, message string) { Success(c, http.StatusOK, data, message) }
+func OK(w http.ResponseWriter, r *http.Request, data any, message string) {
+	Success(w, r, http.StatusOK, data, message)
+}
 
 // Created sends 201 — a new resource was persisted.
-func Created(c *gin.Context, data any, message string) {
-	Success(c, http.StatusCreated, data, message)
+func Created(w http.ResponseWriter, r *http.Request, data any, message string) {
+	Success(w, r, http.StatusCreated, data, message)
 }
 
 // Accepted sends 202 — acknowledged, completes asynchronously.
-func Accepted(c *gin.Context, data any, message string) {
-	Success(c, http.StatusAccepted, data, message)
+func Accepted(w http.ResponseWriter, r *http.Request, data any, message string) {
+	Success(w, r, http.StatusAccepted, data, message)
 }
 
 // PartialContent sends 206 — an intentional partial result.
-func PartialContent(c *gin.Context, data any, message string) {
-	Success(c, http.StatusPartialContent, data, message)
+func PartialContent(w http.ResponseWriter, r *http.Request, data any, message string) {
+	Success(w, r, http.StatusPartialContent, data, message)
 }
 
 // NoContent sends 204 without a body.
-func NoContent(c *gin.Context) { c.Writer.WriteHeader(http.StatusNoContent) }
+func NoContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
+
+// errorKeeper is a response writer that keeps the error a response answered
+// (the middleware package's recorder), so FailureLog can report it.
+type errorKeeper interface {
+	KeepError(err error)
+}
 
 // Err answers with the status, code, reason and message of the first
-// *errs.Error in err's chain. The cause is never sent; err is kept on the gin
-// context so middleware.FailureLog can report it. Any other error,
+// *errs.Error in err's chain. The cause is never sent; err is handed to w when
+// w keeps errors, so middleware.FailureLog can report it. Any other error,
 // nil included, is answered as internal with a generic message.
-func Err(c *gin.Context, err error) {
+func Err(w http.ResponseWriter, r *http.Request, err error) {
 	body := ErrorBody{Code: "internal", Reason: "internal", Message: genericMessage}
 	kind := errs.KindInternal
 	if e, ok := errs.As(err); ok {
@@ -86,15 +92,15 @@ func Err(c *gin.Context, err error) {
 		body = ErrorBody{Code: string(e.Code()), Reason: kind.String(), Message: e.Message()}
 	}
 	status := kind.HTTPStatus()
-	if err != nil {
-		_ = c.Error(err) // gin panics on nil; it returns err itself otherwise
+	if k, ok := w.(errorKeeper); ok && err != nil {
+		k.KeepError(err)
 	}
 
-	writeJSON(c.Writer, status, ErrorResponse{Metadata: meta(c, status, ""), Error: body})
+	writeJSON(w, status, ErrorResponse{Metadata: meta(r, status, ""), Error: body})
 }
 
-func meta(c *gin.Context, status int, message string) Metadata {
-	ctx := c.Request.Context()
+func meta(r *http.Request, status int, message string) Metadata {
+	ctx := r.Context()
 	start, _ := reqctx.ReceivedAt(ctx)
 	now := time.Now()
 	m := Metadata{

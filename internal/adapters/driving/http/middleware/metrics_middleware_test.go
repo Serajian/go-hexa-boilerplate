@@ -2,11 +2,8 @@ package middleware
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/gin-gonic/gin"
 )
 
 // spyRecorder records the requests the middleware reports.
@@ -22,15 +19,14 @@ func (s *spyRecorder) RequestServed(_, route, status string, _ time.Time) {
 func TestMetricsHTTPReportsTheRouteTemplateNotTheRawPath(t *testing.T) {
 	t.Parallel()
 	spy := &spyRecorder{}
-	r := gin.New()
-	r.Use(MetricsHTTP(spy))
-	r.GET("/games/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
+	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+	mux := route("GET /games/{id}", ok, MetricsHTTP(spy))
 
-	for _, path := range []string{"/games/1", "/games/2", "/nowhere"} {
-		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
-	}
+	get(mux, "/games/1")
+	get(mux, "/games/2")
+	get(MetricsHTTP(spy)(http.HandlerFunc(ok)), "/nowhere") // reached without a matched route
 
-	want := []string{"/games/:id", "/games/:id", unmatchedRoute}
+	want := []string{"/games/{id}", "/games/{id}", unmatchedRoute}
 	for i := range want {
 		if i >= len(spy.routes) || spy.routes[i] != want[i] {
 			t.Fatalf("reported routes %v; want %v", spy.routes, want)

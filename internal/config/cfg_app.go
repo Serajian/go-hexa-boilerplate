@@ -7,7 +7,6 @@ type AppConfig struct {
 	Name       string
 	Stage      Stage
 	IsMaster   bool
-	Debug      bool
 	LogLevel   string // trace, debug, info, warn, error; empty: by stage
 	Port       int
 	SecretSalt string
@@ -48,7 +47,6 @@ func initAppConfig(e *env, stage Stage) AppConfig {
 		Name:       e.str(envAppName, "boilerplate"),
 		Stage:      stage,
 		IsMaster:   e.bool(envAppIsMaster, false),
-		Debug:      e.bool(envAppDebug, false),
 		LogLevel:   e.str(envAppLogLevel, ""),
 		Port:       e.int(envAppPort, 2020),
 		SecretSalt: e.str(envAppSecretSalt, ""),

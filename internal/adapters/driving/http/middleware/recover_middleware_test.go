@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"syscall"
@@ -13,28 +12,16 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-
-	"github.com/gin-gonic/gin"
 )
 
-func panicking(c *gin.Context) {
-	ids := c.QueryArray("id")       // none sent
-	c.String(http.StatusOK, ids[0]) // a real runtime panic: index out of range
-}
-
-func serve(r *gin.Engine, path string) *httptest.ResponseRecorder {
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
-	return w
+func panicking(w http.ResponseWriter, r *http.Request) {
+	ids := r.URL.Query()["id"]     // none sent
+	_, _ = w.Write([]byte(ids[0])) // a real runtime panic: index out of range
 }
 
 func TestRecoverAnswersAPanicLikeAnyInternalError(t *testing.T) {
 	t.Parallel()
-	r := gin.New()
-	r.Use(Recover())
-	r.GET("/boom", panicking)
-
-	w := serve(r, "/boom")
+	w := get(route("GET /boom", panicking, Recover()), "/boom")
 
 	var body httpres.ErrorResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -51,11 +38,7 @@ func TestRecoverAnswersAPanicLikeAnyInternalError(t *testing.T) {
 func TestRecoverHandsThePanicToFailureLogWithTheStackOfThePanic(t *testing.T) {
 	t.Parallel()
 	spy := &spyReporter{}
-	r := gin.New()
-	r.Use(FailureLog(spy), Recover())
-	r.GET("/boom", panicking)
-
-	serve(r, "/boom")
+	get(route("GET /boom", panicking, FailureLog(spy), Recover()), "/boom")
 
 	if len(spy.ops) != 1 || spy.ops[0] != "GET /boom" {
 		t.Fatalf("reported ops %v, want one: GET /boom", spy.ops)
@@ -75,11 +58,7 @@ func TestRecoverHandsThePanicToFailureLogWithTheStackOfThePanic(t *testing.T) {
 func TestRecoverLetsMetricsCountThePanicAsAServerError(t *testing.T) {
 	t.Parallel()
 	spy := &spyRecorder{}
-	r := gin.New()
-	r.Use(MetricsHTTP(spy), Recover())
-	r.GET("/boom", panicking)
-
-	serve(r, "/boom")
+	get(route("GET /boom", panicking, MetricsHTTP(spy), Recover()), "/boom")
 
 	if len(spy.statuses) != 1 || spy.statuses[0] != "500" {
 		t.Errorf("metrics recorded %v, want one request with status 500", spy.statuses)
@@ -88,28 +67,24 @@ func TestRecoverLetsMetricsCountThePanicAsAServerError(t *testing.T) {
 
 func TestRecoverRepanicsErrAbortHandler(t *testing.T) {
 	t.Parallel()
-	r := gin.New()
-	r.Use(Recover())
-	r.GET("/abort", func(*gin.Context) { panic(http.ErrAbortHandler) })
+	mux := route("GET /abort", func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}, Recover())
 
 	defer func() {
 		if got := recover(); got != http.ErrAbortHandler { //nolint:errorlint // the panic value itself
 			t.Errorf("recovered %v, want http.ErrAbortHandler panicked on to net/http", got)
 		}
 	}()
-	serve(r, "/abort")
+	get(mux, "/abort")
 }
 
 func TestRecoverNeitherAnswersNorReportsAClientThatHungUp(t *testing.T) {
 	t.Parallel()
 	spy := &spyReporter{}
-	r := gin.New()
-	r.Use(FailureLog(spy), Recover())
-	r.GET("/gone", func(*gin.Context) {
+	w := get(route("GET /gone", func(http.ResponseWriter, *http.Request) {
 		panic(&net.OpError{Op: "write", Err: os.NewSyscallError("write", syscall.EPIPE)})
-	})
-
-	w := serve(r, "/gone")
+	}, FailureLog(spy), Recover()), "/gone")
 
 	if w.Body.Len() != 0 || len(spy.ops) != 0 {
 		t.Errorf(
@@ -123,11 +98,14 @@ func TestRecoverNeitherAnswersNorReportsAClientThatHungUp(t *testing.T) {
 func TestRecoverAndReportReportsAPanicNoInnerRecoverCaught(t *testing.T) {
 	t.Parallel()
 	spy := &spyReporter{}
-	r := gin.New()
-	r.Use(RecoverAndReport(spy), func(*gin.Context) { panic("middleware bug") })
-	r.GET("/page", func(c *gin.Context) { c.Status(http.StatusOK) })
+	buggy := func(http.Handler) http.Handler {
+		return http.HandlerFunc(
+			func(http.ResponseWriter, *http.Request) { panic("middleware bug") },
+		)
+	}
+	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 
-	w := serve(r, "/page")
+	w := get(route("GET /page", ok, RecoverAndReport(spy), buggy), "/page")
 
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("status %d, want 500", w.Code)
@@ -143,14 +121,30 @@ func TestRecoverAndReportReportsAPanicNoInnerRecoverCaught(t *testing.T) {
 func TestAPanicInAnAPIHandlerIsReportedOnceWithBothLayersInPlace(t *testing.T) {
 	t.Parallel()
 	spy := &spyReporter{}
-	r := gin.New()
-	r.Use(RecoverAndReport(spy))
-	api := r.Group("/api", FailureLog(spy), Recover())
-	api.GET("/boom", panicking)
-
-	serve(r, "/api/boom")
+	get(route("GET /api/boom", panicking, RecoverAndReport(spy), FailureLog(spy), Recover()),
+		"/api/boom")
 
 	if len(spy.ops) != 1 {
 		t.Errorf("reported %v, want the panic reported exactly once", spy.ops)
+	}
+}
+
+func TestRecoverKeepsTheStatusAlreadySentAndStillReportsAServerError(t *testing.T) {
+	t.Parallel()
+	spy := &spyReporter{}
+	w := get(route("GET /half", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		panic("after the header")
+	}, FailureLog(spy), Recover()), "/half")
+
+	if w.Code != http.StatusBadGateway || w.Body.Len() != 0 {
+		t.Errorf(
+			"status %d body %q, want the 502 already sent and nothing more",
+			w.Code,
+			w.Body.String(),
+		)
+	}
+	if len(spy.errs) != 1 || !errors.Is(spy.errs[0], errPanic) {
+		t.Errorf("reported %v, want the panic once", spy.errs)
 	}
 }

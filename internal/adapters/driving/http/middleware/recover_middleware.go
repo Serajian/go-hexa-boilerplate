@@ -8,8 +8,6 @@ import (
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/httpres"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
-
-	"github.com/gin-gonic/gin"
 )
 
 // errPanic is what a recovered panic becomes: an internal error whose cause
@@ -17,68 +15,63 @@ import (
 var errPanic = errs.Internal("http.panic", "internal server error")
 
 // Recover turns a panic in the handler into an ordinary internal error,
-// answered with httpres.Err. Register it last, right before the handlers, so
+// answered with httpres.Err. Register it last, right before the handler, so
 // the middleware around it — FailureLog, MetricsHTTP — sees a 500 like any
 // other and reports and counts it.
-func Recover() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		defer func() {
-			if r := recover(); r != nil {
-				_ = answerPanic(c, r) // the error stays on the context for FailureLog
-			}
-		}()
-		c.Next()
+func Recover() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rec := record(w)
+			defer func() {
+				if p := recover(); p != nil {
+					_ = answerPanic(rec, r, p) // the recorder keeps the error for FailureLog
+				}
+			}()
+			next.ServeHTTP(rec, r)
+		})
 	}
 }
 
 // RecoverAndReport is the last resort for panics no Recover caught — in a
-// middleware, or on a route without Recover — and reports them itself. Register
-// it first on the engine, in place of gin.Recovery. A panic Recover handled
-// never reaches it, so nothing is reported twice.
-func RecoverAndReport(rep failureReporter) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		defer func() {
-			if r := recover(); r != nil {
-				if err := answerPanic(c, r); err != nil {
-					rep.RequestFailed(c.Request.Context(), c.Request.Method+" "+routeOf(c), err)
+// middleware, or on a route without Recover — and reports them itself.
+// Register it first. A panic Recover handled never reaches it, so nothing is
+// reported twice.
+func RecoverAndReport(rep failureReporter) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rec := record(w)
+			defer func() {
+				if p := recover(); p != nil {
+					if err := answerPanic(rec, r, p); err != nil {
+						rep.RequestFailed(r.Context(), op(r), err)
+					}
 				}
-			}
-		}()
-		c.Next()
+			}()
+			next.ServeHTTP(rec, r)
+		})
 	}
 }
 
 // answerPanic answers the request a panic interrupted and returns the error it
 // answered with; nil when there is nothing to answer, because the client hung up.
-func answerPanic(c *gin.Context, r any) error {
-	if r == http.ErrAbortHandler { //nolint:errorlint // net/http compares the panic value itself
-		panic(r) // net/http's own signal to abort the response; not ours to swallow
+func answerPanic(rec *recorder, r *http.Request, p any) error {
+	if p == http.ErrAbortHandler { //nolint:errorlint // net/http compares the panic value itself
+		panic(p) // net/http's own signal to abort the response; not ours to swallow
 	}
-	cause, ok := r.(error)
+	cause, ok := p.(error)
 	if !ok {
-		cause = fmt.Errorf("%v", r)
+		cause = fmt.Errorf("%v", p)
 	}
 	if errors.Is(cause, syscall.EPIPE) || errors.Is(cause, syscall.ECONNRESET) {
-		c.Abort() // the client is gone: nothing can be written, and the app did not fail
-		return nil
+		return nil // the client is gone: nothing can be written, and the app did not fail
 	}
 
 	// the stack is taken here, while the panicking frames are still on it
 	err := errPanic.Wrap(fmt.Errorf("panic: %w", cause))
-	if c.Writer.Written() {
-		_ = c.Error(err) // too late for a new status; FailureLog still reports it if it was a 5xx
-		c.Abort()
+	if rec.written {
+		rec.KeepError(err) // too late for a new status; FailureLog still reports it if it was a 5xx
 		return err
 	}
-	httpres.Err(c, err)
-	c.Abort()
+	httpres.Err(rec, r, err)
 	return err
-}
-
-// routeOf is the route template of the request, or unmatchedRoute.
-func routeOf(c *gin.Context) string {
-	if route := c.FullPath(); route != "" {
-		return route
-	}
-	return unmatchedRoute
 }

@@ -4,7 +4,6 @@ const (
 	envAppEnv        string = "APP_ENV"
 	envAppName       string = "APP_NAME"
 	envAppIsMaster   string = "APP_IS_MASTER"
-	envAppDebug      string = "APP_DEBUG"
 	envAppLogLevel   string = "APP_LOG_LEVEL"
 	envAppPort       string = "APP_PORT"
 	envAppSecretSalt string = "APP_SECRET_SALT"

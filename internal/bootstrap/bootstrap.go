@@ -18,6 +18,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/config"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/boilerplate"
 	"github.com/Serajian/go-hexa-boilerplate/internal/core/domain/game"
+	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/httpserver"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/messaging"
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/metrics"
@@ -117,16 +118,17 @@ func Initialize(ctx context.Context, cfg *config.Config, log *logger.Logger) (_ 
 	handler.SetTracer(app.driving.Tracing) // before Start begins consuming
 
 	// 10) initialize httpserver server
-	handlerHTTP, err := http.NewGinAdapter(app.driving, http.Options{
-		Debug:        cfg.App.Debug,
-		Docs:         !cfg.App.Stage.IsProd(),
-		DocsPassword: cfg.App.AdminToken,
-	})
+	pages, err := httpserver.Templates()
 	if err != nil {
 		return nil, err
 	}
-	httpRegistry := registry.NewHTTPServerRegistry(handlerHTTP.Engine, cfg.HTTPServer, log)
-	app.httpServer = httpRegistry
+	httpOpts := http.Options{Pages: pages}
+	if !cfg.App.Stage.IsProd() {
+		httpOpts.Docs = httpserver.Docs(cfg.App.AdminToken)
+	}
+	router := httpserver.NewRouter()
+	http.Register(router, app.driving, httpOpts)
+	app.httpServer = registry.NewHTTPServerRegistry(router, cfg.HTTPServer, log)
 
 	// 11) initialize the scheduler and register the jobs on it
 	sched, err := scheduler.New(cfg.App.Timezone, cfg.App.IsMaster, log)

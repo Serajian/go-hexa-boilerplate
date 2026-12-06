@@ -1,19 +1,19 @@
 package middleware
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
-
-	"github.com/gin-gonic/gin"
 )
 
 // RequestTime stamps the moment the request arrived on its context; httpres
-// reports it as request_time and the duration. Register it first, so the
+// reports it as request_time and the duration. Register it early, so the
 // duration covers the whole chain.
-func RequestTime() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Request = c.Request.WithContext(reqctx.SetReceivedAt(c.Request.Context(), time.Now()))
-		c.Next()
+func RequestTime() Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(reqctx.SetReceivedAt(r.Context(), time.Now())))
+		})
 	}
 }

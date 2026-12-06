@@ -56,7 +56,6 @@ func run() int {
 		appCfg.Name+"_main",
 		"name", appCfg.Name,
 		"is_master", appCfg.IsMaster,
-		"debug", appCfg.Debug,
 		"stage", appCfg.Stage,
 	)
 

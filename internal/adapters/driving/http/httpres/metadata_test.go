@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving/http/reqctx"
-
-	"github.com/gin-gonic/gin"
 )
 
 type respMeta struct {
@@ -32,13 +30,10 @@ func decodeMeta(t *testing.T, body []byte) respMeta {
 // carries request_time, response_time, and a non-empty request→response duration.
 func TestMetadataTiming_WithReceivedAt(t *testing.T) {
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/x", nil)
-	c.Request = c.Request.WithContext(
-		reqctx.SetReceivedAt(c.Request.Context(), time.Now().Add(-30*time.Millisecond)),
-	)
+	r := httptest.NewRequest("GET", "/x", nil)
+	r = r.WithContext(reqctx.SetReceivedAt(r.Context(), time.Now().Add(-30*time.Millisecond)))
 
-	OK(c, map[string]int{"a": 1}, "ok")
+	OK(w, r, map[string]int{"a": 1}, "ok")
 
 	m := decodeMeta(t, w.Body.Bytes()).Metadata
 	if m.RequestTime == "" || m.ResponseTime == "" || m.DurationMS <= 0 {
@@ -50,10 +45,8 @@ func TestMetadataTiming_WithReceivedAt(t *testing.T) {
 // duration are empty (graceful, not a wrong value).
 func TestMetadataTiming_WithoutReceivedAt(t *testing.T) {
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/x", nil)
 
-	Err(c, nil)
+	Err(w, httptest.NewRequest("GET", "/x", nil), nil)
 
 	m := decodeMeta(t, w.Body.Bytes()).Metadata
 	if m.ResponseTime == "" {

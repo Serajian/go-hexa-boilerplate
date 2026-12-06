@@ -28,14 +28,24 @@ caller is a middleware: a middleware is a driving adapter and calls its own use
 case (e.g. `middleware.RateLimit` → `ratelimit` use case → `boilerplate.Admit` →
 `limiter.BoilerplateRateLimiter` → `infrastructure/ratelimiter`).
 Inbound technologies (HTTP server, Kafka consumer, scheduler) also live in
-infrastructure; bootstrap plugs the driving adapter (gin engine, consumer handler,
+infrastructure; bootstrap plugs the driving adapter (routes, consumer handler,
 jobs) into them.
+
+**Infrastructure builds, configures and owns a technology; an adapter never
+imports it.** The HTTP router, the HTML templates and the Swagger UI are built
+in `infrastructure/httpserver` (`NewRouter`, `Templates`, `Docs`). The driving
+HTTP adapter speaks the standard library only — handlers are
+`func(http.ResponseWriter, *http.Request)`, middleware is
+`func(http.Handler) http.Handler` — and declares the small interfaces it needs
+(`router.Handle(pattern, handler)`, `pages.ExecuteTemplate`), which bootstrap
+fills with what infrastructure built. Swapping the router touches
+infrastructure only.
 
 | Package | May import | Must not import |
 |---|---|---|
-| `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | gin, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
+| `internal/core/domain/<d>` | stdlib, `internal/errs`, `internal/core/shared` | HTTP router, `database/sql`, redis, kafka, `config`, `infrastructure`, any adapter, any use case, another domain's service |
 | `internal/core/shared` | stdlib | everything else |
-| `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, gin, sql, redis, kafka |
+| `internal/usecase/<u>` | core domains, `internal/core/shared`, stdlib, `internal/errs` | adapters, `config`, `infrastructure`, HTTP router, sql, redis, kafka |
 | `internal/adapters/driving/...` | **use cases only** (for core behaviour), `internal/errs`, `pkg/*` | `internal/core/...`, driven adapters, `internal/infrastructure/...`, `internal/config` (settings come as constructor arguments) |
 | `internal/adapters/driven/...` | core ports, entities and errors, `internal/errs`, `internal/infrastructure/registry`, `internal/infrastructure/httpclient`, `internal/infrastructure/database/sqlscan`, `internal/infrastructure/cacher`, `internal/infrastructure/{logger,metrics,traceid}`, `pkg/*` | driving adapters |
 | `internal/infrastructure/...` | `internal/config` (its types only, received from bootstrap), other infrastructure packages, `pkg/*` | core, use cases, adapters |
@@ -170,7 +180,7 @@ http/
   middleware/    shared by every version
   httpres/       the response envelope
   reqctx/        values worked out once per request and kept on its context
-  http_handler.go  registers /api and each /api/v<n>
+  http_handler.go  Register: middleware, /api and each /api/v<n>, on the router infrastructure built
 ```
 
 - **Versioning.** Everything a client depends on lives under `v<n>/` — handlers,
@@ -189,7 +199,12 @@ http/
   methods it calls (§2), holds a value of that interface, and maps DTOs to and
   from the use case's types (`toGameDTO`). It never imports `internal/core`. It is
   built by
-  `New<Resource><Audience>Handler(srv)`, and exposes `RegisterRoutes(r *gin.RouterGroup)`.
+  `New<Resource><Audience>Handler(srv)`, and exposes
+  `RegisterRoutes(handle func(method, path string, h http.HandlerFunc))`: `Register`
+  binds the group's prefix and middleware. Patterns follow `http.ServeMux`:
+  `{id}` wildcards read with `r.PathValue`, `{$}` to match a path exactly.
+  A request body is decoded with `encoding/json` and checked by the DTO's
+  `Validate()`; the `binding:"required"` tags only mark required fields in Swagger.
 - Routes are attached in `http_handler.go`: public routes under `/api`, versioned
   routes under `/api/v1` (rate-limited), admin routes under `/api/v1/admin/<resource>`.
 - Request and response types live in `v<n>/dto/dto_<resource>.go`, named
@@ -223,8 +238,7 @@ http/
 - Panics: `Recover` turns a panic in a handler into an ordinary 500
   (`errPanic` wrapping the panic value, with the stack of the panic) answered by
   `httpres.Err`, so `FailureLog` reports it and `MetricsHTTP` counts it like any
-  other failure. The engine's first middleware is `RecoverAndReport`, in place
-  of `gin.Recovery`: the last resort for a panic in a middleware or on a route
+  other failure. Every chain starts with `RecoverAndReport`: the last resort for a panic in a middleware or on a route
   without `Recover`, which reports it itself. Neither swallows
   `http.ErrAbortHandler` (re-panicked to `net/http`), and a client that hung up
   (broken pipe, connection reset) is neither answered nor reported.
@@ -450,7 +464,8 @@ A migration that is merged is never edited; a change is a new migration.
     (method, path, status, duration, trace id).
   - *A failure returned as an error* (a query, a call that went wrong): the
     adapter returns `ErrInternal.Wrap(err)` and does **not** log it. `httpres.Err`
-    keeps the error on the gin context; `middleware.FailureLog` reports every 5xx
+    hands the error to the request's recorder (the response writer the middleware
+    share); `middleware.FailureLog` reports every 5xx
     through the `monitoring` use case to `boilerplate.ReportFailure`, which logs
     it once with its cause and stack. So no adapter has to remember to log.
   - *A panic in a handler*: the same path — `Recover` makes it a 500 that

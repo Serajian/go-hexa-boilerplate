@@ -61,7 +61,6 @@ curl -s http://localhost:2010/api/hc
 | Key | Example | Why |
 |-----|---------|-----|
 | `APP_PORT` | `2010` | HTTP server port |
-| `APP_DEBUG` | `false` | Gin mode + debug logging behavior |
 | `APP_LOG_LEVEL` | `trace` | log level |
 | `DATABASE_1_TYPE` | `postgres` | main SQL database type |
 | `DATABASE_1_HOST` | `127.0.0.1` | postgres host |
@@ -139,7 +138,7 @@ curl -s http://localhost:2010/api/hc
 │   │       ├── http                  # HTTP adapter (API + middleware + dto)
 │   │       │   ├── api               # handlerها/routeهای API
 │   │       │   ├── dto               # DTOهای request/response و mapping
-│   │       │   ├── http_handler.go   # setup router و اتصال handlerها
+│   │       │   ├── http_handler.go   # Register: ثبت middleware و routeها روی router
 │   │       │   └── middleware        # middlewareها (auth/log/trace/recovery/...)
 │   │       └── messageconsumer       # دریافت پیام‌ها به عنوان ورودی سیستم
 │   │           └── message_consumer.go # consumer inbound که usecase/service را صدا می‌زند
@@ -425,32 +424,33 @@ sequenceDiagram
 
 ````
 ---
-# 🌐 Flow: Bootstrap → Registry → HTTP Server → Gin Router
+# 🌐 Flow: Bootstrap → Registry → HTTP Server → Router
 
 ````mermaid
 flowchart TD
 
     subgraph Bootstrap [bootstrap.Initialize]
-        B1["Create GinAdapter (router)"]
-        B2["NewHTTPServerRegistry(handler=gin.Engine)"]
+        B1["httpserver.NewRouter (http.ServeMux), Templates, Docs"]
+        B1b["http.Register(router, use cases)"]
+        B2["NewHTTPServerRegistry(handler=router)"]
     end
 
     subgraph Registry [internal/infrastructure/registry/registry_http.go]
         R1["NewHTTPServerRegistry(handler)"]
         R2["Create & store httpserver.ServerHTTP"]
-        R3["Hold reference to handler (gin.Engine)"]
+        R3["Hold reference to handler (router)"]
     end
 
     subgraph HTTPServer [internal/infrastructure/httpserver/http_server.go]
         S1["ServerHTTP.Start(ctx, handler)"]
-        S2["http.Server{Handler: gin.Engine}"]
+        S2["http.Server{Handler: access log around the router}"]
         S3["ListenAndServe()"]
         S4["Stop(ctx): Graceful Shutdown"]
     end
 
     subgraph Router [internal/adapters/driving/http/http_handler.go]
-        G1["GinAdapter.New()"]
-        G2["Setup Gin engine + swagger + routes"]
+        G1["Register(router, use cases, opts)"]
+        G2["each route behind its middleware chain; swagger handler"]
     end
 
     subgraph API [internal/adapters/driving/http/v1/api]
@@ -458,7 +458,8 @@ flowchart TD
         A2["WebAPIHandler.RegisterRoutes()"]
     end
 
-    B1 --> G1 --> G2 --> A1 & A2
+    B1 --> B1b --> G1 --> G2 --> A1 & A2
+    B1b --> B2
     B2 --> R1 --> R2 & R3
     R1 --> S1
     S1 --> S2 --> S3
@@ -526,27 +527,13 @@ If not → fix issues and re-commit.
 
 ---
 
-# 📌 Gin — Binding + Validation Tags
+# 📌 Request bodies — decoding and validation
 
-| Tag Type | Purpose | Example |
-|----------|----------|---------|
-| `json:"name"` | Read data from JSON body | `Name string json:"name"` |
-| `form:"name"` | Read data from POST form (x-www-form-urlencoded) | `Name string form:"name"` |
-| `query:"page"` | Read data from query string | `Page int query:"page"` → `/users?page=2` |
-| `uri:"id"` | Read data from URI parameter | `ID int uri:"id"` → `/users/:id` |
-| `header:"Authorization"` | Read data from HTTP header | `Token string header:"Authorization"` |
-| `binding:"required"` | Field must be present (not nil/zero) | `Name string json:"name" binding:"required"` |
-| `binding:"omitempty"` | Skip validation if field is empty/zero | `Nickname string json:"nickname" binding:"omitempty"` |
-| `binding:"gte=0,lte=10"` | Numeric validation → between 0 and 10 | `Score int json:"score" binding:"gte=0,lte=10"` |
-| `binding:"len=11"` | Exact string length | `Phone string json:"phone" binding:"len=11"` |
-| `binding:"min=3,max=20"` | String length between 3 and 20 | `Username string json:"username" binding:"min=3,max=20"` |
-| `binding:"email"` | Valid email format | `Email string json:"email" binding:"required,email"` |
-| `binding:"url"` | Must be a valid URL | `Website string json:"website" binding:"omitempty,url"` |
-| `binding:"uuid4"` | Valid UUID v4 | `UUID string json:"uuid" binding:"required,uuid4"` |
-| `binding:"oneof=ACTIVE INACTIVE"` | Must be one of listed values | `Status string json:"status" binding:"oneof=ACTIVE INACTIVE"` |
-| `binding:"datetime=2006-01-02"` | Must match datetime format | `DOB string json:"dob" binding:"datetime=2006-01-02"` |
-| `binding:"ip"` / `ipv4` / `ipv6` | Must be valid IP address | `IP string json:"ip" binding:"ip"` |
-| `binding:"dive"` | Apply validation to slice/map elements | `Tags []string json:"tags" binding:"dive,required"` |
+The HTTP layer uses the standard library only. A handler decodes the body with
+`encoding/json` and calls the DTO's `Validate()`, which names every required
+field that is missing (`dto.CreateGameRequest.Validate`). The
+`binding:"required"` tags are kept only so Swagger marks those fields required;
+business rules stay in the domain (`game.Validate`).
 
 ---
 ## 📋 gops Command Summary

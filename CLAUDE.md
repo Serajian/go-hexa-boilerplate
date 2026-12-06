@@ -23,7 +23,7 @@ cmd/server/         entry point (main.go): config, logger, signals; Swagger meta
 internal/bootstrap/ wiring: builds registries, adapters, services; start/stop
 migrations/        SQL migrations (golang-migrate)
 internal/config/   every value read from the environment, one cfg_<area>.go per area
-internal/infrastructure/  technical clients (postgres, redis, kafka, cache,
+internal/infrastructure/  technical clients (postgres, redis, kafka, cache, http router,
                    rate limiter, scheduler, outbound HTTP, jwt, logger, traceid,
                    metrics); each keeps its fixed
                    values in its own const.go
@@ -31,7 +31,7 @@ internal/infrastructure/  technical clients (postgres, redis, kafka, cache,
 internal/core/     domain: entities, driven ports, services — no framework, no infrastructure
 internal/usecase/  one package per capability; the only way out of the core
 internal/adapters/
-  driving/         inbound: http (gin) — versioned handlers and dto under http/v<n>/,
+  driving/         inbound: http (net/http only) — versioned handlers and dto under http/v<n>/,
                    middleware, httpres, reqctx (request-scoped values);
                    message consumer; scheduled jobs
   driven/          outbound: repository, publisher, collector, limiter, gateway,
@@ -44,8 +44,8 @@ docs/              conventions, workflow, roadmap, generated swagger
 
 ## Hard rules
 
-- `internal/core` imports only the standard library and `internal/errs`. Never gin,
-  sql, redis, kafka, `config`, `infrastructure` or any adapter.
+- `internal/core` imports only the standard library and `internal/errs`. Never an HTTP
+  router, sql, redis, kafka, `config`, `infrastructure` or any adapter.
 - **An interface is declared by its consumer, never by its implementer.** Driven
   ports (`DrivenRepository`, `DrivenPublisher`, …) live in the domain because the
   service consumes them. A domain declares **no** interface for its own service.
