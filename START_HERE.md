@@ -25,8 +25,8 @@ this file.
 | It prints | You are in | So |
 |---|---|---|
 | the project's own repository, or an error, since there is none | a copy | go on with *Progress* |
-| `…/go-boilerplate.git`, and the user wants a new project | the boilerplate | leave this folder alone: make a copy, below, and go on there |
-| `…/go-boilerplate.git`, and the user wants something else | the boilerplate | this file is not for you now |
+| `…/go-hexa-boilerplate.git`, and the user wants a new project | the boilerplate | leave this folder alone: make a copy, below, and go on there |
+| `…/go-hexa-boilerplate.git`, and the user wants something else | the boilerplate | this file is not for you now |
 
 A copy is a clone without its history:
 

@@ -4,8 +4,8 @@
 > **While [START_HERE.md](START_HERE.md) is here, read it before anything else**: this
 > project has just been copied from the boilerplate, and that file says how to begin. Only
 > in the boilerplate itself (`git remote get-url origin` ends in
-> `Serajian/go-boilerplate.git`) it is ignored, unless the user wants to start a new
-> project.
+> `Serajian/go-hexa-boilerplate.git`) it is ignored, unless the user wants to start a
+> new project.
 <!-- END_START_HERE -->
 
 Go service built on hexagonal architecture (ports & adapters). This repository is
