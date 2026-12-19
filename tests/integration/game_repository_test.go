@@ -84,7 +84,7 @@ func wantGame(t *testing.T, got *game.Entity, err error, want *game.Entity) {
 	same := got.ID == want.ID && got.Name == want.Name &&
 		got.DefaultLeagueID == want.DefaultLeagueID && got.Status == want.Status &&
 		got.StartDate.Equal(want.StartDate) && got.EndDate.Equal(want.EndDate)
-	if !same || got.IAT == nil || got.UAT == nil || got.DAT != nil {
+	if !same || got.CAT == nil || got.UAT == nil || got.DAT != nil {
 		t.Errorf("got %+v, want a live game with the fields of %+v", got, want)
 	}
 }
@@ -147,8 +147,8 @@ func TestUpdatingAGameStoresEveryFieldOfThatGameOnly(t *testing.T) {
 	wantGame(t, got, err, want)
 	got, err = games.ReadByID(t.Context(), want.ID)
 	wantGame(t, got, err, want)
-	if err == nil && !got.UAT.After(*got.IAT) {
-		t.Errorf("updated at %v, want it after %v, when the game was created", got.UAT, got.IAT)
+	if err == nil && !got.UAT.After(*got.CAT) {
+		t.Errorf("updated at %v, want it after %v, when the game was created", got.UAT, got.CAT)
 	}
 	got, err = games.ReadByID(t.Context(), other.ID)
 	wantGame(t, got, err, other)

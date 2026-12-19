@@ -29,7 +29,7 @@ func wantUser(t *testing.T, got *user.Entity, err error, want *user.Entity) {
 	}
 	same := got.ID == want.ID && got.Username == want.Username &&
 		got.PasswordHash == want.PasswordHash && got.Role == want.Role
-	if !same || got.IAT == nil || got.UAT == nil || got.DAT != nil {
+	if !same || got.CAT == nil || got.UAT == nil || got.DAT != nil {
 		t.Errorf("got %+v, want a live user with the fields of %+v", got, want)
 	}
 }
