@@ -113,7 +113,7 @@ WHERE id = $1 AND d_at IS NULL
 }
 
 // gameColumns are the columns scanGame reads, in its order.
-const gameColumns = `id,name,default_league_id,start_date,end_date,game_status,i_at,u_at,d_at`
+const gameColumns = `id,name,default_league_id,start_date,end_date,game_status,c_at,u_at,d_at`
 
 func (g *GameRepository) List(
 	ctx context.Context,
@@ -199,7 +199,7 @@ func scanGame(row sqlscan.Row) (*game.Entity, error) {
 		&g.StartDate,
 		&g.EndDate,
 		&g.Status,
-		&g.IAT,
+		&g.CAT,
 		&g.UAT,
 		&g.DAT,
 	)

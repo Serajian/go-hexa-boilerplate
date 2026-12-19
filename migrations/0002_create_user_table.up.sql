@@ -6,7 +6,7 @@ CREATE TABLE users
     username      TEXT           NOT NULL,
     password_hash TEXT           NOT NULL,
     user_role     user_role_type NOT NULL,
-    i_at          TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    c_at          TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     u_at          TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     d_at          TIMESTAMPTZ
 );

@@ -18,7 +18,7 @@ type Entity struct {
 	Username     string     `json:"username"`
 	PasswordHash string     `json:"-"` // the password itself is stored nowhere
 	Role         Role       `json:"role"`
-	IAT          *time.Time `json:"i_at,omitempty"`
+	CAT          *time.Time `json:"c_at,omitempty"`
 	UAT          *time.Time `json:"u_at,omitempty"`
 	DAT          *time.Time `json:"d_at,omitempty"`
 }

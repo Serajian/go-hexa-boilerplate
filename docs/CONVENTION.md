@@ -138,7 +138,7 @@ code — put it in one of them when it fits:
 
 | File | Holds |
 |---|---|
-| `entity.go` | `type Entity struct` — the domain object, with JSON tags; audit fields `IAT`, `UAT`, `DAT *time.Time` (`i_at`, `u_at`, `d_at`) when persisted; an unexported `validate()` with the rules every stored entity keeps, called by each service method that creates or changes one |
+| `entity.go` | `type Entity struct` — the domain object, with JSON tags; audit fields `CAT`, `UAT`, `DAT *time.Time` (`c_at`, `u_at`, `d_at`) when persisted; an unexported `validate()` with the rules every stored entity keeps, called by each service method that creates or changes one |
 | `types.go` | value types and enums (`type StatusType string`) with `Validate()` and JSON (un)marshalling that validates |
 | `port.go` | only the interfaces the service consumes: `Driven<Kind>` (`DrivenRepository`, `DrivenEventPublisher`, `DrivenLogger`) — see §2 |
 | `service.go` | `type Service struct` and `NewService(<driven ports>...) *Service`; no interface for the service itself |
@@ -663,7 +663,7 @@ Two kinds of value, two places:
 
 `migrations/<NNNN>_<verb>_<object>.up.sql` at the repository root, four-digit
 sequence, e.g. `0001_create_game_table.up.sql`. Tables are plural snake_case
-(`games`), columns snake_case, with `i_at`, `u_at`, `d_at` for audited tables.
+(`games`), columns snake_case, with `c_at`, `u_at`, `d_at` for audited tables.
 Times are `TIMESTAMPTZ`, never `TIMESTAMP`, which drops the zone a value came
 with; ids are `BIGINT GENERATED ALWAYS AS IDENTITY` (Go's `int`); strings are
 `TEXT`, unless the domain has a length rule. A type or table one domain owns is

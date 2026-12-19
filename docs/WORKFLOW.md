@@ -243,7 +243,7 @@ request rather than the business.
 
 1. The next number in `migrations/`: `<NNNN>_<verb>_<object>.up.sql`. There is no
    `.down.sql`: a change is undone by a new migration.
-2. Tables in plural snake_case, with `i_at`, `u_at`, `d_at`; times as `TIMESTAMPTZ`,
+2. Tables in plural snake_case, with `c_at`, `u_at`, `d_at`; times as `TIMESTAMPTZ`,
    ids as `BIGINT GENERATED ALWAYS AS IDENTITY`, strings as `TEXT`; a unique rule as a
    partial unique index `WHERE d_at IS NULL`; a `BEFORE UPDATE` trigger that calls
    `update_u_at_column()`; the domain's enum types in the same file.

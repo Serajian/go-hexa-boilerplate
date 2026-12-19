@@ -303,7 +303,7 @@ files in `migrations/`, in the order of their numbers:
 | `0001_create_game_table` | `games` |
 | `0002_create_user_table` | `users` |
 
-Every table has `i_at` (inserted), `u_at` (updated, kept by a trigger) and `d_at`
+Every table has `c_at` (created), `u_at` (updated, kept by a trigger) and `d_at`
 (deleted). A delete sets `d_at` and keeps the row; every read looks only at rows
 without it. A rule such as "one live user per username" is a unique index over
 those rows, so a deleted row never blocks a new one.

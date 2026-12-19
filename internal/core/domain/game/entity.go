@@ -13,7 +13,7 @@ type Entity struct {
 	StartDate       time.Time  `json:"start_date"`
 	EndDate         time.Time  `json:"end_date"`
 	Status          StatusType `json:"status"`
-	IAT             *time.Time `json:"i_at,omitempty"`
+	CAT             *time.Time `json:"c_at,omitempty"`
 	UAT             *time.Time `json:"u_at,omitempty"`
 	DAT             *time.Time `json:"d_at,omitempty"`
 }

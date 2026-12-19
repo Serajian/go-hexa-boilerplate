@@ -8,7 +8,7 @@ CREATE TABLE games
     start_date        TIMESTAMPTZ      NOT NULL,
     end_date          TIMESTAMPTZ      NOT NULL,
     game_status       game_status_type NOT NULL,
-    i_at              TIMESTAMPTZ      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    c_at              TIMESTAMPTZ      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     u_at              TIMESTAMPTZ      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     d_at              TIMESTAMPTZ
 );

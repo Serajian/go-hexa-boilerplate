@@ -38,7 +38,7 @@ RETURNING id`
 }
 
 // userColumns are the columns scanUser reads, in its order.
-const userColumns = `id,username,password_hash,user_role,i_at,u_at,d_at`
+const userColumns = `id,username,password_hash,user_role,c_at,u_at,d_at`
 
 func (r *UserRepository) ReadByID(ctx context.Context, id int) (*user.Entity, error) {
 	const query string = `SELECT ` + userColumns + ` FROM users WHERE id = $1 AND d_at IS NULL`
@@ -72,7 +72,7 @@ func readUser(u *user.Entity, err error) (*user.Entity, error) {
 // scanUser reads one users row, in userColumns order.
 func scanUser(row sqlscan.Row) (*user.Entity, error) {
 	var u user.Entity
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IAT, &u.UAT, &u.DAT)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.CAT, &u.UAT, &u.DAT)
 	if err != nil {
 		return nil, err
 	}
