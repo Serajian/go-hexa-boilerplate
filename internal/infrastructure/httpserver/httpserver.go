@@ -16,12 +16,19 @@ type ServerHTTP struct {
 	server *http.Server
 }
 
-func New(handler http.Handler, cfg config.HTTPServerConfig, log *logger.Logger) *ServerHTTP {
+// New serves handler; the paths in quiet are left out of the access log while
+// their answer does not change.
+func New(
+	handler http.Handler,
+	cfg config.HTTPServerConfig,
+	log *logger.Logger,
+	quiet []string,
+) *ServerHTTP {
 	return &ServerHTTP{
 		log: log,
 		server: &http.Server{
 			Addr:         cfg.Address(),
-			Handler:      accessLog(log, handler),
+			Handler:      accessLog(log, quiet, handler),
 			ReadTimeout:  cfg.ReadTimeout,
 			WriteTimeout: cfg.WriteTimeout,
 			IdleTimeout:  cfg.IdleTimeout,

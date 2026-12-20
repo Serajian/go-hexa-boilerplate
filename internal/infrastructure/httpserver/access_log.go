@@ -3,6 +3,7 @@ package httpserver
 import (
 	"math"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
@@ -11,12 +12,23 @@ import (
 
 // accessLog logs one line per request: method, raw path, status, duration and
 // the trace id the response carries (the trace id middleware runs inside, so
-// the request's context does not have it yet).
-func accessLog(log *logger.Logger, next http.Handler) http.Handler {
+// the request's context does not have it yet). A quiet path, such as a probe
+// a load balancer asks every few seconds, is logged only when its status
+// differs from the one before: its first request, and each change after it.
+func accessLog(log *logger.Logger, quiet []string, next http.Handler) http.Handler {
+	last := make(map[string]*atomic.Int64, len(quiet)) // only read while serving: no lock
+	for _, path := range quiet {
+		last[path] = new(atomic.Int64)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, r)
+
+		status := int64(sw.status)
+		if l, ok := last[r.URL.Path]; ok && l.Swap(status) == status {
+			return // the same answer as the last request of this path
+		}
 
 		ms := float64(time.Since(start)) / float64(time.Millisecond)
 		keyVals := []any{

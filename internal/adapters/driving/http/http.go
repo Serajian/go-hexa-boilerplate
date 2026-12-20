@@ -35,16 +35,27 @@ type Options struct {
 	TrustedProxies []netip.Prefix // the networks of the proxies in front of the app
 }
 
+// Probes are the paths of the probes. A load balancer asks them every few
+// seconds, so bootstrap has the server's access log leave them out while their
+// answer does not change.
+var Probes = []string{"/api/startupz", "/api/healthz", "/api/readyz"}
+
 // Register mounts every route on r. Call it before the server starts.
 func Register(r router, usecases *driving.Container, opts Options) {
-	base := []middleware.Middleware{
+	// probe is what the probes get. Their 503 is an answer, not a failure of
+	// the app, so they go without FailureLog, and without the Recover it needs:
+	// RecoverAndReport reports a panic in one itself.
+	probe := []middleware.Middleware{
 		middleware.RecoverAndReport(usecases.Monitoring), // first: wraps everything
 		middleware.RequestTime(),
 		middleware.MetricsHTTP(usecases.Monitoring),
 		middleware.TraceID(usecases.Tracing),
+	}
+	base := append(
+		probe[:len(probe):len(probe)],
 		middleware.FailureLog(usecases.Monitoring),
 		middleware.Recover(), // last: a panic becomes a 500 the middleware above reports and counts
-	}
+	)
 	group := func(prefix string, mws []middleware.Middleware) func(string, string, http.HandlerFunc) {
 		return func(method, path string, h http.HandlerFunc) {
 			r.Handle(method+" "+prefix+path, chain(h, mws))
@@ -60,7 +71,7 @@ func Register(r router, usecases *driving.Container, opts Options) {
 
 	public := group("/api", base)
 	system.NewWebHandler(opts.Pages).RegisterRoutes(public)
-	system.NewBoilerplateHandler(usecases.Health).RegisterRoutes(public)
+	system.NewBoilerplateHandler(usecases.Health).RegisterRoutes(group("/api", probe))
 
 	v1 := append(
 		base[:len(base):len(base)],
