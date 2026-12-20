@@ -239,6 +239,9 @@ http/
 - **Probes.** Kubernetes' three, each through the health use case: `startupz`,
   `healthz`, `readyz`. `healthz` asks no dependency, so an outage never restarts the
   app. What they answer, and how a deployment sets them, is in ARCHITECTURE §7.
+  A load balancer asks them every few seconds, so they stay out of the log: their
+  paths are `http.Probes`, which the access log logs only when the status changes,
+  and they go without `FailureLog` and `Recover`, since a 503 is their answer.
 - One handler file per resource and audience: `v<n>/api/<resource>_<audience>_api.go`
   (`v1/api/game_admin_api.go`); in `system/`, one file per concern
   (`boilerplate_system.go`, `web_system.go`).
@@ -291,7 +294,7 @@ http/
     input, never fetched from the context further down;
   - `reqctx` is not a utilities package: helpers that do not live on the context
     get their own package, named after what they do.
-- Middleware order, outermost first, on every route: `RecoverAndReport`,
+- Middleware order, outermost first, on every route (a probe stops after `TraceID`): `RecoverAndReport`,
   `RequestTime` (so the duration covers the whole chain), `MetricsHTTP`, `TraceID`,
   `FailureLog` (so the failure it reports carries the trace id), `Recover` right
   before the handler. Then, under `/api/v1`, `RateLimit`; then, under

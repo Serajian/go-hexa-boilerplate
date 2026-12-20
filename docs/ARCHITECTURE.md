@@ -154,7 +154,8 @@ being *ready* (§7) until the dependency is back.
 
 ```
  request
-    │   access log                  one line per request: method, path, status, duration, trace id
+    │   access log                  one line per request: method, path, status, duration, trace id;
+    │                               a probe only when its status changes (its first request included)
     ▼
  router ── no route takes it? ──►   404, or 405 when the URL exists for another method
     │
@@ -162,8 +163,10 @@ being *ready* (§7) until the dependency is back.
     │   RequestTime                 when the request arrived
     │   MetricsHTTP                 counts it, and how long it took
     │   TraceID                     takes X-Trace-ID, or makes one; sends it back in the answer
-    │   FailureLog                  logs every 5xx once, with its cause and stack
-    │   Recover                     turns a panic of the handler into a 500
+    │   FailureLog                  logs every 5xx once, with its cause and stack (not on the probes:
+    │                               their 503 is an answer, not a failure)
+    │   Recover                     turns a panic of the handler into a 500 (not on the probes, whose
+    │                               panic RecoverAndReport reports)
     │
     │   RateLimit                   only under /api/v1:        too many → 429
     │   AdminOnly                   only under /api/v1/admin:  no token → 401, not an admin → 403
@@ -282,7 +285,7 @@ the program starts it again.
 | Concern | How it works here | Rules |
 |---|---|---|
 | **Errors** | one type, `errs.Error`: a kind (decides the status), a code and a message (the client sees both), a cause (only the log sees it). Domains declare sentinels and wrap causes on them. A raw driver error never reaches a client. | CONVENTION §8 |
-| **Logs** | structured lines (JSON; readable text on `local`), each with the trace id. Every request is one line. Every 5xx is logged once, by `FailureLog`, so no code logs the error it returns. | CONVENTION §11 |
+| **Logs** | structured lines (JSON; readable text on `local`), each with the trace id. Every request is one line, except a probe, logged only when its status changes. Every other 5xx is logged once, by `FailureLog`, so no code logs the error it returns. | CONVENTION §11 |
 | **Traces** | one id follows a unit of work: from the `X-Trace-ID` header, to every log line, to the `trace_id` header of the messages it sends, to the calls it makes to other services. A job run gets a new one. | CONVENTION §11 |
 | **Metrics** | Prometheus, at `/api/metrics` of the api: `app_active_connections`, `app_http_requests_total`, `app_http_request_duration_seconds`. The worker exposes none. | CONVENTION §6 |
 | **Rate limit** | 2 requests a second, bursts of 4, for each client address, under `/api/v1`. All the instances count together in Redis; while Redis does not answer within 200 ms, each counts for itself. | `ratelimiter/const.go` |
@@ -484,7 +487,5 @@ Known, accepted for now, and not bugs to be found again:
   fakes. The example page `/api/web/a` has no test.
 - **With `make run`**, when one program ends the other keeps running.
 - **The jobs are off locally**: `.env.example` has `APP_IS_MASTER=false`.
-- **While a dependency is down**, every `readyz` of the load balancer is a line in
-  the error log.
 - **Two topic keys with the same name** end the worker at start-up with a panic
   rather than a message about the key.

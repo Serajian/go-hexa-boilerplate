@@ -64,7 +64,7 @@ func (app *App) initHTTP(ctx context.Context) (*registry.HTTPServerRegistry, err
 	}
 	router := httpserver.NewRouter()
 	http.Register(router, app.driving, opts)
-	return registry.NewHTTPServerRegistry(router, app.cfg.HTTPServer, app.log), nil
+	return registry.NewHTTPServerRegistry(router, app.cfg.HTTPServer, app.log, http.Probes), nil
 }
 
 // stopHTTP takes the app out of service before it closes the server:

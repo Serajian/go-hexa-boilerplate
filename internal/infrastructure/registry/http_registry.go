@@ -17,8 +17,9 @@ func NewHTTPServerRegistry(
 	handler http.Handler,
 	cfg config.HTTPServerConfig,
 	log *logger.Logger,
+	quiet []string,
 ) *HTTPServerRegistry {
-	return &HTTPServerRegistry{server: httpserver.New(handler, cfg, log)}
+	return &HTTPServerRegistry{server: httpserver.New(handler, cfg, log, quiet)}
 }
 
 func (s *HTTPServerRegistry) Start(ctx context.Context) error { return s.server.Start(ctx) }

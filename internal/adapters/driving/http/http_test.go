@@ -13,6 +13,7 @@ import (
 	"github.com/Serajian/go-hexa-boilerplate/internal/adapters/driving"
 	"github.com/Serajian/go-hexa-boilerplate/internal/errs"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/auth"
+	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/health"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/monitoring"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/ratelimit"
 	"github.com/Serajian/go-hexa-boilerplate/internal/usecase/tracing"
@@ -71,15 +72,20 @@ func TestRegisterLeavesTheDocsAndMetricsOutWithoutAHandler(t *testing.T) {
 	}
 }
 
-// spyApp stands for the app domain; it records the requests counted.
-type spyApp struct{ counted []string }
+// spyApp stands for the app domain; it records the requests counted and the
+// failures reported.
+type spyApp struct{ counted, failed []string }
 
 func (s *spyApp) IncActiveConn() {}
 func (s *spyApp) DecActiveConn() {}
 func (s *spyApp) TrackReq(method, route, status string, _ time.Time) {
 	s.counted = append(s.counted, method+" "+route+" "+status)
 }
-func (s *spyApp) ReportFailure(context.Context, string, error) {}
+
+func (s *spyApp) ReportFailure(_ context.Context, op string, _ error) {
+	s.failed = append(s.failed, op)
+}
+
 func (s *spyApp) StartTrace(ctx context.Context, _ string) (context.Context, string) {
 	return ctx, "trace-1"
 }
@@ -237,5 +243,47 @@ func TestLoggingInTakesNoToken(t *testing.T) {
 	got := ask(http.MethodPost, "/api/v1/auth/login", "")
 	if got != http.StatusBadRequest {
 		t.Errorf("login without a body = %d, want 400", got)
+	}
+}
+
+func TestEveryProbeTheAccessLogLeavesOutIsARoute(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	Register(mux, &driving.Container{}, Options{})
+
+	for _, path := range Probes {
+		if _, pattern := mux.Handler(
+			httptest.NewRequest(http.MethodGet, path, nil),
+		); pattern == catchAll {
+			t.Errorf("probe %s is no route", path)
+		}
+	}
+}
+
+// downApp stands for an app none of whose dependencies answers.
+type downApp struct{}
+
+func (downApp) HC(context.Context) (bool, map[string]string)    { return false, nil }
+func (downApp) Started(context.Context) bool                    { return false }
+func (downApp) Ready(context.Context) (bool, map[string]string) { return false, nil }
+func (downApp) Drain()                                          {}
+
+func TestAProbeThatAnswers503IsNotReportedAsAFailure(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"/api/startupz", "/api/readyz"} {
+		app, mux := &spyApp{}, http.NewServeMux()
+		Register(mux, &driving.Container{
+			Monitoring: monitoring.New(app),
+			Tracing:    tracing.New(app),
+			Health:     health.New(downApp{}),
+		}, Options{})
+
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+
+		if w.Code != http.StatusServiceUnavailable || len(app.failed) != 0 {
+			t.Errorf("GET %s answered %d and reported %q, want 503 and nothing reported",
+				path, w.Code, app.failed)
+		}
 	}
 }

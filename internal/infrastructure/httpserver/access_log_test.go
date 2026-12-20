@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Serajian/go-hexa-boilerplate/internal/infrastructure/logger"
@@ -19,7 +21,7 @@ func served(t *testing.T, next http.HandlerFunc) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accessLog(log, next).ServeHTTP(
+	accessLog(log, nil, next).ServeHTTP(
 		httptest.NewRecorder(),
 		httptest.NewRequest(http.MethodPost, "/api/v1/games/7", nil),
 	)
@@ -57,5 +59,54 @@ func TestAccessLogReportsOKWhenTheHandlerOnlyWrites(t *testing.T) {
 
 	if line["status"] != float64(http.StatusOK) {
 		t.Errorf("status = %v, want 200 when the handler never called WriteHeader", line["status"])
+	}
+}
+
+// statusesLogged sends one request of path for each status in answers, through
+// one accessLog that has /api/healthz quiet, and returns the statuses it logged.
+func statusesLogged(t *testing.T, path string, answers ...int) []int {
+	t.Helper()
+	var buf bytes.Buffer
+	log, err := logger.New(logger.Config{Level: "info", Out: &buf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := 0
+	h := accessLog(log, []string{"/api/healthz"}, http.HandlerFunc(
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(answers[next])
+			next++
+		}))
+	for range answers {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	logged := make([]int, 0, len(lines))
+	for _, l := range lines {
+		var line struct{ Status int }
+		if err := json.Unmarshal([]byte(l), &line); err != nil {
+			t.Fatalf("access log line %q is not JSON: %v", l, err)
+		}
+		logged = append(logged, line.Status)
+	}
+	return logged
+}
+
+func TestAQuietPathIsLoggedOnlyWhenItsStatusChanges(t *testing.T) {
+	t.Parallel()
+	got := statusesLogged(t, "/api/healthz", 200, 200, 200, 503, 503, 200, 200)
+
+	if want := []int{200, 503, 200}; !slices.Equal(got, want) {
+		t.Errorf("logged statuses %v, want %v: the first answer and each change", got, want)
+	}
+}
+
+func TestAPathThatIsNotQuietIsLoggedEveryTime(t *testing.T) {
+	t.Parallel()
+	got := statusesLogged(t, "/api/v1/games", 200, 200, 200)
+
+	if want := []int{200, 200, 200}; !slices.Equal(got, want) {
+		t.Errorf("logged statuses %v, want %v", got, want)
 	}
 }
